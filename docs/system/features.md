@@ -555,7 +555,7 @@ Sidebar items appear only for the roles that can use them. "All staff" = Admin, 
   `completion_verifications`, `projects.completed_at`, `projects.completion_verified_at`.
 
 ### Reports
-- **In the UI:** "Reports" (`/app/reports`).
+- **In the UI:** "Reports" (`/app/reports`): one card per PDF (flagged projects with flag/municipality/contractor/status filters, financial report with municipality/implementing office/contractor/status filters, one project's audit report) and a line saying every report ends with a Prepared by / Checked by / Approved by block. There are no Excel or CSV buttons.
 - **Why:** auditors and offices need documents they can file, print, sign and share.
 - **Who:** all staff (Admin, DPWH Personnel, Auditor). Not PACC, not contractors.
 - **What it does:** three visual PDF downloads (Excel and CSV were removed on 28 Nov 2026):
@@ -682,12 +682,12 @@ Sidebar items appear only for the roles that can use them. "All staff" = Admin, 
 
   Saving re-checks every project at once and reports how many flags changed.
 
-  **Report signatories:** the name and title of **Checked by** and **Approved by** printed on every PDF report
+  **Report signatories:** a separate card below the flag rules (Checked by and Approved by, each with a name and title; shows when and by whom it was last changed and the server's validation messages). The name and title of **Checked by** and **Approved by** printed on every PDF report
   (each at most 120 characters; either may be left empty to be filled in by hand). Saving is logged
   (`settings.report_signatories`). Stored in `system_settings` under the key `report_signatories` as
   `{ checked_by: { name, title }, approved_by: { name, title } }` (saved with an upsert; no migration: until the
   first save the API answers empty names and titles).
-- **Touches:** `pages/admin/SettingsPage.jsx`; `GET/PUT /settings/flag-rules`, `GET/PUT /settings/report-signatories`;
+- **Touches:** `pages/admin/SettingsPage.jsx`, `lib/reportSignatories.js`; `GET/PUT /settings/flag-rules`, `GET/PUT /settings/report-signatories`;
   `system_settings`, then every project's flag (flag rules only).
 
 ### My account

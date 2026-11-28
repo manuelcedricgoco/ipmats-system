@@ -73,7 +73,7 @@ export const api = {
   patch: (path, body, opts) => request('PATCH', path, { ...opts, body }),
   del: (path, opts) => request('DELETE', path, opts),
 
-  /** Download a file (PDF / Excel) with auth and trigger a browser save. */
+  /** Download a file (PDF) with auth and trigger a browser save. */
   async download(path, query, fallbackName = 'download') {
     const res = await request('GET', path, { query, raw: true });
     const disposition = res.headers.get('content-disposition') || '';

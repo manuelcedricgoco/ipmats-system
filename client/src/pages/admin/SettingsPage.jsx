@@ -1,4 +1,4 @@
-import { RotateCcw, Save, SlidersHorizontal } from 'lucide-react';
+import { FileSignature, RotateCcw, Save, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import Button from '../../components/common/Button.jsx';
 import { Card, CardBody, CardHeader, PageHeader } from '../../components/common/Card.jsx';
@@ -8,6 +8,7 @@ import { useToast } from '../../context/ToastContext.jsx';
 import { useApi } from '../../hooks/useApi.js';
 import { api } from '../../lib/api.js';
 import { dateTime } from '../../lib/format.js';
+import { SIGNATORY_MAX, SIGNATORY_ROLES, buildSignatoriesPayload, signatoriesToForm, validateSignatories } from '../../lib/reportSignatories.js';
 
 /** The flag rules, grouped as the concept document describes the automatic checks (§4.2). */
 const GROUPS = [
@@ -39,6 +40,82 @@ const GROUPS = [
     ],
   },
 ];
+
+/** Admin-only card: the Checked by / Approved by names printed on every PDF report. */
+function SignatoriesCard() {
+  const toast = useToast();
+  const { data, loading, error, reload } = useApi('/settings/report-signatories', undefined, { select: (r) => r.data });
+  const [form, setForm] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState(null);
+  const [local, setLocal] = useState({});
+
+  useEffect(() => {
+    if (data) setForm(signatoriesToForm(data));
+  }, [data]);
+
+  if (loading && !data) return <PageLoader label="Loading report signatories…" />;
+  if (error) return <ErrorState error={error} onRetry={reload} />;
+  if (!form) return null;
+  const fe = { ...fieldErrors(err), ...local };
+  const set = (role, k) => (e) => setForm((f) => ({ ...f, [role]: { ...f[role], [k]: e.target.value } }));
+
+  const save = async (e) => {
+    e.preventDefault();
+    const v = validateSignatories(form);
+    setLocal(v);
+    if (Object.keys(v).length) return;
+    setSaving(true);
+    setErr(null);
+    try {
+      await api.put('/settings/report-signatories', buildSignatoriesPayload(form));
+      toast.success('Report signatories saved.');
+      reload();
+    } catch (e2) {
+      setErr(e2);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form onSubmit={save} className="mt-8">
+      <Card>
+        <CardHeader
+          title="Report signatories"
+          description="Printed under Checked by and Approved by at the end of every PDF report. Prepared by is always the person who downloads the report. Leave a field empty to sign it by hand."
+        />
+        <CardBody className="space-y-4">
+          {err && (
+            <Alert tone="error" title="Not saved">
+              {err.message}
+              {err.details?.length > 0 && <ul className="mt-1 list-disc pl-4">{err.details.map((d, i) => <li key={i}>{d.field ? `${d.field}: ` : ''}{d.message}</li>)}</ul>}
+            </Alert>
+          )}
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+            {SIGNATORY_ROLES.map(([role, label]) => (
+              <fieldset key={role} className="space-y-4">
+                <legend className="mb-2 text-sm font-semibold text-slate-700">{label}</legend>
+                <Field label="Name" hint={fe[`${role}.name`]} error={fe[`${role}.name`]}>
+                  {(a) => <Input {...a} value={form[role].name} onChange={set(role, 'name')} autoComplete="off" />}
+                </Field>
+                <Field label="Title" hint={fe[`${role}.title`]} error={fe[`${role}.title`]}>
+                  {(a) => <Input {...a} value={form[role].title} onChange={set(role, 'title')} autoComplete="off" />}
+                </Field>
+              </fieldset>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs text-slate-500">
+              {data.updated_at ? `Last changed ${dateTime(data.updated_at)}${data.updated_by_name ? ` by ${data.updated_by_name}` : ''}.` : `Not set yet. Up to ${SIGNATORY_MAX} characters per field.`}
+            </p>
+            <Button type="submit" icon={FileSignature} loading={saving}>Save signatories</Button>
+          </div>
+        </CardBody>
+      </Card>
+    </form>
+  );
+}
 
 /**
  * Gap fix (concept document §7.1 "Manage system configurations", §14 "thresholds … configurable by the
@@ -81,6 +158,7 @@ export default function SettingsPage() {
   };
 
   return (
+    <>
     <form onSubmit={save}>
       <PageHeader
         eyebrow="System configuration"
@@ -137,5 +215,7 @@ export default function SettingsPage() {
         its approved budget is always Red. Every change is recorded in the activity log.
       </p>
     </form>
+    <SignatoriesCard />
+    </>
   );
 }

@@ -1,4 +1,4 @@
-import { Download, FileSpreadsheet, FileText } from 'lucide-react';
+import { Download, FileText } from 'lucide-react';
 import { useState } from 'react';
 import Button from '../../components/common/Button.jsx';
 import { Card, CardBody, CardHeader, PageHeader } from '../../components/common/Card.jsx';
@@ -11,17 +11,20 @@ import { STATUS_META } from '../../lib/constants.js';
 import { todayIso } from '../../lib/format.js';
 
 /**
- * WEEK 3 — Reports page (Tracy Ann Milaflores, front-end): download the audit report of
- * flagged projects (PDF / Excel), one project's audit report (PDF), and the financial summary (Excel).
+ * WEEK 3 — Reports page (Tracy Ann Milaflores, front-end): PDF-only downloads of the flagged projects report,
+ * the financial report and one project's audit report. Every PDF ends with a Prepared / Checked / Approved by block.
  */
 export default function ReportsPage() {
   const toast = useToast();
   const { ref } = useReference();
   const projects = useApi('/projects', { pageSize: 100, sort: 'project_code', order: 'asc' }, { select: (r) => r.data });
   const [f, setF] = useState({ flag: 'flagged', municipality_id: '', contractor_id: '', status: '' });
+  const [fin, setFin] = useState({ municipality_id: '', agency_id: '', contractor_id: '', status: '' });
   const [projectId, setProjectId] = useState('');
   const [busy, setBusy] = useState('');
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
+  const setFi = (k) => (e) => setFin((x) => ({ ...x, [k]: e.target.value }));
+  const finFilters = Object.fromEntries(Object.entries(fin).filter(([, v]) => v));
   const filters = Object.fromEntries(Object.entries(f).filter(([, v]) => v));
 
   const download = async (key, path, query, name) => {
@@ -38,10 +41,10 @@ export default function ReportsPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Reports" title="Downloadable reports" description="Audit reports of flagged projects with their flag reasons, auditor decisions and findings, plus the financial summary." />
+      <PageHeader eyebrow="Reports" title="Downloadable reports" description="PDF reports with charts: flagged projects, the financial report and the audit report of one project. Every report ends with a Prepared by / Checked by / Approved by signature block (the names under Checked by and Approved by are set by the Administrator in System Settings)." />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card className="lg:col-span-2">
-          <CardHeader title="Audit report of flagged projects" description="Every matching project with its flag, the reasons, the auditor's decision and the audit findings." />
+          <CardHeader title="Flagged projects report (PDF)" description="Every matching project with its flag, the reasons, the auditor's decision and the audit findings." />
           <CardBody className="space-y-4">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <Field label="Flags">
@@ -80,13 +83,12 @@ export default function ReportsPage() {
               </Field>
             </div>
             <div className="flex flex-wrap gap-2">
-              <Button icon={FileText} loading={busy === 'pdf'} onClick={() => download('pdf', '/reports/flagged.pdf', filters, `ipmats-flagged-projects-${todayIso()}.pdf`)}>Download PDF</Button>
-              <Button variant="secondary" icon={FileSpreadsheet} loading={busy === 'xlsx'} onClick={() => download('xlsx', '/reports/flagged.xlsx', filters, `ipmats-flagged-projects-${todayIso()}.xlsx`)}>Download Excel (.xlsx)</Button>
+              <Button icon={FileText} loading={busy === 'pdf'} onClick={() => download('pdf', '/reports/flagged.pdf', filters, `ipmats-flagged-projects-${todayIso()}.pdf`)}>Download flagged projects PDF</Button>
             </div>
           </CardBody>
         </Card>
         <Card>
-          <CardHeader title="Audit report of one project" description="Profile, progress, finances, flag reasons, auditor decisions, findings and flag history." />
+          <CardHeader title="Project audit report (PDF)" description="Profile, progress, finances, flag reasons, auditor decisions, findings and flag history." />
           <CardBody className="space-y-4">
             <Field label="Project">
               {(a) => (
@@ -96,16 +98,47 @@ export default function ReportsPage() {
                 </Select>
               )}
             </Field>
-            <Button icon={Download} disabled={!projectId} loading={busy === 'one'} onClick={() => download('one', `/reports/projects/${projectId}/audit.pdf`, undefined, 'audit-report.pdf')}>Download PDF</Button>
+            <Button icon={Download} disabled={!projectId} loading={busy === 'one'} onClick={() => download('one', `/reports/projects/${projectId}/audit.pdf`, undefined, 'audit-report.pdf')}>Download project audit PDF</Button>
           </CardBody>
         </Card>
-        <Card>
-          <CardHeader title="Financial summary" description="Approved budget, contract amount, variation orders, obligations, disbursements, remaining balance and fund utilization of every project." />
-          <CardBody className="space-y-3">
-            <div className="flex flex-wrap gap-2">
-              <Button icon={FileSpreadsheet} loading={busy === 'finx'} onClick={() => download('finx', '/reports/financial.xlsx', undefined, `ipmats-financial-${todayIso()}.xlsx`)}>Download Excel (.xlsx)</Button>
+        <Card className="lg:col-span-2">
+          <CardHeader title="Financial report (PDF)" description="Contract, revised contract, disbursed, expenses and liquidation of every project with a chart of the top projects and a totals row. Same figures as Financial Monitoring." />
+          <CardBody className="space-y-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <Field label="Municipality">
+                {(a) => (
+                  <Select {...a} value={fin.municipality_id} onChange={setFi('municipality_id')}>
+                    <option value="">All</option>
+                    {ref?.municipalities.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                  </Select>
+                )}
+              </Field>
+              <Field label="Implementing office">
+                {(a) => (
+                  <Select {...a} value={fin.agency_id} onChange={setFi('agency_id')}>
+                    <option value="">All</option>
+                    {ref?.agencies?.map((x) => <option key={x.id} value={x.id}>{x.name.replace(/^DPWH /, '')}</option>)}
+                  </Select>
+                )}
+              </Field>
+              <Field label="Contractor">
+                {(a) => (
+                  <Select {...a} value={fin.contractor_id} onChange={setFi('contractor_id')}>
+                    <option value="">All</option>
+                    {ref?.contractors.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  </Select>
+                )}
+              </Field>
+              <Field label="Status">
+                {(a) => (
+                  <Select {...a} value={fin.status} onChange={setFi('status')}>
+                    <option value="">Any</option>
+                    {Object.entries(STATUS_META).map(([k, m]) => <option key={k} value={k}>{m.label}</option>)}
+                  </Select>
+                )}
+              </Field>
             </div>
-            <p className="text-xs text-slate-500">Opens in Excel like a normal sheet (headers in row 1) with automatic column widths, colours and totals.</p>
+            <Button icon={FileText} loading={busy === 'fin'} onClick={() => download('fin', '/reports/financial.pdf', finFilters, `ipmats-financial-report-${todayIso()}.pdf`)}>Download financial report PDF</Button>
           </CardBody>
         </Card>
       </div>
