@@ -1,12 +1,12 @@
 import { skeletonFor } from '../../lib/routeSkeleton.js';
-import { Skeleton } from './Feedback.jsx';
+import { Skeleton } from './Skeleton.jsx';
 
 /**
  * Content-area skeleton shown while a page's code loads (checklist #22): rendered by the Suspense
  * boundary INSIDE the layout, so the sidebar / top navigation and the top bar never disappear or
  * re-animate on a page switch. `kind` overrides the shape picked from `pathname` (lib/routeSkeleton.js).
  */
-export default function RouteSkeleton({ pathname = '', kind, label = 'Loading page…' }) {
+export default function RouteSkeleton({ pathname = '', kind, label = 'Loading…' }) {
   const shape = kind || skeletonFor(pathname);
   const Body = SHAPES[shape] || ListShape;
   return (
@@ -160,10 +160,10 @@ function TabContent() {
 }
 
 /** Skeleton of one project tab's content (the project header and tabs stay on screen). */
-export function TabSkeleton() {
+export function TabSkeleton({ label = 'Loading…' }) {
   return (
     <div className="animate-fade-in" role="status" aria-live="polite" data-skeleton="tab">
-      <span className="sr-only">Loading…</span>
+      <span className="sr-only">{label}</span>
       <TabContent />
     </div>
   );

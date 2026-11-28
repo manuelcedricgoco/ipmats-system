@@ -1,4 +1,6 @@
 import { AlertTriangle, Info, Inbox, RefreshCw } from 'lucide-react';
+import RouteSkeleton from './RouteSkeleton.jsx';
+import { Skeleton } from './Skeleton.jsx';
 
 export function Spinner({ className = 'h-5 w-5' }) {
   return (
@@ -9,16 +11,12 @@ export function Spinner({ className = 'h-5 w-5' }) {
   );
 }
 
-/** Shimmering placeholder block. */
-export function Skeleton({ className = 'h-4 w-full' }) {
-  return (
-    <div className={`relative overflow-hidden rounded-md bg-slate-200/70 ${className}`} aria-hidden>
-      <div className="absolute inset-0 -translate-x-full animate-shimmer bg-gradient-to-r from-transparent via-white/60 to-transparent motion-reduce:hidden" />
-    </div>
-  );
-}
+export { Skeleton } from './Skeleton.jsx';
 
-/** Skeleton of a typical page (header, stat cards, table rows). `compact` for use inside a card. */
+/**
+ * Loading placeholder. Full page: the skeleton of the page being opened (RouteSkeleton). `withHeader={false}`: table
+ * rows under a header the page already shows. `compact`: a few rows inside a card.
+ */
 export function PageLoader({ label = 'Loading…', compact = false, withHeader = true }) {
   if (compact) {
     return (
@@ -36,6 +34,9 @@ export function PageLoader({ label = 'Loading…', compact = false, withHeader =
       </div>
     );
   }
+  // A full-page loader is shaped like the page being opened, the same skeleton as while its code loads
+  // (checklist #22), so the page does not switch from one placeholder shape to another.
+  if (withHeader) return <RouteSkeleton pathname={typeof window === 'undefined' ? '' : window.location.pathname} label={label} />;
   return (
     <div className="animate-fade-in space-y-6" role="status" aria-live="polite">
       <span className="sr-only">{label}</span>

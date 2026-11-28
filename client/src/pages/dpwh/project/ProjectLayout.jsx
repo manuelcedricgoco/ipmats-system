@@ -41,6 +41,16 @@ export default function ProjectLayout() {
   const deletion = useApi(`/projects/${id}/deletion-request`, undefined, { enabled: canEdit || canDelete, select: (r) => ({ request: r.data }) });
   const tabsRef = useRef(null);
   const { pathname } = useLocation();
+  // The project stays mounted across its tabs (routeKey): refresh its header in the background on a tab switch, so
+  // changes by others (flag re-check, PACC case status, an approved deletion request) show without a placeholder.
+  const firstPath = useRef(pathname);
+  const reloadDeletion = deletion.reload;
+  useEffect(() => {
+    if (firstPath.current === pathname) return;
+    firstPath.current = null;
+    reload();
+    if (canEdit || canDelete) reloadDeletion();
+  }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     // Scroll only the tab strip sideways (not the page) so the open tab is centred.
     const nav = tabsRef.current;

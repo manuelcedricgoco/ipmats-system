@@ -4,7 +4,8 @@ import { useOutletContext } from 'react-router-dom';
 import { FlagBadge, Pill } from '../../../components/common/Badges.jsx';
 import Button from '../../../components/common/Button.jsx';
 import { Card, CardHeader } from '../../../components/common/Card.jsx';
-import { Alert, EmptyState, ErrorState, PageLoader } from '../../../components/common/Feedback.jsx';
+import { Alert, EmptyState, ErrorState } from '../../../components/common/Feedback.jsx';
+import { TabSkeleton } from '../../../components/common/RouteSkeleton.jsx';
 import { Checkbox, Field, Input, Select } from '../../../components/common/Form.jsx';
 import Modal from '../../../components/common/Modal.jsx';
 import PanoramaViewer from '../../../components/viewer360/PanoramaViewer.jsx';
@@ -67,7 +68,7 @@ export default function ImagesTab() {
   const [compareId, setCompareId] = useState(null);
   const [uploading, setUploading] = useState(false);
 
-  if (images.loading && !images.data) return <PageLoader label="Loading 360° images…" withHeader={false} />;
+  if (images.loading && !images.data) return <TabSkeleton label="Loading 360° images…" />;
   if (images.error) return <ErrorState error={images.error} onRetry={images.reload} />;
   const list = images.data;
   const current = list.find((i) => i.id === selected) || list[0];

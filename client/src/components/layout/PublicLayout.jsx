@@ -122,7 +122,7 @@ export default function PublicLayout() {
       <main id="main" className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:py-8">
         {/* The page loads inside the frame (checklist #22): the top navigation stays; only this area shows a skeleton. */}
         <ErrorBoundary key={pathname}>
-          <div key={pathname} className="animate-page-in">
+          <div className="animate-page-in">
             <Suspense fallback={<RouteSkeleton pathname={pathname} />}>
               <Outlet />
             </Suspense>
