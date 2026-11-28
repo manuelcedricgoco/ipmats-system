@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { FlagBadge, Pill, StatusBadge } from '../common/Badges.jsx';
 import Button from '../common/Button.jsx';
+import StandingBadge from '../contractors/StandingBadge.jsx';
 import { ErrorState, Skeleton } from '../common/Feedback.jsx';
 import PanoramaViewer from '../viewer360/PanoramaViewer.jsx';
 import PublicBidding from './PublicBidding.jsx';
@@ -204,7 +205,14 @@ export default function ProjectDrawer({ projectId, onClose, onRecenter }) {
                 {p.municipality_name}
               </Detail>
               <Detail label="Office">{p.agency_name}</Detail>
-              <Detail label="Contractor">{p.contractor_name || 'Not yet awarded'}</Detail>
+              <Detail label="Contractor">
+                {p.contractor_name || 'Not yet awarded'}
+                {p.contractor_name && data.contractor_standing && (
+                  <span className="mt-1 block">
+                    <StandingBadge standing={data.contractor_standing} size="sm" withReason />
+                  </span>
+                )}
+              </Detail>
             </dl>
 
             {/* 6. Actions */}

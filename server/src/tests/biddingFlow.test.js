@@ -590,6 +590,32 @@ describe('who reads what', () => {
     assert.equal((await as('bravo').view(P3)).status, 404);
     assert.equal((await as('alpha').award(roundId, {})).status, 403);
   });
+  it('each bidder carries its good standing (checklist #12): staff see open PACC cases, a contractor only the public view', async () => {
+    const { roundId } = await evaluated();
+    await personnel.award(roundId, {});
+    // Bravo: all Green, but a confidential open PACC case; Charlie: a reviewed Yellow; Alpha: a Green and a Yellow
+    // not yet reviewed (public: Green only). P1 (now Alpha's) is not rated.
+    store.projects.push(
+      { id: 'x1', contractor_id: ALPHA, current_flag: 'green', pacc_public_status: null },
+      { id: 'x4', contractor_id: ALPHA, current_flag: 'yellow', pacc_public_status: null },
+      { id: 'x2', contractor_id: BRAVO, current_flag: 'green', pacc_public_status: null },
+      { id: 'x3', contractor_id: CHARLIE, current_flag: 'yellow', pacc_public_status: null },
+    );
+    store.project_pacc_status = [{ project_id: 'x2', case_status: 'under_investigation' }];
+    store.v_public_projects = [
+      { id: 'x1', contractor_id: ALPHA, public_flag: 'green', pacc_public_status: null },
+      { id: 'x4', contractor_id: ALPHA, public_flag: null, pacc_public_status: null },
+      { id: 'x2', contractor_id: BRAVO, public_flag: 'green', pacc_public_status: null },
+      { id: 'x3', contractor_id: CHARLIE, public_flag: 'yellow', pacc_public_status: null },
+    ];
+    const standing = (res) => res.body.data.rounds[0].bids.map((b) => [b.contractor_name, b.contractor_standing?.standing]);
+    const staff = await personnel.view(P1);
+    assert.deepEqual(standing(staff), [['Alpha Builders', 'watch'], ['Bravo Corp', 'red'], ['Charlie Inc', 'watch']]);
+    assert.equal(staff.body.data.permissions.staff_view, true);
+    const own = await as('alpha').view(P1);
+    assert.deepEqual(standing(own), [['Alpha Builders', 'watch'], ['Bravo Corp', 'good'], ['Charlie Inc', 'watch']], 'its own company as on its dashboard; the confidential case of another is not revealed');
+    assert.equal(own.body.data.permissions.staff_view, false);
+  });
   it('PACC: only through its project view, read-only, with the same rounds', async () => {
     await evaluated();
     assert.equal((await as('pacc').view(P1)).status, 403);

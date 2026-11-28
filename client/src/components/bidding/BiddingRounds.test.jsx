@@ -25,6 +25,16 @@ const readOnly = { project: { contract_locked: true }, rounds: [failedRound, awa
 const buttons = (html) => [...html.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map((m) => m[1].replace(/<[^>]+>/g, ''));
 
 describe('BiddingRounds (staff tab and PACC, read-only)', () => {
+  it('shows each bidder\'s good standing (checklist #12), with the PACC clause in the staff view only', () => {
+    const good = { standing: 'good', projects: 2, rated: 2, green: 2, yellow: 0, red: 0, open_cases: 0 };
+    const withStanding = { ...readOnly, rounds: [{ ...awardedRound, bids: [{ ...awardedRound.bids[0], contractor_standing: good }, awardedRound.bids[1]] }] };
+    const staff = renderToStaticMarkup(<BiddingRounds bidding={{ ...withStanding, permissions: { ...withStanding.permissions, staff_view: true } }} />);
+    expect(staff.match(/Good standing/g)).toHaveLength(1);
+    expect(staff).toContain('with no open PACC case');
+    const other = renderToStaticMarkup(<BiddingRounds bidding={withStanding} />);
+    expect(other).toContain('Good standing');
+    expect(other).not.toContain('PACC case');
+  });
   it('shows every round, newest first, with status, ABC, failure reason, award and the bids', () => {
     const html = renderToStaticMarkup(<BiddingRounds bidding={readOnly} />);
     for (const text of ['Round 2', 'Round 1', 'Awarded', 'Failure of bidding', 'No bid passed the eligibility check', 'Alpha Construction', 'Winner', 'Above the ABC', 'Expired PCAB licence', 'by Ana Reyes', 'ITB 2026-11', '₱1,000,000.00']) {

@@ -1,10 +1,11 @@
 import { Plus, Trash2 } from 'lucide-react';
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Pill, StatusBadge } from '../../components/common/Badges.jsx';
 import Button from '../../components/common/Button.jsx';
 import { Card, PageHeader } from '../../components/common/Card.jsx';
 import ConfirmDialog from '../../components/common/ConfirmDialog.jsx';
+import StandingBadge from '../../components/contractors/StandingBadge.jsx';
 import { Alert, ErrorState, PageLoader } from '../../components/common/Feedback.jsx';
 import { Checkbox, Field, Input, fieldErrors } from '../../components/common/Form.jsx';
 import Modal from '../../components/common/Modal.jsx';
@@ -16,6 +17,7 @@ import { invalidateReference } from '../../hooks/useReference.js';
 import { useRowBusy } from '../../hooks/useRowBusy.js';
 import { api } from '../../lib/api.js';
 import { pesoCompact } from '../../lib/format.js';
+import { STANDING_META, STANDING_ORDER, countStandings } from '../../lib/standing.js';
 
 /** WEEK 1 — Contractor management: add, edit and view (Jonalyn Pagilagan, front-end). */
 export default function ContractorsPage() {
@@ -29,6 +31,12 @@ export default function ContractorsPage() {
   const [expanded, setExpanded] = useState(null);
   const detail = useApi(expanded ? `/contractors/${expanded}` : null, undefined, { select: (r) => r.data });
   const rows = useRowBusy();
+  const [filterChoice, setStandingFilter] = useState('all');
+  const counts = useMemo(() => countStandings(data || []), [data]);
+  // No standing could be read (no badges): no filter, and the list is shown whole.
+  const hasStandings = Boolean(data?.some((c) => c.standing));
+  const standingFilter = hasStandings ? filterChoice : 'all';
+  const shown = useMemo(() => (standingFilter === 'all' ? data || [] : (data || []).filter((c) => c.standing?.standing === standingFilter)), [data, standingFilter]);
   const colCount = canEdit ? 7 : 6;
   const rowActions = (c) => (
     <RowActions
@@ -44,23 +52,45 @@ export default function ContractorsPage() {
       <PageHeader
         eyebrow="Contractor Management"
         title="Contractors and project assignments"
-        description="Contractor profiles (PCAB licence, contact details) with their assigned projects and total contract amount."
+        description="Contractor profiles (PCAB licence, contact details) with their assigned projects, total contract amount and good standing (every rated project Green, no open PACC case)."
         actions={canEdit && <Button icon={Plus} onClick={() => setEditing({})}>Add contractor</Button>}
       />
       {loading && !data && <PageLoader withHeader={false} />}
       {error && <ErrorState error={error} onRetry={reload} />}
+      {data && hasStandings && (
+        <div role="group" aria-label="Filter by standing" className="mb-4 flex flex-wrap gap-2">
+          {['all', ...STANDING_ORDER].map((k) => {
+            const active = standingFilter === k;
+            const n = k === 'all' ? data.length : counts[k];
+            return (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setStandingFilter(k)}
+                className={`rounded-full px-3 py-1 text-xs font-semibold ring-1 ring-inset transition-colors ${active ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white text-slate-700 ring-slate-300 hover:bg-slate-50'}`}
+              >
+                {k === 'all' ? 'All' : STANDING_META[k].label} <span className="tabular-nums opacity-75">{n}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
       {data && (
         <Card className="overflow-hidden">
           {/* Phones: one card per contractor (a directory is read top to bottom, not compared across columns). */}
           <ul className="divide-y divide-slate-100 md:hidden">
-            {data.length === 0 && <li className="px-4 py-10 text-center text-sm text-slate-500">No contractors found.</li>}
-            {data.map((c) => (
-              <li key={c.id} className="px-4 py-4">
+            {shown.length === 0 && <li className="px-4 py-10 text-center text-sm text-slate-500">No contractors found.</li>}
+            {shown.map((c) => (
+              <li key={c.id} className={`border-l-4 px-4 py-4 ${goodRow(c) ? 'border-l-emerald-500 bg-emerald-50/40' : 'border-l-transparent'}`}>
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <button type="button" onClick={() => setExpanded(expanded === c.id ? null : c.id)} aria-expanded={expanded === c.id} className="text-left font-semibold text-slate-900 hover:text-brand-700 hover:underline">{c.name}</button>
                     {c.address && <p className="text-xs text-slate-500">{c.address}</p>}
-                    {!c.is_active && <Pill className="mt-1 bg-slate-800 text-white">Inactive</Pill>}
+                    <div className="mt-1 flex flex-wrap gap-1.5">
+                      <StandingBadge standing={c.standing} staff size="sm" />
+                      {!c.is_active && <Pill className="bg-slate-800 text-white">Inactive</Pill>}
+                    </div>
                   </div>
                   {canEdit && <div className="-mr-2 shrink-0">{rowActions(c)}</div>}
                 </div>
@@ -72,6 +102,7 @@ export default function ContractorsPage() {
                 </dl>
                 {expanded === c.id && (
                   <div className="mt-3 rounded-md bg-slate-50 p-2">
+                    <StandingDetail standing={c.standing} />
                     {detail.loading ? <p className="text-sm text-slate-500">Loading projects…</p> : detail.data?.projects.length ? (
                       <ul className="space-y-2">
                         {detail.data.projects.map((p) => (
@@ -98,18 +129,21 @@ export default function ContractorsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {data.length === 0 && (
+                {shown.length === 0 && (
                   <tr>
                     <td colSpan={colCount} className="px-4 py-10 text-center text-sm text-slate-500">No contractors found.</td>
                   </tr>
                 )}
-                {data.map((c) => (
+                {shown.map((c) => (
                   <Fragment key={c.id}>
-                    <tr className="hover:bg-slate-50">
-                      <td className="px-4 py-3">
+                    <tr className={goodRow(c) ? 'bg-emerald-50/40 hover:bg-emerald-50' : 'hover:bg-slate-50'}>
+                      <td className={`border-l-4 px-4 py-3 ${goodRow(c) ? 'border-l-emerald-500' : 'border-l-transparent'}`}>
                         <button type="button" onClick={() => setExpanded(expanded === c.id ? null : c.id)} aria-expanded={expanded === c.id} className="text-left font-semibold text-slate-900 hover:text-brand-700 hover:underline">{c.name}</button>
                         <span className="block text-xs text-slate-500">{c.address}</span>
-                        {!c.is_active && <Pill className="mt-1 bg-slate-800 text-white">Inactive</Pill>}
+                        <span className="mt-1 flex flex-wrap gap-1.5">
+                          <StandingBadge standing={c.standing} staff size="sm" />
+                          {!c.is_active && <Pill className="bg-slate-800 text-white">Inactive</Pill>}
+                        </span>
                       </td>
                       <td className="px-4 py-3 font-mono text-xs">{c.pcab_license_no || '—'}<span className="block font-sans text-slate-500">{c.classification ? `Category ${c.classification}` : ''}</span></td>
                       <td className="px-4 py-3 text-xs text-slate-600">{c.contact_person}<span className="block">{c.contact_number}</span><span className="block">{c.email}</span></td>
@@ -124,6 +158,7 @@ export default function ContractorsPage() {
                     {expanded === c.id && (
                       <tr>
                         <td colSpan={colCount} className="bg-slate-50 px-4 py-3">
+                          <StandingDetail standing={c.standing} />
                           {detail.loading ? <p className="text-sm text-slate-500">Loading projects…</p> : detail.data?.projects.length ? (
                             <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                               {detail.data.projects.map((p) => (
@@ -171,6 +206,19 @@ export default function ContractorsPage() {
         )}
       </ConfirmDialog>
     </>
+  );
+}
+
+/** A good-standing row is highlighted (green edge and tint) so contractors with no bad record stand out. */
+const goodRow = (c) => c.standing?.standing === 'good';
+
+/** The standing with its reasons, at the top of a contractor's expanded projects. */
+function StandingDetail({ standing }) {
+  if (!standing) return null;
+  return (
+    <div className="mb-2">
+      <StandingBadge standing={standing} staff withReason />
+    </div>
   );
 }
 

@@ -90,7 +90,9 @@ Anyone can also report a problem on a project to PACC, anonymously and with phot
       in a new tab, valid for 10 minutes). Submitted and returned receipts are never sent, nor the file name, the
       uploader, the reviewer or the review note. "No accepted receipts yet." when there are none. If the call fails,
       the rest of the drawer still shows, with a "Try again" link.
-    - Location, office and contractor.
+    - Location, office and contractor, with the contractor's standing badge and its reason (Good standing, Under
+      watch, Red record, No record yet), judged on the public data only: reviewed flags and the PACC cases PACC
+      made public ([Contractors](#contractors)).
     - **PACC case status**, only when PACC switched "show status to public" on for the project's open case:
       "Under PACC investigation" or "Case filed", next to the status and flag. Nothing else about the case is
       shown (no respondents, charges or report counts), and resolved or dismissed cases show nothing. It appears
@@ -599,12 +601,31 @@ Sidebar items appear only for the roles that can use them. "All staff" = Admin, 
 - **What it does:**
   - **List:** licence, contact details, number of projects and total contract amount. Expand a row to see the
     contractor's projects.
+  - **Good standing** (checklist #12, `GET /contractors` and `GET /contractors/:id` send `standing`): a contractor is
+    in **good standing** when it has at least one rated project, every rated project is Green and none of its projects has an open PACC case. Its row is highlighted (green left edge and tint) and carries a
+    "Good standing" badge. Otherwise the badge reads "Under watch" (a Yellow project, no Red and no case), "Red
+    record" (a Red project, or a project under investigation / case filed) or "No record yet" (no rated project;
+    a project never evaluated is not counted). The badge follows the projects as they are now: once the project is
+    Green again and the case is closed, it comes back. The tooltip, and the expanded row, give the reasons
+    ("2 projects flagged Red.", "1 project under a PACC case."). Filter chips above the list (All, Good standing,
+    Under watch, Red record, No record yet, each with its count). If the standing cannot be read, the list still
+    loads without the badges.
+  - **Where else the badge shows:** next to each bidder in the Bidding tab and on the PACC project view (from
+    `GET /projects/:id/bidding`, `bids[].contractor_standing`), next to the contractor in the public project
+    drawer (`GET /public/projects/:id`, `contractor_standing`) and on the contractor's own dashboard.
+  - **What each viewer is judged on** (`services/contractorStanding.js`), so a badge never reveals a confidential
+    PACC investigation: staff and PACC see the current flags and every open PACC case; the public portal, and a
+    contractor account looking at other bidders, see only the reviewed public flags and the cases PACC made public;
+    a contractor account looking at its own company sees its current flags and only the cases made public. Outside
+    the staff view the reasons never claim "no open PACC case".
   - **Actions column:** Edit, Delete. A contractor used by a project cannot be deleted; edit it and untick
     "Active" instead (there is no separate Suspend button any more).
   - **Effect of "Active" off:** an inactive contractor is no longer offered in the project form. Only the form
     hides it; the API does not block it.
-- **Touches:** `pages/dpwh/ContractorsPage.jsx`, `components/common/RowActions.jsx`;
-  `GET/POST /contractors`, `GET/PATCH/DELETE /contractors/:id`; `contractors`, `v_project_summary`.
+- **Touches:** `pages/dpwh/ContractorsPage.jsx`, `components/common/RowActions.jsx`,
+  `components/contractors/StandingBadge.jsx`, `lib/standing.js`, `services/contractorStanding.js`;
+  `GET/POST /contractors`, `GET/PATCH/DELETE /contractors/:id`, `GET /contractors/me/standing`; `contractors`,
+  `v_project_summary`, `v_public_projects`, `projects`.
 
 ### Offices & Agencies
 - **In the UI:** "Offices & Agencies" (`/app/agencies`).
@@ -734,9 +755,13 @@ That is a convenience only: RLS (`private.contractor_company()`) and the API (`P
   latest photo date, and shortcuts to the Phases & progress and 360° images tabs. With no projects, it says that no
   projects of the company are shown (or that the company is marked inactive) and to contact the DPWH District
   Engineering Office if they expected some.
+- **Company standing** (checklist #12): a card at the top with the company's badge and its reasons, highlighted in
+  green when it is in Good standing (every rated project Green, no PACC case made public), otherwise with what keeps
+  it from the badge. It uses the company's current flags and only the PACC cases made public, so it never reveals a
+  confidential investigation ([Contractors](#contractors)).
 - **Touches:** `pages/contractor/ContractorDashboardPage.jsx`, `lib/contractor.js`
   (`contractorDashboardSummary`, `contractorEmptyMessage`); `GET /projects` (`planned_progress`,
-  `latest_inspection_date`), `GET /me` (`contractor`).
+  `latest_inspection_date`), `GET /me` (`contractor`), `GET /contractors/me/standing`.
 
 ### My projects
 - **In the UI:** "My projects" (`/app/projects` for a contractor account), titled with the company name.

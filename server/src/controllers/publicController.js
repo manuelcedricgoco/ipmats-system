@@ -32,6 +32,7 @@ import { adminClient, anonClient } from '../config/supabase.js';
 import { toPublicRound } from '../services/bidding.js';
 import { summarizeFinance } from '../services/completion.js';
 import { RECEIPT_BUCKET, acceptsReceipts, projectLiquidation, publicLiquidationSummary, toPublicReceipt } from '../services/liquidation.js';
+import { tryStandingsFor } from '../services/contractorStanding.js';
 import { signedUrls } from '../services/storage.js';
 import { HttpError, notFound, unwrap } from '../utils/httpError.js';
 import { pagination, readAllPages } from '../utils/pagination.js';
@@ -110,9 +111,12 @@ export async function publicProject(req, res) {
       .limit(12),
   );
   const urls = await signedUrls('panoramas', images.map((i) => i.storage_path));
+  // Good standing of the project's contractor (checklist #12): reviewed public flags and published PACC cases only.
+  const contractorStanding = project.contractor_id ? (await tryStandingsFor('public', [project.contractor_id])).get(project.contractor_id) : null;
   res.json({
     data: {
       project,
+      contractor_standing: contractorStanding,
       images: images.map(({ storage_path: path, ...i }) => ({ ...i, url: urls[path] ?? null })).filter((i) => i.url),
     },
   });
