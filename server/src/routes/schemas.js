@@ -414,3 +414,8 @@ export const deletionRequestCreate = z.object({
   reason: text(500).min(10, 'Give a reason of at least 10 characters.'),
 });
 export const deletionRequestDecision = z.object({ note: nullable(text(500)) });
+
+/** Visual PDF reports — "Checked by" / "Approved by" of the PDF reports (Admin). Empty names are allowed (signed by hand). */
+const signatoryText = z.preprocess((v) => (v == null ? '' : typeof v === 'string' ? v.replace(/\s+/g, ' ') : v), z.string().trim().max(120, 'At most 120 characters'));
+const signatory = z.object({ name: signatoryText, title: signatoryText });
+export const reportSignatoriesUpdate = z.object({ checked_by: signatory, approved_by: signatory });

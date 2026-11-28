@@ -209,17 +209,22 @@ async function loadLiquidated(db, projectIds) {
   return liquidatedByProject(records, receipts);
 }
 
-export async function financeOverview(req, res) {
-  let q = req.db
+/**
+ * Every listed project's budget, contract, obligated, disbursed, expenses, balance, utilization and
+ * liquidation, with the totals (read through `db`, filtered like the project list). Used by
+ * GET /finance/overview and the financial PDF report, so both show the same numbers.
+ */
+export async function loadFinanceOverview(db, query = {}) {
+  let q = db
     .from('v_project_summary')
     .select('id, project_code, name, municipality_name, agency_name, contractor_name, status, approved_budget, contract_amount, variation_orders, revised_contract_amount, total_obligated, total_disbursed, total_expenses, remaining_balance, overall_progress, completion_verified_at');
-  q = applyProjectFilters(q, req.query).order('project_code');
+  q = applyProjectFilters(q, query).order('project_code');
   const base = unwrap(await q).map((r) => {
     const revised = Number(r.revised_contract_amount);
     const utilization = revised > 0 ? round2((Number(r.total_disbursed) / revised) * 100) : 0;
     return { ...r, utilization_pct: utilization };
   });
-  const { rows, totals: liquidation } = withLiquidation(base, await loadLiquidated(req.db, base.map((r) => r.id)));
+  const { rows, totals: liquidation } = withLiquidation(base, await loadLiquidated(db, base.map((r) => r.id)));
   const sum = (k) => round2(rows.reduce((s, r) => s + Number(r[k] || 0), 0));
   const totals = {
     projects: rows.length,
@@ -233,6 +238,11 @@ export async function financeOverview(req, res) {
   };
   totals.utilization_pct = totals.revised_contract_amount ? round2((totals.total_disbursed / totals.revised_contract_amount) * 100) : 0;
   Object.assign(totals, liquidation);
+  return { rows, totals };
+}
+
+export async function financeOverview(req, res) {
+  const { rows, totals } = await loadFinanceOverview(req.db, req.query);
   res.json({ data: rows, totals });
 }
 

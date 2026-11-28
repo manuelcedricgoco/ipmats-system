@@ -76,6 +76,12 @@ function linearPlanned(start, end, today) {
   return e - s <= 0 ? 100 : ((today - s) / (e - s)) * 100;
 }
 
+/** Planned % of one phase on `today` (straight line over its planned window); null without planned dates. */
+export function plannedPhaseProgress(phase, todayInput = new Date()) {
+  const v = linearPlanned(phase?.planned_start, phase?.planned_end, toDate(todayInput));
+  return v == null ? null : round2(clamp(v));
+}
+
 /**
  * Where the project should be today according to the plan: each phase's planned
  * window (weighted); without phase dates, a straight line from the Notice to

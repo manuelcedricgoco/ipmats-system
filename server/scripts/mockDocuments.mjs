@@ -48,7 +48,7 @@ export async function contractAgreement(p) {
   r.section('Scope of work');
   r.paragraph(p.description || p.name);
   r.paragraph('The contractor shall furnish all labor, materials, equipment and supervision needed to complete the works according to the approved plans, the Program of Work and the DPWH Standard Specifications, and shall keep the site safe for the public during construction.');
-  r.signatures([
+  r.signatureBlock([
     { label: 'For the procuring entity', name: 'District Engineer (sample)' },
     { label: 'For the contractor', name: 'Authorized representative (sample)' },
   ]);
@@ -78,7 +78,7 @@ export async function programOfWork(p, phases) {
     ['Duration', p.duration_days ? `${p.duration_days} calendar days` : '—'],
     ['Implementing office', p.agency_name],
   ]);
-  r.signatures([
+  r.signatureBlock([
     { label: 'Prepared by', name: 'Project Engineer (sample)' },
     { label: 'Approved by', name: 'District Engineer (sample)' },
   ]);
@@ -106,7 +106,7 @@ export async function progressReport(p, phases, { number = 1, reportDate, remark
   );
   r.section('Remarks from the site');
   r.paragraph(remarks || 'Work is ongoing according to the Program of Work. No major issue reported.');
-  r.signatures([
+  r.signatureBlock([
     { label: 'Prepared by', name: 'Project Engineer (sample)' },
     { label: 'Noted by', name: 'Chief, Construction Section (sample)' },
   ]);
@@ -136,7 +136,7 @@ export async function inspectionReport(p, { inspectionDate, photo, findings = []
   }
   r.section('Observations');
   for (const f of findings) r.paragraph(`• ${f}`);
-  r.signatures([
+  r.signatureBlock([
     { label: 'Inspected by', name: 'Project Inspector (sample)' },
     { label: 'Noted by', name: 'District Engineer (sample)' },
   ]);
@@ -159,7 +159,7 @@ export async function disbursementVoucher(p, { amount, date: payDate, reference,
     ['Fund source', p.fund_source],
     ['Implementing office', p.agency_name],
   ]);
-  r.signatures([
+  r.signatureBlock([
     { label: 'Certified by (accounting)', name: 'Accountant (sample)' },
     { label: 'Approved by', name: 'District Engineer (sample)' },
   ]);

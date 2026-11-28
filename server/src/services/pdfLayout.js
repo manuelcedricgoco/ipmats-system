@@ -3,12 +3,15 @@
  *
  * One look for all reports: InfraWatch PH letterhead with the portal logo on page 1, a running header
  * on later pages, numbered sections, summary cards, bordered tables that repeat their header row
- * after a page break, record cards for long text, a signature block and a footer with page numbers.
+ * after a page break, record cards for long text, vector charts (donut, stacked, grouped and
+ * progress bars; geometry in pdfCharts.js), a Prepared / Checked / Approved signature block that
+ * never splits across pages, and a footer with page numbers.
  * Colours and the typeface (Public Sans) are the web portal's.
  */
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import PDFDocument from 'pdfkit';
+import { arcPath, barLength, donutSegments, niceScale, percentOf, shortPeso, stackWidths, truncateText } from './pdfCharts.js';
 
 const asset = (p) => fileURLToPath(new URL(`../assets/${p}`, import.meta.url));
 const LOGO = asset('infrawatch-logo.png');
@@ -39,6 +42,13 @@ export const FLAG_STYLE = {
   yellow: { color: '#b45309', tint: '#fef3c7', label: 'YELLOW' },
   red: { color: '#b91c1c', tint: '#fee2e2', label: 'RED' },
 };
+/** Fill of a flag in charts (the portal's flag colours), and "not evaluated". */
+export const FLAG_FILL = { green: '#16a34a', yellow: '#eab308', red: '#dc2626', none: '#94a3b8' };
+
+/** Series colours of the money charts (fixed order; checked for colour-blind separation). */
+export const SERIES = { contract: '#2b5ca3', disbursed: '#e08a00', liquidated: '#6aa9e9' };
+const TRACK = '#eef2f7';
+const GRID = '#e2e8f0';
 
 const TZ = 'Asia/Manila';
 /** Characters the embedded font cannot draw are spelled out instead of printing empty boxes. */
@@ -53,6 +63,8 @@ export const safe = (v) =>
 
 export const fmt = {
   peso: (n) => (n == null || n === '' ? '—' : `PHP ${Number(n).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`),
+  /** Amount without the currency (tables headed "in PHP"). */
+  amount: (n) => (n == null || n === '' ? '—' : Number(n).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })),
   pct: (n, digits = 1) => (n == null || n === '' ? '—' : `${Number(n).toFixed(digits)}%`),
   date: (d) => (d ? new Date(d).toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric', timeZone: TZ }) : '—'),
   dateTime: (d) => (d ? new Date(d).toLocaleString('en-PH', { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: TZ }) : '—'),
@@ -73,16 +85,19 @@ export class Report {
    * @param {string} o.reference   report reference number
    * @param {string} [o.subtitle]
    * @param {string} o.generatedBy
+   * @param {Date} [o.generatedAt]
    * @param {Array<[string,string]>} [o.meta] extra label/value pairs for the details box
+   * @param {'portrait'|'landscape'} [o.layout]
    */
-  constructor({ title, docType, reference, subtitle, generatedBy, meta = [] }) {
+  constructor({ title, docType, reference, subtitle, generatedBy, generatedAt = new Date(), meta = [], layout = 'portrait' }) {
     this.title = safe(title);
     this.docType = docType;
     this.reference = reference;
     this.generatedBy = safe(generatedBy);
-    this.generatedAt = new Date();
+    this.generatedAt = generatedAt;
     this.doc = new PDFDocument({
       size: 'A4',
+      layout,
       bufferPages: true,
       margins: MARGIN,
       info: { Title: `${docType} — ${this.title}`, Author: 'IPMATS — InfraWatch PH, Occidental Mindoro', Subject: docType, Creator: 'IPMATS' },
@@ -101,6 +116,8 @@ export class Report {
     this.left = MARGIN.left;
     this.width = this.doc.page.width - MARGIN.left - MARGIN.right;
     this.bottom = this.doc.page.height - MARGIN.bottom;
+    /** Where blocks that must stay together were drawn: { kind, page, top, bottom } (checked by the tests). */
+    this.blocks = [];
     this.letterhead();
     this.titleBlock(subtitle, meta);
   }
@@ -123,6 +140,10 @@ export class Report {
   addPage() {
     this.doc.addPage();
     this.y = MARGIN.top;
+  }
+
+  get page() {
+    return this.doc.bufferedPageRange().count - 1;
   }
 
   /** Start a new page when fewer than `h` points are left (blocks that must stay together). */
@@ -227,7 +248,7 @@ export class Report {
     const gap = 8;
     const n = items.length;
     const w = (this.width - gap * (n - 1)) / n;
-    const h = 58;
+    const h = 62;
     this.ensureSpace(h + 10);
     const y = this.y;
     items.forEach((it, i) => {
@@ -235,8 +256,15 @@ export class Report {
       this.doc.roundedRect(x, y, w, h, 5).lineWidth(0.7).fillAndStroke(COLORS.white, COLORS.border);
       this.doc.rect(x, y + 6, 3, h - 12).fill(it.color || COLORS.brand);
       this.font('Semibold', 6.8, COLORS.muted).text(String(it.label).toUpperCase(), x + 11, y + 9, { width: w - 16, height: 9, characterSpacing: 0.4, ellipsis: true });
-      this.font('Bold', 14, it.color || COLORS.navy).text(safe(it.value), x + 11, y + 21, { width: w - 16, height: 17, ellipsis: true });
-      if (it.hint) this.font('Body', 7, COLORS.muted).text(safe(it.hint), x + 11, y + 40, { width: w - 16, height: 16, ellipsis: true, lineGap: 0.5 });
+      // the value shrinks (down to 8 pt) to fit the card instead of being cut
+      let size = 14;
+      this.font('Bold', size);
+      while (size > 8 && this.doc.widthOfString(safe(it.value)) > w - 16) {
+        size -= 0.5;
+        this.font('Bold', size);
+      }
+      this.font('Bold', size, it.color || COLORS.navy).text(safe(it.value), x + 11, y + 21 + (14 - size) / 2, { width: w - 16, height: 17, ellipsis: true, lineBreak: false });
+      if (it.hint) this.font('Body', 7, COLORS.muted).text(safe(it.hint), x + 11, y + 40, { width: w - 16, height: 19, ellipsis: true, lineGap: 0.5 });
     });
     this.y = y + h + 14;
   }
@@ -379,20 +407,246 @@ export class Report {
     this.y = this.doc.y + 8;
   }
 
-  /** "Prepared by / Reviewed by" lines for a printed copy. */
-  signatures(entries) {
-    this.ensureSpace(80);
-    const gap = 28;
+  /**
+   * Signature block for a printed copy: [{ label, name, title, date }], e.g. Prepared by / Checked by /
+   * Approved by. Each column has a signature line with the printed name and title under it; an empty
+   * name or title gets a blank line so it can be filled in by hand, and a missing date a blank
+   * "Date:" line. The block is kept on one page.
+   */
+  signatureBlock(entries) {
+    const h = 104;
+    this.ensureSpace(h + 8);
+    const gap = 26;
     const w = (this.width - gap * (entries.length - 1)) / entries.length;
-    const y = this.y + 30;
+    const top = this.y + 4;
+    const blank = (x, y, width) => this.doc.moveTo(x, y).lineTo(x + width, y).lineWidth(0.5).stroke(COLORS.border);
     entries.forEach((e, i) => {
       const x = this.left + i * (w + gap);
-      this.font('Semibold', 7.5, COLORS.muted).text(String(e.label).toUpperCase(), x, y - 26, { width: w, characterSpacing: 0.4 });
-      this.doc.moveTo(x, y + 14).lineTo(x + w, y + 14).lineWidth(0.7).stroke(COLORS.text);
-      if (e.name) this.font('Semibold', 9, COLORS.text).text(safe(e.name), x, y, { width: w, align: 'center', lineBreak: false, ellipsis: true });
-      this.font('Body', 7.5, COLORS.muted).text(e.caption || 'Signature over printed name / date', x, y + 18, { width: w, align: 'center' });
+      const inner = w * 0.8;
+      const ix = x + (w - inner) / 2;
+      this.font('Semibold', 7.5, COLORS.muted).text(String(e.label).toUpperCase(), x, top, { width: w, characterSpacing: 0.5, lineBreak: false });
+      // signature line
+      this.doc.moveTo(x, top + 44).lineTo(x + w, top + 44).lineWidth(0.8).stroke(COLORS.text);
+      // printed name
+      if (e.name) this.font('Bold', 9.5, COLORS.text).text(safe(e.name), x, top + 50, { width: w, align: 'center', height: 12, ellipsis: true, lineBreak: false });
+      else blank(ix, top + 62, inner);
+      // title / position
+      if (e.title) this.font('Body', 8, COLORS.muted).text(safe(e.title), x, top + 66, { width: w, align: 'center', height: 10, ellipsis: true, lineBreak: false });
+      else blank(ix, top + 78, inner);
+      // date
+      this.font('Body', 7.8, COLORS.text).text('Date:', x, top + 88, { lineBreak: false });
+      if (e.date) this.font('Semibold', 7.8, COLORS.text).text(safe(e.date), x + 22, top + 88, { width: w - 22, height: 10, ellipsis: true, lineBreak: false });
+      else blank(x + 22, top + 96, w - 22);
     });
-    this.y = y + 40;
+    this.blocks.push({ kind: 'signatures', page: this.page, top, bottom: top + h });
+    this.y = top + h + 10;
+  }
+
+  // ---------------------------------------------------------------- charts
+  /**
+   * A row of chart panels side by side: [{ title, width (relative), height (of the plot), draw(box) }].
+   * The row is kept on one page. `box` = { x, y, w, h } of the plot area.
+   */
+  charts(panels) {
+    const gap = 10;
+    const pad = 10;
+    const titleH = 18;
+    const totalW = panels.reduce((s2, p) => s2 + (p.width || 1), 0);
+    const h = Math.max(...panels.map((p) => p.height)) + pad * 2 + titleH;
+    this.ensureSpace(h + 8);
+    const y = this.y;
+    let x = this.left;
+    for (const p of panels) {
+      const w = ((this.width - gap * (panels.length - 1)) * (p.width || 1)) / totalW;
+      this.doc.roundedRect(x, y, w, h, 5).lineWidth(0.6).fillAndStroke(COLORS.white, COLORS.border);
+      this.font('Semibold', 8.8, COLORS.navy).text(safe(p.title), x + pad, y + pad, { width: w - pad * 2, height: 11, ellipsis: true, lineBreak: false });
+      p.draw({ x: x + pad, y: y + pad + titleH, w: w - pad * 2, h: p.height });
+      x += w + gap;
+    }
+    this.blocks.push({ kind: 'charts', page: this.page, top: y, bottom: y + h });
+    this.y = y + h + 14;
+  }
+
+  /** `text` cut to `width` at the current font. */
+  fit(text, width) {
+    return truncateText(safe(text), width, (t) => this.doc.widthOfString(t));
+  }
+
+  /** Legend row(s): [{ label, color }]. Returns the height used. */
+  legend(x, y, items, width) {
+    let cx = x;
+    let cy = y;
+    this.font('Body', 7.4, COLORS.text);
+    for (const it of items) {
+      const tw = this.doc.widthOfString(safe(it.label)) + 22;
+      if (cx > x && cx + tw > x + width) {
+        cx = x;
+        cy += 12;
+      }
+      this.doc.roundedRect(cx, cy + 1, 8, 8, 2).fill(it.color);
+      this.font('Body', 7.4, COLORS.text).text(safe(it.label), cx + 11, cy + 1.5, { lineBreak: false });
+      cx += tw;
+    }
+    return cy - y + 12;
+  }
+
+  /** Donut of shares: items [{ label, value, color }], legend with counts and % on the right. */
+  donut(box, { items, centerValue, centerLabel, emptyText = 'No data' }) {
+    const size = Math.min(box.h, box.w * 0.42);
+    const r = size / 2;
+    const r0 = r * 0.6;
+    const cx = box.x + r;
+    const cy = box.y + box.h / 2;
+    const { total, segments } = donutSegments(items);
+    if (!segments.length) {
+      this.doc.path(arcPath(cx, cy, r, r0, 0, Math.PI * 2)).fill(TRACK);
+    } else if (segments.length === 1) {
+      this.doc.path(arcPath(cx, cy, r, r0, segments[0].start, segments[0].end)).fill(segments[0].color);
+    } else {
+      // a thin white edge separates the segments
+      for (const seg of segments) this.doc.path(arcPath(cx, cy, r, r0, seg.start, seg.end)).lineWidth(1.5).lineJoin('round').fillAndStroke(seg.color, COLORS.white);
+    }
+    this.font('Bold', 15, COLORS.navy).text(safe(total ? centerValue ?? total : '0'), cx - r0, cy - 11, { width: r0 * 2, align: 'center', lineBreak: false });
+    this.font('Body', 6.6, COLORS.muted).text(safe(total ? centerLabel || '' : emptyText), cx - r0, cy + 6, { width: r0 * 2, align: 'center', lineBreak: false });
+    // legend: swatch, label, count and share
+    const lx = box.x + size + 14;
+    const lw = box.x + box.w - lx;
+    let ly = cy - (items.length * 15) / 2;
+    for (const it of items) {
+      const v = Math.max(0, Number(it.value) || 0);
+      const share = `${v}  (${percentOf(v, total).toFixed(0)}%)`;
+      this.font('Semibold', 7.8, COLORS.text);
+      const shareW = this.doc.widthOfString(share);
+      this.doc.text(share, lx, ly + 1.5, { width: lw, align: 'right', lineBreak: false });
+      this.doc.roundedRect(lx, ly + 1.5, 8, 8, 2).fill(it.color);
+      this.font('Body', 7.8, COLORS.text);
+      this.doc.text(this.fit(it.label, lw - shareW - 18), lx + 12, ly + 1.5, { lineBreak: false });
+      ly += 15;
+    }
+  }
+
+  static stackedBarsHeight(rows) {
+    return 16 + Math.max(1, rows) * 15;
+  }
+
+  /**
+   * Horizontal stacked bars: rows [{ label, values: number[] }], series [{ label, color }] (one colour
+   * per value). Bars are scaled to the largest row total; the row total is written at the bar's end.
+   */
+  stackedBars(box, { rows, series, emptyText = 'No data' }) {
+    const legendH = this.legend(box.x, box.y, series, box.w);
+    const y0 = box.y + legendH + 4;
+    if (!rows.length) {
+      this.font('Body', 8, COLORS.muted).text(emptyText, box.x, y0 + 4, { lineBreak: false });
+      return;
+    }
+    const labelW = Math.min(110, box.w * 0.34);
+    const track = box.w - labelW - 26;
+    const max = Math.max(...rows.map((r) => r.values.reduce((a, b) => a + (Number(b) || 0), 0)));
+    rows.forEach((row, i) => {
+      const y = y0 + i * 15;
+      this.font('Body', 7.6, COLORS.text);
+      this.doc.text(this.fit(row.label, labelW - 6), box.x, y + 1.5, { lineBreak: false });
+      const widths = stackWidths(row.values, max, track, 1.5);
+      let x = box.x + labelW;
+      widths.forEach((w, k) => {
+        if (w <= 0) return;
+        this.doc.roundedRect(x, y, w, 9, Math.min(2, w / 2)).fill(series[k].color);
+        x += w + 1.5;
+      });
+      const sum = row.values.reduce((a, b) => a + (Number(b) || 0), 0);
+      this.font('Semibold', 7.6, COLORS.text).text(String(sum), box.x + labelW + barLength(sum, max, track) + 4, y + 1.5, { lineBreak: false });
+    });
+  }
+
+  /** Bar thickness and row height of groupedBars for `n` series. */
+  static groupedBarsMetrics(n) {
+    const barH = n === 1 ? 8 : 4;
+    return { barH, rowH: n * barH + (n - 1) * 1 + (n === 1 ? 7 : 5) };
+  }
+
+  static groupedBarsHeight(rows, n = 3, legend = true) {
+    return (legend ? 14 : 0) + 12 + Math.max(1, rows) * Report.groupedBarsMetrics(n).rowH;
+  }
+
+  /**
+   * Horizontal grouped bars on one axis: rows [{ label, values: number[] }], series [{ label, color }].
+   * Short value labels at the bar ends; gridlines at "nice" ticks. A row's own `color` (one series,
+   * legend: false) colours that row's bar instead of the series colour.
+   */
+  groupedBars(box, { rows, series, format = shortPeso, emptyText = 'No amounts recorded yet.', legend = true }) {
+    const legendH = legend === false ? 0 : this.legend(box.x, box.y, series, box.w);
+    const n = series.length;
+    const { barH, rowH } = Report.groupedBarsMetrics(n);
+    const labelW = Math.min(150, box.w * 0.3);
+    const tx = box.x + labelW;
+    const track = box.w - labelW - 58; // room for the value label after the longest bar
+    const max = Math.max(0, ...rows.flatMap((r) => r.values.map((v) => Number(v) || 0)));
+    const top = box.y + legendH + 2;
+    if (!rows.length || max <= 0) {
+      this.font('Body', 8, COLORS.muted).text(emptyText, box.x, top + 6, { lineBreak: false });
+      return;
+    }
+    const scale = niceScale(max);
+    const plotTop = top + 12;
+    const plotBottom = plotTop + rows.length * rowH;
+    for (const t of scale.ticks) {
+      const gx = tx + barLength(t, scale.max, track);
+      this.doc.moveTo(gx, plotTop - 2).lineTo(gx, plotBottom).lineWidth(0.4).stroke(GRID);
+      this.font('Body', 6.4, COLORS.muted).text(format(t), gx - 30, top + 1, { width: 60, align: 'center', lineBreak: false });
+    }
+    rows.forEach((row, i) => {
+      const y = plotTop + i * rowH;
+      this.font('Body', 7.6, COLORS.text);
+      this.doc.text(this.fit(row.label, labelW - 8), box.x, y + (n * barH) / 2 - 3, { lineBreak: false });
+      row.values.forEach((v, k) => {
+        const by = y + k * (barH + 1);
+        const len = barLength(v, scale.max, track);
+        if (len > 0) this.doc.roundedRect(tx, by, len, barH, Math.min(1.5, len / 2)).fill(row.color ?? series[k].color);
+        this.font('Body', 5.6, COLORS.muted).text(format(v), tx + len + 3, by + barH / 2 - 3, { lineBreak: false });
+      });
+    });
+  }
+
+  static progressBarsHeight(rows) {
+    return 26 + Math.max(1, rows) * 22;
+  }
+
+  /** Planned vs actual % per row: rows [{ label, actual, planned (null = no planned dates) }], on a 0–100 % track. */
+  progressBars(box, { rows, emptyText = 'No construction phases have been set up for this project.' }) {
+    const legendH = this.legend(box.x, box.y, [
+      { label: 'Actual accomplishment', color: SERIES.contract },
+      { label: 'Planned as of today', color: SERIES.disbursed },
+    ], box.w);
+    const top = box.y + legendH + 12;
+    if (!rows.length) {
+      this.font('Body', 8, COLORS.muted).text(emptyText, box.x, top, { lineBreak: false });
+      return;
+    }
+    const labelW = Math.min(170, box.w * 0.32);
+    const tx = box.x + labelW;
+    const textW = 118;
+    const track = box.w - labelW - textW;
+    for (const t of [0, 25, 50, 75, 100]) {
+      const gx = tx + barLength(t, 100, track);
+      this.doc.moveTo(gx, top - 2).lineTo(gx, top + rows.length * 22 - 6).lineWidth(0.4).stroke(GRID);
+      this.font('Body', 6.4, COLORS.muted).text(`${t}%`, gx - 15, top - 11, { width: 30, align: 'center', lineBreak: false });
+    }
+    rows.forEach((row, i) => {
+      const y = top + i * 22;
+      this.font('Body', 7.6, COLORS.text);
+      this.doc.text(this.fit(row.label, labelW - 8), box.x, y + 2, { lineBreak: false });
+      this.doc.rect(tx, y, track, 8).fill(TRACK);
+      const a = barLength(Math.min(100, Number(row.actual) || 0), 100, track);
+      if (a > 0) this.doc.roundedRect(tx, y, a, 8, Math.min(2, a / 2)).fill(SERIES.contract);
+      if (row.planned != null) {
+        const p = barLength(Math.min(100, Number(row.planned) || 0), 100, track);
+        if (p > 0) this.doc.roundedRect(tx, y + 10, p, 3.5, Math.min(1.5, p / 2)).fill(SERIES.disbursed);
+      }
+      const planned = row.planned == null ? 'no planned dates' : `planned ${fmt.pct(row.planned)}`;
+      this.font('Semibold', 7.4, COLORS.text).text(fmt.pct(row.actual), tx + track + 8, y, { lineBreak: false });
+      this.font('Body', 7, COLORS.muted).text(planned, tx + track + 8, y + 9, { width: textW - 10, height: 9, ellipsis: true, lineBreak: false });
+    });
   }
 
   note(text) {
@@ -434,6 +688,7 @@ export class Report {
       this.font('Semibold', 7.5, COLORS.navy).text(`Page ${i + 1} of ${range.count}`, W - MARGIN.right - 80, H - 34, { width: 80, align: 'right', lineBreak: false });
       doc.page.margins.bottom = keep;
     }
+    doc.layoutBlocks = this.blocks; // for the tests: where kept-together blocks landed
     doc.end();
     return doc;
   }

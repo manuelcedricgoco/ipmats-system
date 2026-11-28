@@ -78,8 +78,7 @@ flowchart LR
 | Image file check | own code (`services/imageFormat.js`) | — | — | Checks the first bytes of every uploaded image so only real JPEG, PNG or WebP files reach sharp and exifr |
 | Photo similarity | own code (`services/perceptualHash.js`) | — | — | 64-bit difference hash (dHash) of each 360° photo, compared by Hamming distance (≤ 6 bits = near-duplicate) |
 | Photo metadata | exifr | ^7.1.3 | 7.1.3 | Reads GPS and capture time from photos |
-| PDF reports | pdfkit | ^0.15.2 | 0.15.2 | Builds the audit reports |
-| Excel reports | exceljs | ^4.4.0 | 4.4.0 | Builds formatted .xlsx files |
+| PDF reports | pdfkit | ^0.15.2 | 0.15.2 | Builds the three visual PDF reports, charts drawn as vector shapes (no chart library); Excel/CSV exports were removed |
 | Scheduler | node-cron | ^3.0.3 | 3.0.3 | Daily flag check at 01:15, Asia/Manila |
 | Configuration | dotenv | ^16.4.5 | 16.6.1 | Loads `server/.env` |
 
