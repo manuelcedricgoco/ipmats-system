@@ -1,4 +1,4 @@
-/** WEEK 3 — Map, dashboards and downloadable reports. All staff roles. */
+/** WEEK 3 — Map, dashboards and the PDF reports (CSV and Excel exports removed). All staff roles. */
 import { Router } from 'express';
 import * as d from '../controllers/dashboardController.js';
 import * as m from '../controllers/mapController.js';
@@ -18,9 +18,6 @@ r.get('/map/projects/:id', ...staff, h(m.mapProjectPanel));
 r.get('/dashboard/performance', ...staff, h(d.performance));
 r.get('/dashboard/financial', ...staff, h(d.financialSummary));
 r.get('/reports/flagged.pdf', ...staff, reportLimiter, h(rep.flaggedPdf));
-r.get('/reports/flagged.csv', ...staff, reportLimiter, h(rep.flaggedCsv));
-r.get('/reports/financial.csv', ...staff, reportLimiter, h(rep.financialCsv));
-r.get('/reports/flagged.xlsx', ...staff, reportLimiter, h(rep.flaggedXlsx));
-r.get('/reports/financial.xlsx', ...staff, reportLimiter, h(rep.financialXlsx));
+r.get('/reports/financial.pdf', ...staff, reportLimiter, h(rep.financialPdf));
 r.get('/reports/projects/:id/audit.pdf', ...staff, reportLimiter, h(rep.projectAuditPdf));
 export default r;

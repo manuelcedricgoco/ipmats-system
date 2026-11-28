@@ -9,7 +9,7 @@ InfraWatch PH (the IPMATS project) tracks DPWH infrastructure projects in Occide
 | Frontend (`client/`) | React 18, Vite 5, React Router 6, Tailwind CSS 3, Headless UI, lucide-react icons, react-day-picker, Chart.js + react-chartjs-2, Vitest |
 | Map | Leaflet + react-leaflet with OpenStreetMap tiles; province boundary from OpenStreetMap (ODbL) |
 | 360° viewer | Pannellum (equirectangular panoramas) |
-| Backend (`server/`) | Node.js 22, Express 4, zod (validation), helmet, express-rate-limit, multer (uploads), sharp + image-size + exifr (photo compression, size, GPS / time), PDFKit (PDF reports), ExcelJS (Excel exports), node-cron (daily flag check), `node --test` + supertest |
+| Backend (`server/`) | Node.js 22, Express 4, zod (validation), helmet, express-rate-limit, multer (uploads), sharp + image-size + exifr (photo compression, size, GPS / time), PDFKit (visual PDF reports with charts), node-cron (daily flag check), `node --test` + supertest |
 | Database | Supabase: PostgreSQL with Row Level Security, Auth (email + password), Storage (private buckets) |
 | Deployment | Dockerfiles for the API and the web app (nginx), `docker-compose.yml` |
 
@@ -39,7 +39,7 @@ The public sees a project's flag only after an Auditor or Admin has reviewed it 
 | Flags & Audit | Auditors confirm or override flags (override needs a reason and evidence), record findings with recommendations, assign them to DPWH personnel and follow the corrective action |
 | Documents | Contracts, programs of work, reports, variation orders, payment documents and plans per project (PDF, image, Word, Excel; 25 MB) |
 | Project Map | Flag-coloured markers with filters (municipality, barangay, office, contractor, status, flag) and a side panel with the latest 360° photo |
-| Reports | Flagged-projects report (PDF / Excel), financial summary (Excel), one project's audit report (PDF) |
+| Reports | Three visual PDF reports with charts and a Prepared / Checked / Approved signature block: flagged projects, financial report (with liquidation), one project's audit report. Checked by / Approved by are set by the Admin in System Settings |
 | Contractors / Offices & Agencies | Directories with an Actions column (edit, suspend / reactivate, delete with confirmation). Office types: District Engineering Office, Field Office, Other |
 | Deletion requests (Admin) | DPWH Personnel's requests to delete a project: approve (valid 7 days, used once, by the requester only) or decline, with an optional note. The sidebar badge counts pending requests |
 | User Management (Admin) | Approval queue for registrations (approve / reject with reason), create and edit accounts, suspend / lift suspension, delete accounts without records. The sidebar badge counts pending registrations |

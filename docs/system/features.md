@@ -555,26 +555,42 @@ Sidebar items appear only for the roles that can use them. "All staff" = Admin, 
   `completion_verifications`, `projects.completed_at`, `projects.completion_verified_at`.
 
 ### Reports
-- **In the UI:** "Reports" (`/app/reports`).
-- **Why:** auditors and offices need documents they can file, print and share.
-- **Who:** all staff.
-- **What it does:** three downloads:
-  1. **Flagged projects report:** PDF or Excel. Yellow and Red projects by default, with filters. Includes the
-     reasons, auditor decisions and findings.
-  2. **One project's audit report:** PDF.
-  3. **Financial summary:** Excel, with totals.
+- **In the UI:** "Reports" (`/app/reports`): one card per PDF (flagged projects with flag/municipality/contractor/status filters, financial report with municipality/implementing office/contractor/status filters, one project's audit report) and a line saying every report ends with a Prepared by / Checked by / Approved by block. There are no Excel or CSV buttons.
+- **Why:** auditors and offices need documents they can file, print, sign and share.
+- **Who:** all staff (Admin, DPWH Personnel, Auditor). Not PACC, not contractors.
+- **What it does:** three visual PDF downloads (Excel and CSV were removed on 28 Nov 2026):
+  1. **Flagged projects report:** Yellow and Red projects by default (`flag=all` or one colour), with the project
+     filters. Summary cards (listed, Red, Yellow, Green, awaiting review), a donut of the flags, the flags per
+     municipality (stacked bars), the table with coloured flag badges and the portal status label ("Completed –
+     awaiting verification" / "Completed – verified"), then each project's reasons, latest auditor decision, what the
+     public portal shows (the reviewed flag or "Under review") and findings.
+  2. **Financial report** (landscape): the same rows and totals as `GET /finance/overview`, with the project
+     filters. Summary cards (contract, revised contract, disbursed, expenses, liquidated, unliquidated, % liquidated),
+     a grouped bar chart of the top 8 projects by revised contract amount (revised contract vs disbursed + expenses vs
+     liquidated), and a table per project (contract, revised, obligated, disbursed, expenses, liquidated,
+     unliquidated, % liquidated) with a totals row.
+  3. **One project's audit report:** summary cards, project facts with the completion label (99 % until verified),
+     phase progress bars (actual vs planned as of today), finance and liquidation (the figures of
+     `GET /projects/:id/finance`) with a bar chart, the bidding award (round, ABC, bids, winner, awarded by), the flag
+     (current, automatic, review, what the portal shows) and its reasons, auditor decisions, findings, completion
+     verifications (Auditor and PACC decisions and history; PACC is never named) and the flag history.
 
-  The PDFs have a letterhead, page numbers and a signature block. Each person can download at most 30 reports
-  per 10 minutes.
+  Every PDF has the InfraWatch PH letterhead, a running header and page numbers, and ends with a signature block
+  that is never split across pages: **Prepared by** (the person who downloads it: full name, position, or the role
+  when no position is set, and the date and time in Asia/Manila), **Checked by** and **Approved by** (name and title
+  set by the Admin in System Settings). An empty name or title prints a blank line so it can be filled in by hand.
+  Charts are pdfkit vector shapes in the portal's colours; their geometry (`services/pdfCharts.js`) never divides by
+  zero, and long names are cut with "…". Each person can download at most 30 reports per 10 minutes.
 - **Touches:**
   - Pages: `pages/auditor/ReportsPage.jsx`.
-  - API: `GET /reports/flagged.pdf`, `/reports/flagged.xlsx`, `/reports/projects/:id/audit.pdf`,
-    `/reports/financial.xlsx`.
-  - Server code: `services/report.js`, `pdfLayout.js`, `utils/xlsx.js`.
+  - API: `GET /reports/flagged.pdf`, `/reports/financial.pdf`, `/reports/projects/:id/audit.pdf`;
+    `GET /settings/report-signatories` (staff).
+  - Server code: `controllers/reportsController.js`, `services/report.js`, `pdfLayout.js`, `pdfCharts.js`;
+    loaders reused from `financeController.js` (`loadFinanceOverview`, `loadReceipts`), `biddingController.js`
+    (`loadBidding`) and `completionController.js` (`loadVerifications`).
   - Data: `v_project_summary`, `audit_findings`, `flag_reviews`, `flag_history`, `project_phases`,
-    `financial_records`.
-- The CSV versions (`/reports/flagged.csv`, `/reports/financial.csv`) still exist in the API, but the page has no
-  button for them.
+    `financial_records`, `finance_receipts`, `bidding_rounds`, `bids`, `completion_verifications`,
+    `system_settings` (`report_signatories`).
 
 ### Contractors
 - **In the UI:** "Contractors" (`/app/contractors`).
@@ -664,9 +680,15 @@ Sidebar items appear only for the roles that can use them. "All staff" = Admin, 
   - late-completion tolerance;
   - photo date tolerance.
 
-  Saving re-checks every project at once and reports how many flags changed. This page holds only the flag rules.
-- **Touches:** `pages/admin/SettingsPage.jsx`; `GET/PUT /settings/flag-rules`; `system_settings`,
-  then every project's flag.
+  Saving re-checks every project at once and reports how many flags changed.
+
+  **Report signatories:** a separate card below the flag rules (Checked by and Approved by, each with a name and title; shows when and by whom it was last changed and the server's validation messages). The name and title of **Checked by** and **Approved by** printed on every PDF report
+  (each at most 120 characters; either may be left empty to be filled in by hand). Saving is logged
+  (`settings.report_signatories`). Stored in `system_settings` under the key `report_signatories` as
+  `{ checked_by: { name, title }, approved_by: { name, title } }` (saved with an upsert; no migration: until the
+  first save the API answers empty names and titles).
+- **Touches:** `pages/admin/SettingsPage.jsx`, `lib/reportSignatories.js`; `GET/PUT /settings/flag-rules`, `GET/PUT /settings/report-signatories`;
+  `system_settings`, then every project's flag (flag rules only).
 
 ### My account
 - **In the UI:** account menu (top right) → "My account" (`/app/account`).
@@ -842,6 +864,5 @@ them for working features.
 | What | State |
 |---|---|
 | **Publishing audit findings to the public** | Auditors and Admins can switch a finding to "Shown to public" (Flag & audit tab), and the value is saved in `audit_findings.is_public`. But the public portal never shows findings: the public API does not read them, and the anonymous role has no access to `audit_findings`. The switch has no visible effect for the public |
-| **Report CSV downloads** | `GET /reports/flagged.csv` and `/reports/financial.csv` work, but the Reports page offers only PDF and Excel |
 | **Old sample-data scripts** | `server/scripts/seed-sample-project.mjs` and `remove-placeholders.mjs` refer to the virtual-tour tables and columns (`tour_links`, `view_label`) that no longer exist. They are not listed in `server/package.json` and would fail if run |
 | **Status rule for "Completed" in `validationRules.js`** | `checkStatusChange()` is still in the file but no controller calls it; completion is decided by the automatic evaluation instead |

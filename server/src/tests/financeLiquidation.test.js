@@ -474,7 +474,9 @@ describe('GET /finance/overview adds the liquidated amount and %', () => {
     const src = readFileSync(new URL('../controllers/financeController.js', import.meta.url), 'utf8');
     const load = src.slice(src.indexOf('async function loadLiquidated'), src.indexOf('export async function financeOverview'));
     assert.match(load, /\.from\('finance_receipts'\)[^;]*\.eq\('status', 'accepted'\)/);
-    assert.match(src.slice(src.indexOf('export async function financeOverview')), /await loadLiquidated\(req\.db, /);
+    // the overview and the financial PDF read through the caller's client (RLS)
+    assert.match(src.slice(src.indexOf('export async function loadFinanceOverview')), /await loadLiquidated\(db, /);
+    assert.match(src.slice(src.indexOf('export async function financeOverview')), /await loadFinanceOverview\(req\.db, /);
   });
 });
 

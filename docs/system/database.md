@@ -435,6 +435,9 @@ Supporting documents of a project. The files are in the private `project-documen
 
 ### system_settings
 Configuration values. The live database has one row: `flag_rules`, the thresholds of the automatic flags.
+A second key, `report_signatories` (`{ checked_by: { name, title }, approved_by: { name, title } }`, the Checked by /
+Approved by of the PDF reports), is created by the API the first time the Admin saves it (upsert, no migration);
+until then the API reads it as empty names and titles.
 
 | Column | Type | Null | Default | Description |
 |---|---|---|---|---|

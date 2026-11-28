@@ -31,7 +31,9 @@ const LIST_COLUMNS =
   'pacc_case_status, ' +
   // 030: Completed – awaiting verification (99%) / Completed – verified (100%)
   'completed_at, completion_verified_at';
-const FILTERABLE_STATUSES = new Set(['not_started', 'ongoing', 'delayed', 'completed']);
+export const FILTERABLE_STATUSES = new Set(['not_started', 'ongoing', 'delayed', 'completed']);
+/** The search text as the list filter applies it ('' = no search). */
+export const searchTerm = (v) => (v ? String(v).replace(/[%,()]/g, ' ').trim() : '');
 
 /** Filters shared by the list endpoint. */
 export function applyProjectFilters(query, f) {
@@ -43,7 +45,7 @@ export function applyProjectFilters(query, f) {
   if (FILTERABLE_STATUSES.has(f.status)) q = q.eq('status', f.status);
   if (f.type) q = q.eq('project_type', f.type);
   if (f.search) {
-    const s = String(f.search).replace(/[%,()]/g, ' ').trim();
+    const s = searchTerm(f.search);
     if (s) q = q.or(`name.ilike.%${s}%,project_code.ilike.%${s}%,contractor_name.ilike.%${s}%`);
   }
   return q;

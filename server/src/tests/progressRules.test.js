@@ -119,7 +119,7 @@ describe('officialProgress', () => {
     }
     assert.match(readFileSync(new URL('../controllers/completionController.js', import.meta.url), 'utf8'), /\.update\(\{ completion_verified_at: now, overall_progress: 100 \}\)/);
   });
-  it('the PDF and Excel reports show the stored value (they never compute it)', () => {
+  it('the PDF reports show the stored value (they never compute it)', () => {
     for (const f of ['../controllers/reportsController.js', '../services/report.js']) {
       const src = readFileSync(new URL(f, import.meta.url), 'utf8');
       assert.doesNotMatch(src, /computeOverallProgress|detectCompletion/, f);
