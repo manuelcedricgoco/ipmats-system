@@ -111,8 +111,8 @@ function StandingCard({ standing }) {
         </div>
         <p className="max-w-sm text-xs text-slate-600">
           {good
-            ? 'Every rated project of your company is Green. Contractors in good standing are highlighted in biddings and on the public portal.'
-            : 'Keep every project Green to earn the Good standing badge. Contractors in good standing are highlighted in biddings and on the public portal.'}
+            ? 'Every rated project of your company is Green. The badge is also shown in biddings and on the public portal, where only reviewed flags count.'
+            : 'Keep every project Green to earn the Good standing badge. The badge is also shown in biddings and on the public portal, where only reviewed flags count.'}
         </p>
       </div>
     </Card>
