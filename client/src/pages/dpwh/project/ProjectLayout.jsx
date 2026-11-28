@@ -1,10 +1,12 @@
 import { ArrowLeft, Pencil } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { Suspense, useEffect, useRef } from 'react';
 import { Link, NavLink, Outlet, useLocation, useParams } from 'react-router-dom';
 import { FlagBadge, Pill, StatusBadge } from '../../../components/common/Badges.jsx';
 import Button from '../../../components/common/Button.jsx';
 import { PageHeader } from '../../../components/common/Card.jsx';
-import { ErrorState, PageLoader } from '../../../components/common/Feedback.jsx';
+import ErrorBoundary from '../../../components/common/ErrorBoundary.jsx';
+import { ErrorState } from '../../../components/common/Feedback.jsx';
+import RouteSkeleton, { TabSkeleton } from '../../../components/common/RouteSkeleton.jsx';
 import ProgressBar from '../../../components/common/ProgressBar.jsx';
 import DeleteProjectControls, { DeletionRequestNotice } from '../../../components/projects/DeleteProjectControls.jsx';
 import PaccCaseChip from '../../../components/projects/PaccCaseChip.jsx';
@@ -39,6 +41,16 @@ export default function ProjectLayout() {
   const deletion = useApi(`/projects/${id}/deletion-request`, undefined, { enabled: canEdit || canDelete, select: (r) => ({ request: r.data }) });
   const tabsRef = useRef(null);
   const { pathname } = useLocation();
+  // The project stays mounted across its tabs (routeKey): refresh its header in the background on a tab switch, so
+  // changes by others (flag re-check, PACC case status, an approved deletion request) show without a placeholder.
+  const firstPath = useRef(pathname);
+  const reloadDeletion = deletion.reload;
+  useEffect(() => {
+    if (firstPath.current === pathname) return;
+    firstPath.current = null;
+    reload();
+    if (canEdit || canDelete) reloadDeletion();
+  }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     // Scroll only the tab strip sideways (not the page) so the open tab is centred.
     const nav = tabsRef.current;
@@ -46,7 +58,7 @@ export default function ProjectLayout() {
     if (nav && active) nav.scrollLeft = active.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2;
   }, [pathname, p]);
 
-  if (loading && !p) return <PageLoader />;
+  if (loading && !p) return <RouteSkeleton kind="project" />;
   if (error) return <ErrorState error={error} onRetry={reload} />;
 
   return (
@@ -104,7 +116,14 @@ export default function ProjectLayout() {
 
       {/* each tab gets the project and a reload function. locked (030): the completion was verified, so progress,
           the phase plan and 360° photos can no longer change (finance and documents still can). */}
-      <Outlet context={{ project: p, reloadProject: reload, ...perms, locked: isLocked(p) }} />
+      {/* A tab loads under the header and tabs, which stay on screen (checklist #22). */}
+      <ErrorBoundary key={pathname}>
+        <div key={pathname} className="animate-page-in">
+          <Suspense fallback={<TabSkeleton />}>
+            <Outlet context={{ project: p, reloadProject: reload, ...perms, locked: isLocked(p) }} />
+          </Suspense>
+        </div>
+      </ErrorBoundary>
     </>
   );
 }

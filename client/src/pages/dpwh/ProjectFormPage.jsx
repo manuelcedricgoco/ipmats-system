@@ -3,7 +3,8 @@ import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import Button from '../../components/common/Button.jsx';
 import { Card, CardBody, CardHeader, PageHeader } from '../../components/common/Card.jsx';
-import { Alert, ErrorState, PageLoader } from '../../components/common/Feedback.jsx';
+import { Alert, ErrorState } from '../../components/common/Feedback.jsx';
+import RouteSkeleton from '../../components/common/RouteSkeleton.jsx';
 import { Field, Input, Select, Textarea, fieldErrors } from '../../components/common/Form.jsx';
 import Modal from '../../components/common/Modal.jsx';
 import { useToast } from '../../context/ToastContext.jsx';
@@ -175,7 +176,7 @@ export default function ProjectFormPage() {
     }
   };
 
-  if (editing && existing.loading) return <PageLoader />;
+  if (editing && existing.loading) return <RouteSkeleton kind="form" />;
   if (editing && existing.error) return <ErrorState error={existing.error} onRetry={existing.reload} />;
 
   return (

@@ -15,6 +15,16 @@ The app has four parts:
 - **PACC portal** (`/pacc/...`): for signed-in PACC accounts only (Presidential Anti-Corruption Commission). Left
   sidebar, the same look as the staff workspace. See [PACC portal](#pacc-portal) below.
 
+**Page switches (checklist #22).** Every page's code is loaded on first use (lazy pages). While it loads, the
+sidebar (or the public top navigation) and the top bar stay where they are, with the new page already highlighted;
+only the content area shows a skeleton shaped like the page that opens: counters and charts for a dashboard, filters
+and table rows for a list, one large panel for a map, header, badges and tabs for a project page, fields for a form
+(`lib/routeSkeleton.js` `skeletonFor`, `components/common/RouteSkeleton.jsx`; a `Suspense` boundary inside
+`WorkspaceShell` and `PublicLayout`). Inside a project page, a tab switch keeps the project header and tabs and shows
+the skeleton only in the tab (`routeKey` gives a project and its tabs one key, so the project is not reloaded; the
+tab has its own boundary in `ProjectLayout`). The first load after sign-in still shows a full-page skeleton until
+the account is known.
+
 ---
 
 ## Public portal

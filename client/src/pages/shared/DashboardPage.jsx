@@ -6,7 +6,8 @@ import AssignedFindings from '../../components/audit/AssignedFindings.jsx';
 import { Card, CardBody, CardHeader, PageHeader, StatCard } from '../../components/common/Card.jsx';
 import ProgressBar from '../../components/common/ProgressBar.jsx';
 import UtilizationBar from '../../components/common/UtilizationBar.jsx';
-import { ErrorState, PageLoader } from '../../components/common/Feedback.jsx';
+import { ErrorState } from '../../components/common/Feedback.jsx';
+import RouteSkeleton from '../../components/common/RouteSkeleton.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useApi } from '../../hooks/useApi.js';
 import { PROJECT_TYPES, STATUS_META } from '../../lib/constants.js';
@@ -77,7 +78,7 @@ export default function DashboardPage() {
   const stats = useApi('/projects/stats', undefined, { select: (r) => r.data });
   const recent = useApi('/projects', { pageSize: 6, sort: 'updated_at', order: 'desc' }, { select: (r) => r.data });
 
-  if (stats.loading && !stats.data) return <PageLoader label="Loading dashboard…" />;
+  if (stats.loading && !stats.data) return <RouteSkeleton kind="dashboard" label="Loading dashboard…" />;
   if (stats.error) return <ErrorState error={stats.error} onRetry={stats.reload} />;
   const s = stats.data;
   const statusRows = Object.keys(STATUS_META).filter((k) => s.by_status[k]).map((k) => [k, s.by_status[k]]);

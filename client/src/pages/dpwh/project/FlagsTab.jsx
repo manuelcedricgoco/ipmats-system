@@ -9,7 +9,8 @@ import { FlagBadge, Pill, StatusBadge } from '../../../components/common/Badges.
 import CompletionVerificationCard from '../../../components/progress/CompletionVerificationCard.jsx';
 import Button from '../../../components/common/Button.jsx';
 import { Card, CardBody, CardHeader } from '../../../components/common/Card.jsx';
-import { ErrorState, PageLoader } from '../../../components/common/Feedback.jsx';
+import { ErrorState } from '../../../components/common/Feedback.jsx';
+import { TabSkeleton } from '../../../components/common/RouteSkeleton.jsx';
 import { useAuth } from '../../../context/AuthContext.jsx';
 import { useToast } from '../../../context/ToastContext.jsx';
 import { useApi } from '../../../hooks/useApi.js';
@@ -51,7 +52,7 @@ export default function FlagsTab() {
     }
   };
 
-  if (flags.loading && !flags.data) return <PageLoader label="Loading flag details…" withHeader={false} />;
+  if (flags.loading && !flags.data) return <TabSkeleton label="Loading flag details…" />;
   if (flags.error) return <ErrorState error={flags.error} onRetry={flags.reload} />;
   const { history, reviews } = flags.data;
 

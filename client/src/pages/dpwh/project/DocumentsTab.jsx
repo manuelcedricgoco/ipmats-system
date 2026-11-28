@@ -4,7 +4,8 @@ import { useOutletContext } from 'react-router-dom';
 import { Pill } from '../../../components/common/Badges.jsx';
 import Button from '../../../components/common/Button.jsx';
 import { Card, CardHeader } from '../../../components/common/Card.jsx';
-import { Alert, EmptyState, ErrorState, PageLoader } from '../../../components/common/Feedback.jsx';
+import { Alert, EmptyState, ErrorState } from '../../../components/common/Feedback.jsx';
+import { TabSkeleton } from '../../../components/common/RouteSkeleton.jsx';
 import { Field, Input, Select, Textarea } from '../../../components/common/Form.jsx';
 import Modal from '../../../components/common/Modal.jsx';
 import { useAuth } from '../../../context/AuthContext.jsx';
@@ -47,7 +48,7 @@ export default function DocumentsTab() {
   const [uploading, setUploading] = useState(false);
   const [type, setType] = useState('');
 
-  if (docs.loading && !docs.data) return <PageLoader label="Loading documents…" withHeader={false} />;
+  if (docs.loading && !docs.data) return <TabSkeleton label="Loading documents…" />;
   if (docs.error) return <ErrorState error={docs.error} onRetry={docs.reload} />;
   const list = (docs.data || []).filter((d) => !type || d.doc_type === type);
 

@@ -5,7 +5,8 @@ import { Pill } from '../../../components/common/Badges.jsx';
 import Button from '../../../components/common/Button.jsx';
 import { Card, CardBody, CardHeader, StatCard } from '../../../components/common/Card.jsx';
 import ConfirmDialog from '../../../components/common/ConfirmDialog.jsx';
-import { Alert, ErrorState, PageLoader } from '../../../components/common/Feedback.jsx';
+import { Alert, ErrorState } from '../../../components/common/Feedback.jsx';
+import { TabSkeleton } from '../../../components/common/RouteSkeleton.jsx';
 import { Field, Input, Select, Textarea } from '../../../components/common/Form.jsx';
 import Modal from '../../../components/common/Modal.jsx';
 import { useToast } from '../../../context/ToastContext.jsx';
@@ -40,7 +41,7 @@ export default function FinanceTab() {
   const [review, setReview] = useState(null); // { receipt, decision: 'accept' | 'return' | 'delete' }
   const [note, setNote] = useState('');
 
-  if (loading && !data) return <PageLoader label="Loading financial records…" withHeader={false} />;
+  if (loading && !data) return <TabSkeleton label="Loading financial records…" />;
   if (error) return <ErrorState error={error} onRetry={reload} />;
   const s = data.summary;
   const records = [...data.records].reverse().filter((r) => !filter || r.record_type === filter);

@@ -5,7 +5,8 @@ import BiddingRounds, { AboveAbcWarning } from '../../../components/bidding/Bidd
 import Button from '../../../components/common/Button.jsx';
 import { Card, CardHeader } from '../../../components/common/Card.jsx';
 import ConfirmDialog from '../../../components/common/ConfirmDialog.jsx';
-import { Alert, ErrorState, PageLoader } from '../../../components/common/Feedback.jsx';
+import { Alert, ErrorState } from '../../../components/common/Feedback.jsx';
+import { TabSkeleton } from '../../../components/common/RouteSkeleton.jsx';
 import { Field, Input, Select, Textarea, fieldErrors } from '../../../components/common/Form.jsx';
 import Modal from '../../../components/common/Modal.jsx';
 import { useToast } from '../../../context/ToastContext.jsx';
@@ -45,7 +46,7 @@ export default function BiddingTab() {
   const [dialog, setDialog] = useState(null);
   const close = useCallback(() => setDialog(null), []);
 
-  if (loading && !data) return <PageLoader label="Loading the bidding…" withHeader={false} />;
+  if (loading && !data) return <TabSkeleton label="Loading the bidding…" />;
   if (error) return <ErrorState error={error} onRetry={reload} />;
   const bidding = latest || data;
   const perms = bidding.permissions || {};

@@ -3,7 +3,8 @@ import { Fragment, useEffect, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import Button from '../../../components/common/Button.jsx';
 import { Card, CardHeader, StatCard } from '../../../components/common/Card.jsx';
-import { Alert, EmptyState, ErrorState, PageLoader } from '../../../components/common/Feedback.jsx';
+import { Alert, EmptyState, ErrorState } from '../../../components/common/Feedback.jsx';
+import { TabSkeleton } from '../../../components/common/RouteSkeleton.jsx';
 import { Field, Input, Textarea } from '../../../components/common/Form.jsx';
 import Modal from '../../../components/common/Modal.jsx';
 import ProgressBar from '../../../components/common/ProgressBar.jsx';
@@ -61,7 +62,7 @@ export default function ProgressTab() {
   const [planning, setPlanning] = useState(false);
   const [openRow, setOpenRow] = useState(null);
 
-  if (phases.loading && !phases.data) return <PageLoader label="Loading phases…" withHeader={false} />;
+  if (phases.loading && !phases.data) return <TabSkeleton label="Loading phases…" />;
   if (phases.error) return <ErrorState error={phases.error} onRetry={phases.reload} />;
   const d = phases.data;
   const reports = history.data || [];
