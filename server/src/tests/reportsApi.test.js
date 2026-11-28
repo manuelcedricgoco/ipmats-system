@@ -225,3 +225,61 @@ describe('Phase planned progress (audit PDF)', () => {
     assert.equal(plannedPhaseProgress({}, '2026-01-06'), null);
   });
 });
+
+describe('Report filters line and long lists', () => {
+  it('names every filter the query applies, so a filtered PDF never says "None"', async () => {
+    const { reportFilterText } = await import('../controllers/reportsController.js');
+    const rows = [{ municipality_name: 'Mamburao', barangay_name: 'Poblacion', agency_name: 'DPWH DEO', contractor_name: 'Alpha' }];
+    const q = { municipality_id: '1', barangay_id: '2', agency_id: 'a', contractor_id: 'c', status: 'ongoing', type: 'flood_control', search: ' bridge (old) ' };
+    assert.equal(
+      reportFilterText(q, rows, 'flagged'),
+      'Flag: Yellow and Red · Municipality: Mamburao · Barangay: Poblacion · Implementing office: DPWH DEO · Contractor: Alpha · Status: Ongoing · Type: Flood Control · Search: "bridge  old"',
+    );
+    assert.match(reportFilterText({ barangay_id: '2' }, []), /^Barangay: the selected one/);
+    assert.equal(reportFilterText({ type: 'road' }, []), 'Type: Road');
+    assert.equal(reportFilterText({ search: 'x' }, []), 'Search: "x"');
+    assert.equal(reportFilterText({ status: 'nonsense', search: '%,' }, []), '', 'filters the list ignores are not listed');
+    assert.equal(reportFilterText({}, [], 'red'), 'Flag: Red only');
+    assert.equal(reportFilterText({}, []), '');
+  });
+
+  // A client that returns at most 1000 rows per request, as PostgREST does (max_rows).
+  class Paged {
+    constructor(rows) { this.rows = rows; this.filters = []; this.from = 0; this.to = Infinity; this.calls = 0; }
+    select() { return this; }
+    order() { return this; }
+    or() { return this; }
+    eq(c, v) { this.filters.push((r) => r[c] === v); return this; }
+    in(c, vs) { this.filters.push((r) => vs.includes(r[c])); return this; }
+    range(from, to) { this.from = from; this.to = to; return this; }
+    then(ok, fail) {
+      const hit = this.rows.filter((r) => this.filters.every((f) => f(r)));
+      const last = Math.min(this.to, this.from + 999);
+      return Promise.resolve({ data: hit.slice(this.from, last + 1), error: null }).then(ok, fail);
+    }
+  }
+  const pagedDb = (tables) => ({ from: (t) => new Paged(tables[t] ?? []) });
+  const many = Array.from({ length: 2345 }, (_, i) => summary(`id-${String(i).padStart(5, '0')}`, `26OM${String(9999 - i).padStart(4, '0')}`, { current_flag: i % 3 ? 'yellow' : 'red' }));
+
+  it('the financial report reads every project past the 1000-row cap, in Project ID order', async () => {
+    const { loadFinanceOverview } = await import('../controllers/financeController.js');
+    const { rows, totals } = await loadFinanceOverview(pagedDb({ v_project_summary: many }), {});
+    assert.equal(rows.length, 2345);
+    assert.equal(totals.projects, 2345);
+    assert.equal(totals.contract_amount, 2345 * 900);
+    assert.deepEqual(rows.slice(0, 2).map((r) => r.project_code), ['26OM7655', '26OM7656']);
+  });
+
+  it('the flagged report reads every project past the 1000-row cap, Red first then by Project ID', async () => {
+    const { loadFlagged } = await import('../controllers/reportsController.js');
+    const findings = many.map((p, i) => ({ id: `f${i}`, project_id: p.id, title: 'x', created_at: `2026-11-${String((i % 28) + 1).padStart(2, '0')}` }));
+    const { projects, findingsByProject } = await loadFlagged({ db: pagedDb({ v_project_summary: many, audit_findings: findings, flag_reviews: [] }), query: {} });
+    assert.equal(projects.length, 2345);
+    assert.equal(projects.filter((p) => p.current_flag === 'red').length, 782);
+    assert.equal(projects[0].current_flag, 'red');
+    assert.equal(projects[781].current_flag, 'red');
+    assert.equal(projects[782].current_flag, 'yellow');
+    assert.ok(projects[0].project_code < projects[1].project_code);
+    assert.equal(Object.keys(findingsByProject).length, 2345);
+  });
+});

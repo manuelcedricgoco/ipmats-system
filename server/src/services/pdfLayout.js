@@ -76,6 +76,7 @@ export const fmt = {
 };
 
 const MARGIN = { top: 66, bottom: 60, left: 44, right: 44 };
+const SIGNATURE_H = 104;
 
 export class Report {
   /**
@@ -413,9 +414,10 @@ export class Report {
    * name or title gets a blank line so it can be filled in by hand, and a missing date a blank
    * "Date:" line. The block is kept on one page.
    */
-  signatureBlock(entries) {
-    const h = 104;
-    this.ensureSpace(h + 8);
+  signatureBlock(entries, { keepWith = 0 } = {}) {
+    const h = SIGNATURE_H;
+    // `keepWith`: height of what follows (the closing note), so the two always share a page
+    this.ensureSpace(h + 14 + keepWith);
     const gap = 26;
     const w = (this.width - gap * (entries.length - 1)) / entries.length;
     const top = this.y + 4;
@@ -649,10 +651,15 @@ export class Report {
     });
   }
 
+  noteHeight(text) {
+    return this.textHeight(text, 'Body', 7.8, this.width - 24) + 14;
+  }
+
   note(text) {
-    const h = this.textHeight(text, 'Body', 7.8, this.width - 24) + 14;
+    const h = this.noteHeight(text);
     this.ensureSpace(h);
     const y = this.y;
+    this.blocks.push({ kind: 'note', page: this.page, top: y, bottom: y + h });
     this.doc.roundedRect(this.left, y, this.width, h, 4).fill(COLORS.brandTint);
     this.doc.rect(this.left, y, 3, h).fill(COLORS.brand);
     this.font('Body', 7.8, COLORS.muted).text(safe(text), this.left + 12, y + 7, { width: this.width - 24, lineGap: 1.5 });

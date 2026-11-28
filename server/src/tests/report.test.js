@@ -16,12 +16,18 @@ const pageCount = (pdf) => (pdf.toString('latin1').match(/\/Type \/Page\b/g) || 
 // pdfkit refuses NaN and Infinity in any coordinate ("unsupported number"), so a chart that divided by
 // zero would throw while building the report; every build below completing is that check.
 
-/** The signature block was drawn once, on one page, above the footer. */
+/** The signature block was drawn once, on one page, above the footer, with the closing note under it on the same page. */
 const assertSignaturesKept = (doc) => {
   const blocks = doc.layoutBlocks.filter((b) => b.kind === 'signatures');
   assert.equal(blocks.length, 1);
   assert.ok(blocks[0].bottom <= doc.page.height - 60, `signature block ends at ${blocks[0].bottom}, inside the bottom margin`);
   assert.ok(blocks[0].top >= 60);
+  // the closing note is drawn after the signatures, on the same page (never alone on a trailing page)
+  const notes = doc.layoutBlocks.filter((b) => b.kind === 'note');
+  assert.equal(notes.length, 1);
+  assert.equal(notes[0].page, blocks[0].page, 'note on the signature page');
+  assert.ok(notes[0].top >= blocks[0].bottom);
+  assert.ok(notes[0].bottom <= doc.page.height - 60);
 };
 
 const project = {
@@ -73,10 +79,15 @@ describe('PDF reports (visual)', () => {
   });
 
   it('flagged projects: the signature block moves whole to the next page wherever the content ends', async () => {
-    for (let n = 1; n <= 12; n += 1) {
-      const doc = buildFlaggedProjectsPdf({ projects: many(n), findingsByProject: {}, reviewsByProject: {}, filters: '', preparedBy, signatories: {} });
-      await collect(doc);
-      assertSignaturesKept(doc);
+    // card heights vary with the number of reason lines, so the end of the content lands at many places on the page
+    for (let n = 3; n <= 4; n += 1) {
+      for (let k = 0; k <= 8; k += 1) {
+        const reasons = Array.from({ length: k }, (_, i) => ({ severity: 'yellow', check: 'schedule', message: `Reason ${i + 1}` }));
+        const projects = many(n).map((p) => ({ ...p, auto_flag_reasons: reasons }));
+        const doc = buildFlaggedProjectsPdf({ projects, findingsByProject: {}, reviewsByProject: {}, filters: '', preparedBy, signatories: {} });
+        await collect(doc);
+        assertSignaturesKept(doc);
+      }
     }
   });
 

@@ -215,11 +215,16 @@ async function loadLiquidated(db, projectIds) {
  * GET /finance/overview and the financial PDF report, so both show the same numbers.
  */
 export async function loadFinanceOverview(db, query = {}) {
-  let q = db
-    .from('v_project_summary')
-    .select('id, project_code, name, municipality_name, agency_name, contractor_name, status, approved_budget, contract_amount, variation_orders, revised_contract_amount, total_obligated, total_disbursed, total_expenses, remaining_balance, overall_progress, completion_verified_at');
-  q = applyProjectFilters(q, query).order('project_code');
-  const base = unwrap(await q).map((r) => {
+  // every page (past the 1000-row cap), then by Project ID
+  const all = await readAllPages(() =>
+    applyProjectFilters(
+      db
+        .from('v_project_summary')
+        .select('id, project_code, name, municipality_name, barangay_name, agency_name, contractor_name, status, approved_budget, contract_amount, variation_orders, revised_contract_amount, total_obligated, total_disbursed, total_expenses, remaining_balance, overall_progress, completion_verified_at'),
+      query,
+    ),
+  );
+  const base = all.sort((a, b) => String(a.project_code).localeCompare(String(b.project_code))).map((r) => {
     const revised = Number(r.revised_contract_amount);
     const utilization = revised > 0 ? round2((Number(r.total_disbursed) / revised) * 100) : 0;
     return { ...r, utilization_pct: utilization };

@@ -57,7 +57,8 @@ function newReport(opts, preparedBy) {
 }
 
 function finish(r, { preparedBy, signatories, note }) {
-  r.signatureBlock(signatureEntries(preparedBy, signatories));
+  // the closing note stays on the signature block's page (never alone on a trailing page)
+  r.signatureBlock(signatureEntries(preparedBy, signatories), { keepWith: note ? r.noteHeight(note) + 2 : 0 });
   if (note) r.note(note);
   return r.end();
 }

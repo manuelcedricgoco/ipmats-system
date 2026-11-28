@@ -15,10 +15,11 @@ import { verificationState } from '../services/completionVerification.js';
 import { projectLiquidation } from '../services/liquidation.js';
 import { getReportSignatories } from '../services/settings.js';
 import { notFound, unwrap } from '../utils/httpError.js';
+import { readAllPages } from '../utils/pagination.js';
 import { loadBidding } from './biddingController.js';
 import { loadVerifications } from './completionController.js';
 import { loadFinanceOverview, loadReceipts } from './financeController.js';
-import { applyProjectFilters } from './projectsController.js';
+import { FILTERABLE_STATUSES, applyProjectFilters, searchTerm } from './projectsController.js';
 
 const stamp = () => new Date().toISOString().slice(0, 10);
 const RANK = { red: 0, yellow: 1, green: 2 };
@@ -33,16 +34,30 @@ export function preparedBy(user, at = new Date()) {
   };
 }
 
-const filterText = (req, flag = null) =>
-  [
-    flag && (flag === 'flagged' ? 'Yellow and Red' : flag === 'all' ? 'All flags' : `${flag} only`),
-    req.query.municipality_id && 'one municipality',
-    req.query.agency_id && 'one implementing office',
-    req.query.contractor_id && 'one contractor',
-    req.query.status && `status ${req.query.status}`,
+const FLAG_FILTER_TEXT = { flagged: 'Yellow and Red', all: 'All flags' };
+const label = (v) => String(v).replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+
+/**
+ * The "Filters" line of a PDF: every filter applyProjectFilters (and the flag filter) applied, by name
+ * where the listed rows carry it, so a filtered report never says "None". '' when nothing is filtered.
+ */
+export function reportFilterText(query = {}, rows = [], flag = null) {
+  const first = rows[0] ?? {};
+  const named = (key, nameKey, noun) => query[key] && `${noun}: ${first[nameKey] || 'the selected one (no matching projects)'}`;
+  const search = searchTerm(query.search);
+  return [
+    flag && `Flag: ${FLAG_FILTER_TEXT[flag] ?? `${label(flag)} only`}`,
+    named('municipality_id', 'municipality_name', 'Municipality'),
+    named('barangay_id', 'barangay_name', 'Barangay'),
+    named('agency_id', 'agency_name', 'Implementing office'),
+    named('contractor_id', 'contractor_name', 'Contractor'),
+    FILTERABLE_STATUSES.has(query.status) && `Status: ${label(query.status)}`,
+    query.type && `Type: ${label(query.type)}`,
+    search && `Search: "${search}"`,
   ]
     .filter(Boolean)
-    .join(', ');
+    .join(' · ');
+}
 
 function sendPdf(res, filename, doc) {
   res.setHeader('Content-Type', 'application/pdf');
@@ -50,20 +65,29 @@ function sendPdf(res, filename, doc) {
   doc.pipe(res);
 }
 
-async function loadFlagged(req) {
-  let q = req.db.from('v_project_summary').select('*');
-  q = applyProjectFilters(q, req.query);
+/** Rows of `table` whose project_id is one of `ids`, every page, in chunks of 100 ids (read as the caller). */
+async function byProject(db, table, cols, ids) {
+  const out = [];
+  for (let i = 0; i < ids.length; i += 100) out.push(...(await readAllPages(() => db.from(table).select(cols).in('project_id', ids.slice(i, i + 100)))));
+  return out.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))); // newest first
+}
+
+/** The flagged report's projects (every page), with their findings and auditor decisions, newest first. */
+export async function loadFlagged(req) {
   const flag = req.query.flag || 'flagged';
-  if (flag === 'flagged') q = q.in('current_flag', ['yellow', 'red']);
-  else if (flag !== 'all') q = q.eq('current_flag', flag);
-  const projects = unwrap(await q).sort((a, b) => (RANK[a.current_flag] ?? 3) - (RANK[b.current_flag] ?? 3) || a.project_code.localeCompare(b.project_code));
+  // every page (past the 1000-row cap), then the report's order: Red, Yellow, Green, then by Project ID
+  const all = await readAllPages(() => {
+    let q = applyProjectFilters(req.db.from('v_project_summary').select('*'), req.query);
+    if (flag === 'flagged') q = q.in('current_flag', ['yellow', 'red']);
+    else if (flag !== 'all') q = q.eq('current_flag', flag);
+    return q;
+  });
+  const projects = all.sort((a, b) => (RANK[a.current_flag] ?? 3) - (RANK[b.current_flag] ?? 3) || a.project_code.localeCompare(b.project_code));
   const ids = projects.map((p) => p.id);
-  const [findings, reviews] = ids.length
-    ? await Promise.all([
-        req.db.from('audit_findings').select('*').in('project_id', ids).order('created_at', { ascending: false }).then(unwrap),
-        req.db.from('flag_reviews').select('*, auditor:profiles!flag_reviews_auditor_id_fkey(full_name)').in('project_id', ids).order('created_at', { ascending: false }).then(unwrap),
-      ])
-    : [[], []];
+  const [findings, reviews] = await Promise.all([
+    byProject(req.db, 'audit_findings', '*', ids),
+    byProject(req.db, 'flag_reviews', '*, auditor:profiles!flag_reviews_auditor_id_fkey(full_name)', ids),
+  ]);
   const group = (rows) => rows.reduce((m, r) => ({ ...m, [r.project_id]: [...(m[r.project_id] || []), r] }), {});
   return { projects, findingsByProject: group(findings), reviewsByProject: group(reviews.map(({ auditor, ...r }) => ({ ...r, auditor_name: auditor?.full_name }))), flag };
 }
@@ -73,14 +97,14 @@ export async function flaggedPdf(req, res) {
   sendPdf(
     res,
     `ipmats-flagged-projects-${stamp()}.pdf`,
-    buildFlaggedProjectsPdf({ projects, findingsByProject, reviewsByProject, filters: filterText(req, flag), preparedBy: preparedBy(req.user), signatories }),
+    buildFlaggedProjectsPdf({ projects, findingsByProject, reviewsByProject, filters: reportFilterText(req.query, projects, flag), preparedBy: preparedBy(req.user), signatories }),
   );
 }
 
 export async function financialPdf(req, res) {
   // the same rows and totals as GET /finance/overview
   const [{ rows, totals }, { signatories }] = await Promise.all([loadFinanceOverview(req.db, req.query), getReportSignatories(req.db)]);
-  sendPdf(res, `ipmats-financial-report-${stamp()}.pdf`, buildFinancialPdf({ rows, totals, filters: filterText(req), preparedBy: preparedBy(req.user), signatories }));
+  sendPdf(res, `ipmats-financial-report-${stamp()}.pdf`, buildFinancialPdf({ rows, totals, filters: reportFilterText(req.query, rows), preparedBy: preparedBy(req.user), signatories }));
 }
 
 export async function projectAuditPdf(req, res) {
