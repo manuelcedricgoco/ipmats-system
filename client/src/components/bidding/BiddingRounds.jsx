@@ -2,6 +2,7 @@ import { AlertTriangle, Award, ClipboardCheck, Gavel, Pencil, Plus, ShieldCheck,
 import { Pill } from '../common/Badges.jsx';
 import Button from '../common/Button.jsx';
 import { Card, CardHeader } from '../common/Card.jsx';
+import StandingBadge from '../contractors/StandingBadge.jsx';
 import { EmptyState } from '../common/Feedback.jsx';
 import { eligibilityMeta, rankLabel, roundControls, roundStatusMeta } from '../../lib/bidding.js';
 import { date, dateTime, peso } from '../../lib/format.js';
@@ -33,7 +34,7 @@ export const AboveAbcWarning = () => (
 const TH = 'px-4 py-2.5';
 
 /** One round's bids (ranked by the server: passed by rank, then pending, then failed). */
-function BidsTable({ round, controls, handlers }) {
+function BidsTable({ round, controls, handlers, staffView }) {
   const bids = round.bids || [];
   const withActions = Boolean(handlers) && (controls.setEligibility || controls.editBids);
   if (!bids.length) {
@@ -58,6 +59,7 @@ function BidsTable({ round, controls, handlers }) {
                 <p className="flex flex-wrap items-center gap-1.5 font-medium text-slate-900">
                   {b.contractor_name || '—'}
                   {b.is_winner && <WinnerBadge />}
+                  <StandingBadge standing={b.contractor_standing} staff={staffView} size="sm" />
                 </p>
                 {b.contractor_active === false && <p className="text-xs text-slate-500">Marked inactive in the Contractors list</p>}
               </td>
@@ -104,7 +106,7 @@ function BidsTable({ round, controls, handlers }) {
  * The buttons follow the server's `permissions` and the round's `actions` (roundControls); without `handlers`
  * (PACC, readers) there are none.
  */
-export function RoundCard({ round, permissions, handlers }) {
+export function RoundCard({ round, permissions, handlers, staffView = false }) {
   const controls = roundControls(round, handlers ? permissions : null);
   const winner = (round.bids || []).find((b) => b.is_winner);
   return (
@@ -154,14 +156,15 @@ export function RoundCard({ round, permissions, handlers }) {
           {controls.award.show && controls.award.message && <p className="text-xs text-amber-800">Award: {controls.award.message}</p>}
         </div>
       )}
-      <BidsTable round={round} controls={controls} handlers={handlers} />
+      <BidsTable round={round} controls={controls} handlers={handlers} staffView={staffView} />
     </Card>
   );
 }
 
 /**
  * Every bidding round of a project, newest first (GET /projects/:id/bidding, or `bidding` in the PACC project
- * view). Read-only without `handlers`.
+ * view). Read-only without `handlers`. Each bidder shows its good standing (checklist #12); with
+ * `permissions.staff_view` (staff and PACC, from the API) its reasons carry the PACC case clause.
  */
 export default function BiddingRounds({ bidding, handlers, emptyAction, emptyDescription }) {
   const rounds = [...(bidding?.rounds || [])].reverse();
@@ -177,7 +180,7 @@ export default function BiddingRounds({ bidding, handlers, emptyAction, emptyDes
   }
   return (
     <div className="space-y-4">
-      {rounds.map((r) => <RoundCard key={r.id} round={r} permissions={bidding.permissions} handlers={handlers} />)}
+      {rounds.map((r) => <RoundCard key={r.id} round={r} permissions={bidding.permissions} handlers={handlers} staffView={Boolean(bidding.permissions?.staff_view)} />)}
     </div>
   );
 }

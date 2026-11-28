@@ -19,6 +19,7 @@
  */
 import { adminClient } from '../config/supabase.js';
 import { logActivity } from '../services/activityLog.js';
+import { audienceFor, tryStandingsFor } from '../services/contractorStanding.js';
 import {
   CHANGED_MESSAGE,
   CONTRACTOR_INACTIVE_MESSAGE,
@@ -106,7 +107,10 @@ export async function loadBidding(db, projectId, { names = adminClient ?? db, pe
  * amount) and whether a new round can be opened.
  */
 export async function biddingForViewer(db, project, user) {
-  const rounds = await loadBidding(db, project.id);
+  const loaded = await loadBidding(db, project.id);
+  // Good standing of each bidder (checklist #12), judged on what this viewer may see (staff/PACC: all; others: public).
+  const standings = await tryStandingsFor(audienceFor(user), loaded.flatMap((r) => r.bids.map((b) => b.contractor_id)));
+  const rounds = loaded.map((r) => ({ ...r, bids: r.bids.map((b) => ({ ...b, contractor_standing: standings.get(b.contractor_id) ?? null })) }));
   const canManage = user?.role === 'dpwh_personnel';
   const awarded = rounds.some((r) => r.status === 'awarded');
   let openMessage = null;
@@ -128,6 +132,7 @@ export async function biddingForViewer(db, project, user) {
     rounds: rounds.map((r) => ({ ...r, actions: roundActions({ round: r, bids: r.bids, project, canManage }) })),
     permissions: {
       can_manage: canManage,
+      staff_view: audienceFor(user) === 'staff', // the standing reasons may mention PACC cases (checklist #12)
       can_open_round: canManage && !openMessage,
       open_round_message: canManage ? openMessage : null,
     },

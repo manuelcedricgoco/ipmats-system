@@ -106,6 +106,7 @@ const CONTRACTOR_ROUTES = new Set([
   'get /projects/:id/findings',
   'get /projects/:id/completion-verification',
   'get /projects/:id/bidding', // 032: read only (RLS: own company's projects)
+  'get /contractors/me/standing', // checklist #12: its own company's good standing
 ]);
 
 describe('a contractor account reaches only its own project pages', () => {

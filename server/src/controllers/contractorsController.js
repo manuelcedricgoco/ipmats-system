@@ -1,11 +1,13 @@
 import { adminClient } from '../config/supabase.js';
 import { logActivity } from '../services/activityLog.js';
+import { standingOf, tryStandingsFor } from '../services/contractorStanding.js';
 import { conflict, notFound, unwrap } from '../utils/httpError.js';
+import { readAllPages } from '../utils/pagination.js';
 
 export async function listContractors(req, res) {
   const contractors = unwrap(await req.db.from('contractors').select('*').order('name'));
   // project counts per contractor (only projects the caller may see)
-  const projects = unwrap(await req.db.from('v_project_summary').select('contractor_id, contract_amount, status'));
+  const projects = await readAllPages(() => req.db.from('v_project_summary').select('id, contractor_id, contract_amount, status'));
   const stats = new Map();
   for (const p of projects) {
     const s = stats.get(p.contractor_id) || { project_count: 0, total_contract: 0, ongoing: 0, completed: 0 };
@@ -15,7 +17,21 @@ export async function listContractors(req, res) {
     else if (p.status === 'ongoing' || p.status === 'delayed') s.ongoing += 1;
     stats.set(p.contractor_id, s);
   }
-  res.json({ data: contractors.map((c) => ({ ...c, ...(stats.get(c.id) || { project_count: 0, total_contract: 0, ongoing: 0, completed: 0 }) })) });
+  // Good standing (checklist #12): staff see current flags and every open PACC case.
+  const standings = await tryStandingsFor('staff', contractors.map((c) => c.id));
+  res.json({
+    data: contractors.map((c) => ({
+      ...c,
+      ...(stats.get(c.id) || { project_count: 0, total_contract: 0, ongoing: 0, completed: 0 }),
+      standing: standings.get(c.id),
+    })),
+  });
+}
+
+/** A contractor account's own company standing (contractor dashboard): current flags, public PACC cases only. */
+export async function myStanding(req, res) {
+  const company = req.user.profile?.contractor_id ?? null;
+  res.json({ data: await standingOf('contractor', company) });
 }
 
 export async function getContractor(req, res) {
@@ -28,7 +44,7 @@ export async function getContractor(req, res) {
       .eq('contractor_id', c.id)
       .order('project_code'),
   );
-  res.json({ data: { ...c, projects } });
+  res.json({ data: { ...c, projects, standing: (await tryStandingsFor('staff', [c.id])).get(c.id) } });
 }
 
 export async function createContractor(req, res) {

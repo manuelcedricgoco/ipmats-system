@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { FlagBadge, StatusBadge } from '../../components/common/Badges.jsx';
 import Button from '../../components/common/Button.jsx';
 import { Card, PageHeader, StatCard } from '../../components/common/Card.jsx';
+import StandingBadge from '../../components/contractors/StandingBadge.jsx';
 import { EmptyState, ErrorState, PageLoader } from '../../components/common/Feedback.jsx';
 import ProgressBar from '../../components/common/ProgressBar.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
@@ -22,6 +23,7 @@ export default function ContractorDashboardPage() {
   const { data, loading, error, reload } = useApi('/projects', { pageSize: 100, sort: 'target_completion_date', order: 'asc' });
   const rows = data?.data || [];
   const summary = contractorDashboardSummary(rows, todayIso());
+  const standing = useApi(company ? '/contractors/me/standing' : null, undefined, { select: (r) => r.data });
 
   return (
     <>
@@ -30,6 +32,7 @@ export default function ContractorDashboardPage() {
         title={company?.name || 'Your company’s projects'}
         description="Submit progress reports and upload 360° site photos for your company’s projects. DPWH Personnel confirm a project’s completion."
       />
+      {standing.data && <StandingCard standing={standing.data} />}
       {loading && !data && <PageLoader label="Loading your projects…" withHeader={false} />}
       {error && <ErrorState error={error} onRetry={reload} />}
       {data && rows.length === 0 && <EmptyState icon={FolderKanban} title="No projects to show" description={contractorEmptyMessage(company)} />}
@@ -88,5 +91,30 @@ export default function ContractorDashboardPage() {
         </div>
       )}
     </>
+  );
+}
+
+/**
+ * The company's good standing (checklist #12): Good standing while every rated project is Green and no project is
+ * under a public PACC case. Shown as a highlighted card when earned, otherwise with what keeps the company from it.
+ */
+function StandingCard({ standing }) {
+  const good = standing.standing === 'good';
+  return (
+    <Card className="mb-6 overflow-hidden">
+      <div className={`flex flex-col gap-2 border-l-4 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5 ${good ? 'border-l-emerald-500 bg-emerald-50/60' : 'border-l-transparent'}`}>
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Company standing</p>
+          <div className="mt-1">
+            <StandingBadge standing={standing} withReason />
+          </div>
+        </div>
+        <p className="max-w-sm text-xs text-slate-600">
+          {good
+            ? 'Your company has no bad record. Contractors in good standing are highlighted in biddings and on the public portal.'
+            : 'Keep every project Green to earn the Good standing badge. Contractors in good standing are highlighted in biddings and on the public portal.'}
+        </p>
+      </div>
+    </Card>
   );
 }
