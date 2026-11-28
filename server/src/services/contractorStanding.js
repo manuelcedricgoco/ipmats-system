@@ -11,13 +11,14 @@
  *
  * Each audience is judged only on what it may already see, so a badge never reveals a PACC
  * investigation that is still confidential:
- *   staff       DPWH staff and PACC: the current flag and every open PACC case (v_project_summary)
+ *   staff       DPWH staff and PACC: the current flag and every open PACC case (projects + project_pacc_status)
  *   public      the public portal, and contractor accounts looking at OTHER companies (bidding):
  *               the reviewed public flag and only the cases PACC made public (v_public_projects, as anon)
  *   contractor  a contractor account looking at its OWN company: its projects' current flags (it
  *               already sees them) and only the cases PACC made public
  */
 import { adminClient, anonClient } from '../config/supabase.js';
+import { ROLES, STAFF } from '../middleware/role.js';
 import { readAllPages } from '../utils/pagination.js';
 
 export const STANDINGS = Object.freeze(['good', 'watch', 'red', 'no_record']);
@@ -53,37 +54,72 @@ export function groupStandings(rows, ids) {
   return new Map([...by].map(([id, list]) => [id, computeStanding(list)]));
 }
 
-/** How each audience's rows are read, and which columns stand for the flag and the case. */
+/**
+ * How each audience's rows are read, and which columns stand for the flag and the case. Plain tables, not
+ * v_project_summary (which totals phases, finance and images for every row): the bidding view reads this after
+ * every write. The staff audience takes its cases from project_pacc_status (`cases_table`).
+ */
 const SOURCES = {
-  staff: { client: () => adminClient, table: 'v_project_summary', flag: 'current_flag', cases: 'pacc_case_status' },
+  staff: { client: () => adminClient, table: 'projects', flag: 'current_flag', cases: null, cases_table: true },
   public: { client: () => anonClient, table: 'v_public_projects', flag: 'public_flag', cases: 'pacc_public_status' },
   contractor: { client: () => adminClient, table: 'projects', flag: 'current_flag', cases: 'pacc_public_status' },
 };
 
+const SEES_ALL = [...STAFF, ROLES.PACC];
+
 /** The audience a signed-in viewer judges OTHER companies by: staff and PACC see all, anyone else the public view. */
 export function audienceFor(user) {
-  return ['admin', 'dpwh_personnel', 'auditor', 'pacc'].includes(user?.role) ? 'staff' : 'public';
+  return SEES_ALL.includes(user?.role) ? 'staff' : 'public';
+}
+
+/** Open PACC case status per project id (staff audience only: project_pacc_status is staff and PACC data). */
+async function openCases(client, projectIds) {
+  const out = new Map();
+  for (let i = 0; i < projectIds.length; i += CHUNK) {
+    // at most one row per project (project_id is the key), so a chunk of 100 fits in one page
+    const { data, error } = await client.from('project_pacc_status').select('project_id, case_status').in('project_id', projectIds.slice(i, i + CHUNK));
+    if (error) throw error;
+    for (const r of data) out.set(r.project_id, r.case_status);
+  }
+  return out;
 }
 
 /**
  * Standings of `contractorIds` as `audience` ('staff' | 'public' | 'contractor') sees them.
- * Without a database client every id gets no_record (the badge is informative, never blocking).
- * @returns {Promise<Map<string, ReturnType<typeof computeStanding>>>}
+ * Without a database client every id gets null (no badge: the badge is informative, never blocking).
+ * @returns {Promise<Map<string, ReturnType<typeof computeStanding> | null>>}
  */
 export async function standingsFor(audience, contractorIds) {
   const src = SOURCES[audience];
   if (!src) throw new Error(`Unknown standing audience: ${audience}`);
   const ids = [...new Set(contractorIds.filter(Boolean))];
   const client = src.client();
+  if (!client) return new Map(ids.map((id) => [id, null]));
   const rows = [];
-  if (client && ids.length) {
-    for (let i = 0; i < ids.length; i += CHUNK) {
-      const chunk = ids.slice(i, i + CHUNK);
-      const page = await readAllPages(() => client.from(src.table).select(`id, contractor_id, ${src.flag}, ${src.cases}`).in('contractor_id', chunk));
-      for (const r of page) rows.push({ contractor_id: r.contractor_id, flag: r[src.flag] ?? null, case_status: r[src.cases] ?? null });
-    }
+  const cols = ['id', 'contractor_id', src.flag, src.cases].filter(Boolean).join(', ');
+  for (let i = 0; i < ids.length; i += CHUNK) {
+    const chunk = ids.slice(i, i + CHUNK);
+    const page = await readAllPages(() => client.from(src.table).select(cols).in('contractor_id', chunk));
+    for (const r of page) rows.push({ id: r.id, contractor_id: r.contractor_id, flag: r[src.flag] ?? null, case_status: src.cases ? r[src.cases] ?? null : null });
+  }
+  if (src.cases_table && rows.length) {
+    const cases = await openCases(client, rows.map((r) => r.id));
+    for (const r of rows) r.case_status = cases.get(r.id) ?? null;
   }
   return groupStandings(rows, ids);
+}
+
+/**
+ * A contractor account's own company standing (contractor dashboard). `db` is the account's own client: RLS
+ * (private.contractor_company()) lets it read its company only while the account is approved and active and the
+ * company is active, so an inactive company's account gets no_record, like every other page that shows it nothing.
+ */
+export async function ownStanding(db, contractorId) {
+  if (!contractorId) return computeStanding([]);
+  const { data: company, error } = await db.from('contractors').select('id').eq('id', contractorId).maybeSingle();
+  if (error) throw error;
+  if (!company) return computeStanding([]);
+  return (await standingsFor('contractor', [contractorId])).get(contractorId);
 }
 
 /**
@@ -97,10 +133,4 @@ export async function tryStandingsFor(audience, contractorIds) {
     console.error('[contractor standing] could not be read:', err?.message ?? err);
     return new Map(contractorIds.map((id) => [id, null]));
   }
-}
-
-/** One contractor's standing as `audience` sees it. */
-export async function standingOf(audience, contractorId) {
-  if (!contractorId) return computeStanding([]);
-  return (await standingsFor(audience, [contractorId])).get(contractorId);
 }

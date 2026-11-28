@@ -67,6 +67,8 @@ function seed() {
     v_project_summary: staffRows.map((r) => ({ ...r, contract_amount: 100, status: 'ongoing' })),
     // the case of SECRET is not public: pacc_public_status stays null
     projects: staffRows.map(({ pacc_case_status: _c, ...r }) => ({ ...r, pacc_public_status: null })),
+    project_pacc_status: staffRows.filter((r) => r.pacc_case_status).map((r) => ({ project_id: r.id, case_status: r.pacc_case_status })),
+    inactiveCompanies: [],
     // the public flag is shown only once reviewed: WATCH's Yellow is still under review
     v_public_projects: [
       { id: P_GOOD, contractor_id: GOOD, public_flag: 'green', pacc_public_status: null, name: 'Road' },
@@ -94,7 +96,15 @@ before(async () => {
   app.use(express.json());
   app.use((req, _res, next) => {
     req.user = people[req.get('x-as')] ?? null;
-    req.db = { from: (t) => new Query(store, t, reads.admin) };
+    // Reads as the caller: a contractor reads its own company only while the company is active (RLS).
+    const company = req.user?.role === 'contractor' ? req.user.profile.contractor_id : null;
+    req.db = {
+      from: (t) => {
+        if (!company || t !== 'contractors') return new Query(store, t, reads.admin);
+        const view = { ...store, contractors: store.contractors.filter((c) => c.id === company && !store.inactiveCompanies.includes(c.id)) };
+        return new Query(view, t, reads.admin);
+      },
+    };
     next();
   });
   app.use('/api', api);
@@ -140,13 +150,12 @@ describe('computeStanding', () => {
 
 describe('standingsFor: each audience is judged on what it may already see', () => {
   const ids = [GOOD, WATCH, SECRET, NEWCO];
-  it('staff: current flags and every open PACC case (service role, v_project_summary)', async () => {
+  it('staff: current flags and every open PACC case (service role, projects + project_pacc_status)', async () => {
     const m = await svc.standingsFor('staff', ids);
     assert.deepEqual(ids.map((id) => m.get(id).standing), ['good', 'watch', 'red', 'no_record']);
     assert.equal(m.get(SECRET).open_cases, 1);
-    assert.deepEqual(reads.admin.map((r) => r.table), ['v_project_summary']);
-    assert.match(reads.admin[0].cols, /current_flag/);
-    assert.match(reads.admin[0].cols, /pacc_case_status/);
+    assert.deepEqual(reads.admin.map((r) => r.table), ['projects', 'project_pacc_status']);
+    assert.equal(reads.admin[0].cols, 'id, contractor_id, current_flag');
   });
   it('public: reviewed flags and published cases only (anon, v_public_projects): a confidential case stays hidden', async () => {
     const m = await svc.standingsFor('public', ids);
@@ -176,18 +185,21 @@ describe('standingsFor: each audience is judged on what it may already see', () 
   });
   it('more than 100 contractors are read in chunks, and every id gets a standing', async () => {
     const many = Array.from({ length: 230 }, (_, i) => `c-${i}`);
-    store.v_project_summary.push(...many.map((id, i) => ({ id: `p-${i}`, contractor_id: id, current_flag: i % 2 ? 'green' : 'red', pacc_case_status: null })));
+    store.projects.push(...many.map((id, i) => ({ id: `p-${i}`, contractor_id: id, current_flag: i % 2 ? 'green' : 'red' })));
+    store.project_pacc_status.push({ project_id: 'p-1', case_status: 'case_filed' });
     const m = await svc.standingsFor('staff', many);
     assert.equal(m.size, 230);
-    assert.equal(m.get('c-1').standing, 'good');
+    assert.equal(m.get('c-1').standing, 'red', 'a case found in a later chunk of projects');
+    assert.equal(m.get('c-3').standing, 'good');
     assert.equal(m.get('c-228').standing, 'red');
-    assert.equal(reads.admin.length, 3);
+    assert.equal(reads.admin.filter((r) => r.table === 'projects').length, 3);
+    assert.equal(reads.admin.filter((r) => r.table === 'project_pacc_status').length, 3);
   });
   it('an unknown audience is a programming error', async () => {
     await assert.rejects(() => svc.standingsFor('everyone', [GOOD]), /Unknown standing audience/);
   });
   it('tryStandingsFor: a failed read gives every id null (no badge) instead of an error', async () => {
-    store.throwOn = ['v_project_summary'];
+    store.throwOn = ['projects'];
     console.error = () => {};
     const m = await svc.tryStandingsFor('staff', [GOOD, WATCH]);
     console.error = consoleError;
@@ -214,6 +226,19 @@ describe('endpoints', () => {
     assert.equal(res.body.data.standing, 'good');
     assert.equal(res.body.data.open_cases, 0);
     assert.equal(JSON.stringify(res.body).includes('under_investigation'), false);
+  });
+  it('GET /contractors/me/standing: an inactive company\'s account sees no standing (no_record), like every page', async () => {
+    store.inactiveCompanies = [SECRET];
+    const res = await request(app).get('/api/contractors/me/standing').set('x-as', 'secretRep');
+    assert.equal(res.status, 200);
+    assert.equal(res.body.data.standing, 'no_record');
+    assert.equal(res.body.data.projects, 0);
+  });
+  it('GET /contractors/:id does not send the flag or case columns it reads for the standing', async () => {
+    const res = await request(app).get(`/api/contractors/${SECRET}`).set('x-as', 'personnel');
+    assert.equal(res.body.data.standing.standing, 'red');
+    assert.equal('pacc_case_status' in res.body.data.projects[0], false);
+    assert.equal('current_flag' in res.body.data.projects[0], false);
   });
   it('GET /contractors/me/standing: an account without a company has no record', async () => {
     const res = await request(app).get('/api/contractors/me/standing').set('x-as', 'orphanRep');

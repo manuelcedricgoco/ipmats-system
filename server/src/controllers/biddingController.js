@@ -110,6 +110,9 @@ export async function biddingForViewer(db, project, user) {
   const loaded = await loadBidding(db, project.id);
   // Good standing of each bidder (checklist #12), judged on what this viewer may see (staff/PACC: all; others: public).
   const standings = await tryStandingsFor(audienceFor(user), loaded.flatMap((r) => r.bids.map((b) => b.contractor_id)));
+  // A contractor account sees its OWN company as on its dashboard: its current flags (public cases only).
+  const own = user?.role === 'contractor' ? user.profile?.contractor_id : null;
+  if (own && standings.has(own)) standings.set(own, (await tryStandingsFor('contractor', [own])).get(own));
   const rounds = loaded.map((r) => ({ ...r, bids: r.bids.map((b) => ({ ...b, contractor_standing: standings.get(b.contractor_id) ?? null })) }));
   const canManage = user?.role === 'dpwh_personnel';
   const awarded = rounds.some((r) => r.status === 'awarded');

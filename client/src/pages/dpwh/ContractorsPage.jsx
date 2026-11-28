@@ -31,8 +31,11 @@ export default function ContractorsPage() {
   const [expanded, setExpanded] = useState(null);
   const detail = useApi(expanded ? `/contractors/${expanded}` : null, undefined, { select: (r) => r.data });
   const rows = useRowBusy();
-  const [standingFilter, setStandingFilter] = useState('all');
+  const [filterChoice, setStandingFilter] = useState('all');
   const counts = useMemo(() => countStandings(data || []), [data]);
+  // No standing could be read (no badges): no filter, and the list is shown whole.
+  const hasStandings = Boolean(data?.some((c) => c.standing));
+  const standingFilter = hasStandings ? filterChoice : 'all';
   const shown = useMemo(() => (standingFilter === 'all' ? data || [] : (data || []).filter((c) => c.standing?.standing === standingFilter)), [data, standingFilter]);
   const colCount = canEdit ? 7 : 6;
   const rowActions = (c) => (
@@ -54,7 +57,7 @@ export default function ContractorsPage() {
       />
       {loading && !data && <PageLoader withHeader={false} />}
       {error && <ErrorState error={error} onRetry={reload} />}
-      {data && data.length > 0 && (
+      {data && hasStandings && (
         <div role="group" aria-label="Filter by standing" className="mb-4 flex flex-wrap gap-2">
           {['all', ...STANDING_ORDER].map((k) => {
             const active = standingFilter === k;
