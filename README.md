@@ -46,6 +46,7 @@ The public sees a project's flag only after an Auditor or Admin has reviewed it 
 | Activity Logs (Admin, Auditor) | Append-only record of every change |
 | System Settings (Admin) | Flag thresholds; re-checks every project at once |
 | My account | Photo, name, position, password |
+| Page switches | The sidebar and top bar stay put while a page loads; only the content area shows a skeleton shaped like the page that opens (dashboard, list, map, project, form). A project's tab switch keeps its header and tabs. Same in the PACC portal, the contractor workspace and the public portal |
 
 ## Roles and access
 

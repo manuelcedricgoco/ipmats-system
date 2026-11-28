@@ -1,8 +1,9 @@
 import { Clock3, LogIn, Menu, X, XCircle } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.jsx';
 import ErrorBoundary from '../common/ErrorBoundary.jsx';
+import RouteSkeleton from '../common/RouteSkeleton.jsx';
 import Logo from './Logo.jsx';
 import UserMenu from './UserMenu.jsx';
 
@@ -119,9 +120,12 @@ export default function PublicLayout() {
       <ApprovalBanner />
 
       <main id="main" className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:py-8">
+        {/* The page loads inside the frame (checklist #22): the top navigation stays; only this area shows a skeleton. */}
         <ErrorBoundary key={pathname}>
-          <div className="animate-page-in">
-            <Outlet />
+          <div key={pathname} className="animate-page-in">
+            <Suspense fallback={<RouteSkeleton pathname={pathname} />}>
+              <Outlet />
+            </Suspense>
           </div>
         </ErrorBoundary>
       </main>

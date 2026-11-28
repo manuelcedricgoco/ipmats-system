@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { Card, CardBody, CardHeader, PageHeader } from '../../components/common/Card.jsx';
 import Button from '../../components/common/Button.jsx';
-import { Alert, PageLoader } from '../../components/common/Feedback.jsx';
+import { Alert } from '../../components/common/Feedback.jsx';
+import RouteSkeleton from '../../components/common/RouteSkeleton.jsx';
 import { Field, Input, PasswordInput } from '../../components/common/Form.jsx';
 import PhotoPicker from '../../components/common/PhotoPicker.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
@@ -17,7 +18,7 @@ import { supabase } from '../../lib/supabaseClient.js';
 /** My account: profile photo, personal details and password change. Works for every role. */
 export default function AccountPage() {
   const { profile, loading, isAuthenticated, refreshProfile } = useAuth();
-  if (loading) return <PageLoader />;
+  if (loading) return <RouteSkeleton kind="form" />;
   if (!isAuthenticated) return <Navigate to="/login" replace />;
   return (
     <div className="mx-auto max-w-3xl">

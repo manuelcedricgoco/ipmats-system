@@ -1,7 +1,9 @@
 import { Menu, X } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import ErrorBoundary from '../common/ErrorBoundary.jsx';
+import RouteSkeleton from '../common/RouteSkeleton.jsx';
+import { routeKey } from '../../lib/routeSkeleton.js';
 import Logo from './Logo.jsx';
 import UserMenu from './UserMenu.jsx';
 
@@ -124,6 +126,7 @@ export default function WorkspaceShell({ homeTo, tag, sections, footerLinks, hea
     };
   }, [drawer, close]);
 
+  const contentKey = routeKey(pathname);
   const panel = (onNavigate, onClose) => <SidebarPanel homeTo={homeTo} tag={tag} sections={sections} footerLinks={footerLinks} onNavigate={onNavigate} onClose={onClose} />;
   const closing = drawer === 'closing';
 
@@ -169,9 +172,14 @@ export default function WorkspaceShell({ homeTo, tag, sections, footerLinks, hea
           </div>
         </header>
         <main id="main" className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:py-8">
-          <ErrorBoundary key={pathname}>
-            <div key={pathname} className="animate-page-in">
-              <Outlet />
+          {/* The page loads INSIDE the frame (checklist #22): the sidebar and top bar stay put and only this area
+              shows a skeleton shaped like the page that is opening. A project's tabs share one key (routeKey), so a
+              tab switch keeps the project header; ProjectLayout has its own boundary for the tab. */}
+          <ErrorBoundary key={contentKey}>
+            <div key={contentKey} className="animate-page-in">
+              <Suspense fallback={<RouteSkeleton pathname={pathname} />}>
+                <Outlet />
+              </Suspense>
             </div>
           </ErrorBoundary>
         </main>
