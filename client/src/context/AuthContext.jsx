@@ -95,6 +95,24 @@ export function AuthProvider({ children }) {
     return () => window.removeEventListener(ACCOUNT_SUSPENDED_EVENT, onSuspended);
   }, []);
 
+  // A short heartbeat marks this account online only while the signed-in site is visible.
+  // If the browser closes or loses connectivity, the Admin treats the last heartbeat as stale.
+  useEffect(() => {
+    if (!session?.user?.id || !profile?.id) return undefined;
+    let disposed = false;
+    const heartbeat = () => {
+      if (!disposed && document.visibilityState === 'visible') api.post('/me/presence').catch(() => {});
+    };
+    heartbeat();
+    const timer = window.setInterval(heartbeat, 15_000);
+    document.addEventListener('visibilitychange', heartbeat);
+    return () => {
+      disposed = true;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', heartbeat);
+    };
+  }, [session?.user?.id, profile?.id]);
+
   useEffect(() => {
     let active = true;
     supabase.auth.getSession().then(async ({ data }) => {
@@ -168,6 +186,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   const signOut = useCallback(async () => {
+    await api.del('/me/presence').catch(() => {});
     await supabase.auth.signOut();
     setSession(null);
     setProfile(null);

@@ -18,6 +18,8 @@ r.post('/auth/verification-document', uploadLimiter, uploadIdentityDocument, h(u
 
 // Current user (any signed-in account, including pending applicants)
 r.get('/me', requireAuth, h(users.me));
+r.post('/me/presence', requireAuth, requireWriteAccess, h(users.setPresence));
+r.delete('/me/presence', requireAuth, requireWriteAccess, h(users.setPresence));
 r.patch('/me', requireAuth, requireWriteAccess, validate(s.meUpdate), h(users.updateMe));
 r.post('/me/avatar', requireAuth, requireApproved, uploadLimiter, requireWriteAccess, uploadAvatar, h(users.uploadMyAvatar));
 r.post('/me/verification-document', requireAuth, uploadLimiter, requireWriteAccess, uploadIdentityDocument, h(users.uploadMyVerificationDocument));

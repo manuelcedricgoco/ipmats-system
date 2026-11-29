@@ -14,6 +14,13 @@ export async function me(req, res) {
   res.json({ data: { ...profile, avatar_url: await avatarUrl(avatar_path) } });
 }
 
+/** Update the signed-in account's presence heartbeat; callers can only update their own profile. */
+export async function setPresence(req, res) {
+  const lastSeenAt = req.method === 'POST' ? new Date().toISOString() : null;
+  unwrap(await adminClient.from('profiles').update({ last_seen_at: lastSeenAt }).eq('id', req.user.id));
+  res.status(204).end();
+}
+
 export async function uploadMyAvatar(req, res) {
   if (!req.file) throw badRequest('Choose a photo in the "avatar" field.');
   const previous = req.user.profile.avatar_path;
@@ -64,12 +71,14 @@ export async function listUsers(req, res) {
   const suspenders = suspenderIds.length
     ? new Map(unwrap(await adminClient.from('profiles').select('id, full_name, email').in('id', suspenderIds)).map((p) => [p.id, p]))
     : new Map();
+  const now = Date.now();
   const rows = await Promise.all(data.map(async (u) => {
     const s = suspenders.get(u.suspended_by);
     const { verification_document_path, ...visible } = u;
     const canReviewDocument = u.approval_status === 'pending' && ['dpwh_personnel', 'auditor', 'pacc'].includes(u.requested_role);
     return {
       ...visible,
+      is_online: Boolean(u.last_seen_at && now - new Date(u.last_seen_at).getTime() <= 45_000),
       verification_document_url: canReviewDocument ? await identityDocumentUrl(verification_document_path) : null,
       suspender: s ? { full_name: s.full_name, email: s.email } : null,
     };

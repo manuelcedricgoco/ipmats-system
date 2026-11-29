@@ -62,6 +62,19 @@ export default function UsersPage() {
     );
   };
   const requests = useApi('/users', { approval_status: 'pending', pageSize: 100 });
+  useEffect(() => {
+    const refreshVisiblePage = () => {
+      if (document.visibilityState !== 'visible') return;
+      reload();
+      requests.reload();
+    };
+    const timer = window.setInterval(refreshVisiblePage, 15_000);
+    document.addEventListener('visibilitychange', refreshVisiblePage);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refreshVisiblePage);
+    };
+  }, [reload, requests.reload]);
   const [approving, setApproving] = useState(null);
   const [declining, setDeclining] = useState(null);
   const reloadAll = () => {
@@ -181,6 +194,7 @@ export default function UsersPage() {
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
                   <AccountStatus user={u} />
+                  <PresenceStatus user={u} />
                   <span className="text-slate-700">{ROLE_LABELS[u.role] || 'No role'}{u.position ? ` · ${u.position}` : ''}</span>
                 </div>
                 <SuspensionNote user={u} />
@@ -196,6 +210,7 @@ export default function UsersPage() {
                   <th scope="col" className="px-4 py-3">Role</th>
                   {role === 'dpwh_personnel' && <th scope="col" className="px-4 py-3">Office</th>}
                   <th scope="col" className="px-4 py-3">Status</th>
+                  <th scope="col" className="px-4 py-3">Presence</th>
                   <th scope="col" className="px-4 py-3">Created</th>
                   <th scope="col" className="w-px whitespace-nowrap px-4 py-3 text-right">Actions</th>
                 </tr>
@@ -203,7 +218,7 @@ export default function UsersPage() {
               <tbody className="divide-y divide-slate-100">
                 {data.data.length === 0 && (
                   <tr>
-                    <td colSpan={role === 'dpwh_personnel' ? 6 : 5} className="px-4 py-10 text-center text-sm text-slate-500">No accounts found.</td>
+                    <td colSpan={role === 'dpwh_personnel' ? 7 : 6} className="px-4 py-10 text-center text-sm text-slate-500">No accounts found.</td>
                   </tr>
                 )}
                 {data.data.map((u) => (
@@ -215,6 +230,7 @@ export default function UsersPage() {
                     </td>
                     {role === 'dpwh_personnel' && <td className="px-4 py-3 text-xs">{u.agency?.name || '—'}</td>}
                     <td className="px-4 py-3"><AccountStatus user={u} /><SuspensionNote user={u} /></td>
+                    <td className="px-4 py-3"><PresenceStatus user={u} /></td>
                     <td className="whitespace-nowrap px-4 py-3 text-xs">{date(u.created_at)}</td>
                     <td className="whitespace-nowrap px-4 py-3 text-right">{rowActions(u)}</td>
                   </tr>
@@ -642,4 +658,14 @@ function AccountStatus({ user: u }) {
   if (u.approval_status === 'pending') return <Pill className="bg-amber-50 text-amber-800">Awaiting approval</Pill>;
   if (u.approval_status === 'rejected') return <Pill className="bg-red-50 text-red-800">Declined</Pill>;
   return <Pill className="bg-emerald-50 text-emerald-800">Active</Pill>;
+}
+
+function PresenceStatus({ user: u }) {
+  const online = Boolean(u.is_online);
+  return (
+    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium ${online ? 'text-emerald-700' : 'text-slate-500'}`}>
+      <span className={`h-2 w-2 rounded-full ${online ? 'bg-emerald-500' : 'bg-slate-400'}`} aria-hidden />
+      {online ? 'Online' : 'Offline'}
+    </span>
+  );
 }
