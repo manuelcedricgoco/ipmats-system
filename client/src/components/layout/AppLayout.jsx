@@ -1,7 +1,9 @@
 import { Building2, ClipboardCheck, Coins, FileBarChart, FolderKanban, History, Info, Landmark, LayoutDashboard, Map, SlidersHorizontal, TrendingUp, Users } from 'lucide-react';
+import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useApi } from '../../hooks/useApi.js';
+import { ACCESS_REQUESTS_CHANGED_EVENT } from '../../lib/accessRequestEvents.js';
 import { ROLE_LABELS } from '../../lib/constants.js';
 import OfflineUploads from '../common/OfflineUploads.jsx';
 import WorkspaceShell from './WorkspaceShell.jsx';
@@ -40,8 +42,20 @@ const FOOTER_LINKS = [{ to: '/about', label: 'About the system', icon: Info }];
 export default function AppLayout() {
   const { role, profile } = useAuth();
   const { pathname } = useLocation();
-  // Admins see how many staff access requests are waiting (refreshes on navigation).
+  // Admins see an automatically refreshed count of staff access requests.
   const pendingUsers = useApi('/users', { approval_status: 'pending', pageSize: 1, _: pathname }, { enabled: role === 'admin', select: (r) => r.total });
+  useEffect(() => {
+    if (role !== 'admin') return undefined;
+    const refresh = () => pendingUsers.reload();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') refresh();
+    }, 15000);
+    window.addEventListener(ACCESS_REQUESTS_CHANGED_EVENT, refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener(ACCESS_REQUESTS_CHANGED_EVENT, refresh);
+    };
+  }, [role, pendingUsers.reload]);
   const badges = { '/app/users': pendingUsers.data || 0 };
   const sections = SECTIONS.map((s) => ({ ...s, items: s.items.filter((i) => i.roles.includes(role)).map((i) => ({ ...i, badge: badges[i.to] })) }));
 

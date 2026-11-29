@@ -16,6 +16,7 @@ import { useDebounce } from '../../hooks/useDebounce.js';
 import { useReference } from '../../hooks/useReference.js';
 import { useRowBusy } from '../../hooks/useRowBusy.js';
 import { api } from '../../lib/api.js';
+import { notifyAccessRequestsChanged } from '../../lib/accessRequestEvents.js';
 import { ROLE_LABELS } from '../../lib/constants.js';
 import { ASSIGNABLE_ROLES, userAccountPayload } from '../../lib/permissions.js';
 import { date, dateTime } from '../../lib/format.js';
@@ -59,6 +60,7 @@ export default function UsersPage() {
   const reloadAll = () => {
     reload();
     requests.reload();
+    notifyAccessRequestsChanged();
   };
   const pending = requests.data?.data || [];
   // Keep the open approval dialog in sync when an applicant uploads their ID after the
@@ -75,7 +77,7 @@ export default function UsersPage() {
             <h2 className="text-sm font-semibold text-amber-900">Access requests</h2>
             <span className="rounded-full bg-amber-200 px-2 text-xs font-semibold text-amber-900">{pending.length}</span>
             <span className="ml-auto hidden text-xs text-amber-800 sm:block">No requested role is granted until approved.</span>
-            <Button size="sm" variant="secondary" icon={RefreshCw} loading={requests.loading} onClick={requests.reload}>Refresh requests</Button>
+            <Button size="sm" variant="secondary" icon={RefreshCw} loading={requests.loading} onClick={reloadAll}>Refresh requests</Button>
           </div>
           <div className="relative overflow-x-auto">
             <table className="min-w-full divide-y divide-slate-200 text-sm">
