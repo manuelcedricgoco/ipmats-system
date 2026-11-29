@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { adminClient } from '../config/supabase.js';
 import { logActivity } from '../services/activityLog.js';
 import { logPacc } from '../services/paccActivity.js';
@@ -91,6 +92,65 @@ export async function uploadMyVerificationDocument(req, res) {
     throw err;
   }
   res.json({ data: { uploaded: true, uploaded_at: new Date().toISOString() } });
+}
+
+/**
+ * Store the ID during registration, before email confirmation creates a session.
+ * A random one-use capability is hashed in the Supabase Auth user's private metadata;
+ * the capability only permits attaching an ID to that same pending profile.
+ */
+export async function uploadRegistrationVerificationDocument(req, res) {
+  const userId = String(req.body?.user_id || '');
+  const token = String(req.body?.upload_token || '');
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId)) {
+    throw badRequest('The registration could not be verified. Sign in and upload your ID from Awaiting approval.');
+  }
+  if (!/^[0-9a-f]{64}$/i.test(token)) {
+    throw badRequest('The registration upload token is invalid. Sign in and upload your ID from Awaiting approval.');
+  }
+  if (!req.file) throw badRequest('Choose a clear image of your government ID.');
+
+  const { data: authResult, error: authError } = await adminClient.auth.admin.getUserById(userId);
+  const authUser = authResult?.user;
+  if (authError || !authUser) throw badRequest('The registration could not be verified. Sign in and upload your ID from Awaiting approval.');
+
+  const profile = unwrap(await adminClient.from('profiles')
+    .select('id, requested_role, approval_status, verification_document_path, verification_document_uploaded_at')
+    .eq('id', userId)
+    .maybeSingle());
+  if (!profile || !['dpwh_personnel', 'auditor', 'pacc'].includes(profile.requested_role) || !['pending', 'rejected'].includes(profile.approval_status)) {
+    throw badRequest('This account does not have a pending staff access request.');
+  }
+  // Make a retry safe if storage succeeded but the response was lost on the way back.
+  if (profile.verification_document_path) {
+    return res.json({ data: { uploaded: true, uploaded_at: profile.verification_document_uploaded_at } });
+  }
+
+  const expectedHash = authUser.user_metadata?.verification_upload_key_hash;
+  const suppliedHash = createHash('sha256').update(token).digest();
+  const expected = typeof expectedHash === 'string' && /^[0-9a-f]{64}$/i.test(expectedHash)
+    ? Buffer.from(expectedHash, 'hex')
+    : null;
+  if (!expected || !timingSafeEqual(expected, suppliedHash)) {
+    throw badRequest('The registration upload token is invalid or expired. Sign in and upload your ID from Awaiting approval.');
+  }
+
+  const path = await storeIdentityDocument(userId, req.file.buffer);
+  try {
+    await saveIdentityDocumentPath(userId, path);
+  } catch (err) {
+    await removeIdentityDocument(path);
+    throw err;
+  }
+
+  // Best-effort capability cleanup. The server refuses to replace an existing document,
+  // so a cleanup failure cannot let this token overwrite the applicant's ID.
+  const { error: cleanupError } = await adminClient.auth.admin.updateUserById(userId, {
+    user_metadata: { ...authUser.user_metadata, verification_upload_key_hash: null },
+  });
+  if (cleanupError) console.error('[identity-verification] registration token cleanup failed', cleanupError.message);
+
+  res.status(201).json({ data: { uploaded: true, uploaded_at: new Date().toISOString() } });
 }
 
 export async function createUser(req, res) {

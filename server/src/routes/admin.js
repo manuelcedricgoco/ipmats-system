@@ -13,6 +13,9 @@ const r = Router();
 uuidParams(r, 'userId');
 const admin = requireRole(ROLES.ADMIN);
 
+// Registration sends the ID to private storage before email confirmation, using a one-use token.
+r.post('/auth/verification-document', uploadLimiter, uploadIdentityDocument, h(users.uploadRegistrationVerificationDocument));
+
 // Current user (any signed-in account, including pending applicants)
 r.get('/me', requireAuth, h(users.me));
 r.patch('/me', requireAuth, requireWriteAccess, validate(s.meUpdate), h(users.updateMe));

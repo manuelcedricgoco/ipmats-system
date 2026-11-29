@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, ClipboardCheck, HardHat, IdCard, MailCheck, UserPlus } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Camera, ClipboardCheck, HardHat, IdCard, ImagePlus, MailCheck, UserPlus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import Button from '../../components/common/Button.jsx';
@@ -10,7 +10,26 @@ import AuthShell from './AuthShell.jsx';
 import PhotoPicker from '../../components/common/PhotoPicker.jsx';
 import { savePendingAvatar } from '../../lib/pendingAvatar.js';
 import { api } from '../../lib/api.js';
-import { savePendingVerification } from '../../lib/pendingVerification.js';
+import { removePendingVerification, savePendingVerification } from '../../lib/pendingVerification.js';
+
+const ID_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+
+async function createVerificationUploadCapability() {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  const token = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
+  const hash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  return { token, hash };
+}
+
+async function uploadRegistrationIdentity(userId, token, file) {
+  const body = new FormData();
+  body.append('user_id', userId);
+  body.append('upload_token', token);
+  body.append('document', file, file.name || 'identity.jpg');
+  return api.post('/auth/verification-document', body, { anonymous: true });
+}
 
 const ACCESS = [
   { value: 'dpwh_personnel', label: 'DPWH Personnel', icon: HardHat, hint: 'Register projects and submit progress. Needs administrator approval.' },
@@ -31,14 +50,47 @@ export default function RegisterPage() {
   const [form, setForm] = useState({ full_name: '', email: '', requested_role: 'dpwh_personnel', agency_id: '', position: '', password: '', confirm: '' });
   const [error, setError] = useState(null);
   const [done, setDone] = useState(false);
+  const [needsConfirmation, setNeedsConfirmation] = useState(true);
   const [loading, setLoading] = useState(false);
   const [photo, setPhoto] = useState(null);
   const [photoError, setPhotoError] = useState(null);
   const [identityDocument, setIdentityDocument] = useState(null);
   const [identityError, setIdentityError] = useState(null);
+  const [identityUpload, setIdentityUpload] = useState({ uploadedAt: null, error: null });
+  const [identityRetry, setIdentityRetry] = useState(null);
   const [step, setStep] = useState(1);
   const formRef = useRef(null);
+  const identityFileRef = useRef(null);
+  const identityCameraRef = useRef(null);
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+
+  const selectIdentityDocument = (event) => {
+    const file = event.target.files?.[0] || null;
+    event.target.value = '';
+    setIdentityError(null);
+    if (file && (!ID_IMAGE_TYPES.includes(file.type) || file.size > 10 * 1024 * 1024)) {
+      setIdentityDocument(null);
+      setIdentityError('Choose a JPEG, PNG or WebP image smaller than 10 MB.');
+      return;
+    }
+    setIdentityDocument(file);
+  };
+
+  const retryIdentityUpload = async () => {
+    if (!identityRetry) return;
+    setLoading(true);
+    try {
+      const response = await uploadRegistrationIdentity(identityRetry.userId, identityRetry.token, identityRetry.file);
+      const uploadedAt = response.data?.uploaded_at || new Date().toISOString();
+      await removePendingVerification(identityRetry.userId).catch(() => {});
+      setIdentityUpload({ uploadedAt, error: null });
+      setIdentityRetry(null);
+    } catch (uploadError) {
+      setIdentityUpload({ uploadedAt: null, error: uploadError.message || 'The ID could not be uploaded. Please try again.' });
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
     if (!ref?.agencies?.length || form.agency_id) return;
@@ -72,6 +124,7 @@ export default function RegisterPage() {
     if (!identityDocument) return setIdentityError('Upload a clear image of your government ID to request an account.');
     setLoading(true);
     try {
+      const capability = await createVerificationUploadCapability();
       const res = await signUp({
         email: form.email.trim(),
         password: form.password,
@@ -79,19 +132,24 @@ export default function RegisterPage() {
         requested_role: form.requested_role,
         agency_id: form.agency_id,
         position: form.position.trim(),
+        verificationUploadHash: capability.hash,
       });
       if (identityDocument && res.userId) {
-        if (res.hasSession) {
-          const fd = new FormData();
-          fd.append('document', identityDocument, identityDocument.name || 'identity.jpg');
-          await api.post('/me/verification-document', fd);
-        } else {
-          await savePendingVerification(res.userId, identityDocument);
+        await savePendingVerification(res.userId, identityDocument).catch(() => {});
+        try {
+          const response = await uploadRegistrationIdentity(res.userId, capability.token, identityDocument);
+          const uploadedAt = response.data?.uploaded_at || new Date().toISOString();
+          await removePendingVerification(res.userId).catch(() => {});
+          setIdentityUpload({ uploadedAt, error: null });
+        } catch (uploadError) {
+          setIdentityUpload({ uploadedAt: null, error: uploadError.message || 'The ID could not be uploaded yet.' });
+          setIdentityRetry({ userId: res.userId, token: capability.token, file: identityDocument });
         }
       }
       // Kept on this device; uploaded automatically the first time the person signs in.
       if (photo && res.userId) await savePendingAvatar(res.userId, photo);
-      if (res.needsConfirmation) setDone(true);
+      setNeedsConfirmation(res.needsConfirmation);
+      setDone(true);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -108,15 +166,18 @@ export default function RegisterPage() {
       {done ? (
         <div className="animate-scale-in rounded-lg border border-emerald-200 bg-emerald-50 p-5 text-sm text-emerald-900">
           <MailCheck className="h-6 w-6 text-emerald-600" aria-hidden />
-          <p className="mt-2 font-semibold">Check your email</p>
+          <p className="mt-2 font-semibold">{needsConfirmation ? 'Check your email' : 'Request submitted'}</p>
           <p className="mt-1">
-            We sent a confirmation link to <strong>{form.email}</strong>. After confirming, sign in. Your account shows as{' '}
-            <strong>awaiting approval</strong> until the System Administrator grants access; until then you can browse the public portal only.
+            {needsConfirmation ? <>We sent a confirmation link to <strong>{form.email}</strong>. Confirm your email to finish creating your account. </> : <>Your account request has been created. </>}
+            Your access remains <strong>awaiting administrator approval</strong> until the System Administrator grants it.
           </p>
-          {identityDocument && (
-            <div role="status" className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-950">
-              <p className="font-semibold">Your ID has not been sent to the administrator yet.</p>
-              <p className="mt-1">It is saved only in this browser for now. After confirming your email, sign in on this same device and it will upload automatically. If you sign in on another device, upload the ID again from the Awaiting approval page. The administrator can review it only after the upload is received.</p>
+          {identityUpload.uploadedAt ? (
+            <p role="status" className="mt-4 rounded-lg border border-emerald-300 bg-white p-3 font-medium text-emerald-800">Government ID received and stored privately. The administrator can review it with your request; you do not need to upload it again.</p>
+          ) : (
+            <div role="alert" className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-950">
+              <p className="font-semibold">Your account request was created, but the ID has not reached the server yet.</p>
+              <p className="mt-1">{identityUpload.error || 'Retry the ID upload now. If it still fails, sign in after confirming your email and upload it once from Awaiting approval.'}</p>
+              {identityRetry && <Button className="mt-3" size="sm" variant="secondary" icon={ImagePlus} loading={loading} onClick={retryIdentityUpload}>Retry ID upload</Button>}
             </div>
           )}
         </div>
@@ -161,14 +222,15 @@ export default function RegisterPage() {
               {photoError && <p className="mt-2 text-xs font-medium text-red-700">{photoError}</p>}
             </div>
             <Field label="Government ID image" required hint="Required for all account types · JPEG, PNG or WebP · up to 10 MB. Kept private for Admin review. PaddleOCR checks the name locally in the Admin's browser; it cannot authenticate an ID." className="sm:col-span-2">
-              {(a) => <div><Input {...a} type="file" accept="image/jpeg,image/png,image/webp" required={!identityDocument} onChange={(event) => {
-                const file = event.target.files?.[0] || null;
-                setIdentityError(null);
-                if (file && (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 10 * 1024 * 1024)) {
-                  setIdentityDocument(null);
-                  setIdentityError('Choose a JPEG, PNG or WebP image smaller than 10 MB.');
-                } else setIdentityDocument(file);
-              }} />{identityDocument && <p className="mt-2 text-xs text-slate-600">Selected: {identityDocument.name}</p>}</div>}
+              {(a) => <div>
+                <input {...a} id={a.id} ref={identityFileRef} type="file" accept="image/jpeg,image/png,image/webp" onChange={selectIdentityDocument} className="sr-only" />
+                <input ref={identityCameraRef} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={selectIdentityDocument} className="sr-only" />
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="secondary" icon={ImagePlus} onClick={() => identityFileRef.current?.click()}>Choose from device</Button>
+                  <Button type="button" variant="secondary" icon={Camera} onClick={() => identityCameraRef.current?.click()}>Take a photo</Button>
+                </div>
+                {identityDocument && <p className="mt-2 text-xs text-slate-600">Selected: {identityDocument.name}</p>}
+              </div>}
             </Field>
           </>}
           {step === 4 && <>

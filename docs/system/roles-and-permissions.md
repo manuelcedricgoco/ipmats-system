@@ -21,9 +21,11 @@ There is no "public" user role any more: migration 017 removed it, because the p
 `pacc` is not a staff role: it is not in the database's `is_staff()` or the API's `STAFF` list, so a PACC account
 cannot open `/app` or call any staff route. There are no contractor accounts any more (migration 034): contractors are
 companies in the contractor list, and the `contractor` enum value is unused (a CHECK refuses it on any profile).
-The System Administrator can list and manage PACC account profiles and sign-in access from User Management. Auditor
-and PACC sign-up requests require an ID image stored in the private `identity-verifications` bucket; the Admin can
-review it through a short-lived link, and the API refuses approval if the image is missing. This
+The System Administrator can list and manage PACC account profiles and sign-in access from User Management. DPWH,
+Auditor and PACC sign-up requests require an ID image stored in the private `identity-verifications` bucket during
+registration, before email confirmation, using a one-use upload capability. Applicants can choose an image or take
+a camera photo. The Admin can review it through a short-lived link, and the API refuses approval if the image is
+missing. Email confirmation verifies the address; it does not ask the applicant to upload the ID again. This
 does not grant access to citizen reports, PACC cases or `pacc_activity`; `/pacc/activity` and the underlying table
 remain restricted to PACC. Admin account changes go to the separate staff `activity_logs`.
 

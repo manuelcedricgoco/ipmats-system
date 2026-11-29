@@ -146,7 +146,7 @@ export function AuthProvider({ children }) {
    * Access request (DPWH Personnel, Auditor or PACC): the account starts with no role until an admin approves it. The
    * metadata keys are the ones public.handle_new_user() reads (lib/permissions.js).
    */
-  const signUp = useCallback(async ({ email, password, ...form }) => {
+  const signUp = useCallback(async ({ email, password, verificationUploadHash, ...form }) => {
     // Supabase falls back to its configured Site URL when the requested redirect is
     // not allow-listed. Prefer the explicit deployed site URL so signup emails never
     // inherit a stale localhost Site URL from the Supabase dashboard.
@@ -155,7 +155,7 @@ export function AuthProvider({ children }) {
       email,
       password,
       options: {
-        data: signUpMetadata(form),
+        data: { ...signUpMetadata(form), verification_upload_key_hash: verificationUploadHash },
         emailRedirectTo: `${siteOrigin}/login`,
       },
     });

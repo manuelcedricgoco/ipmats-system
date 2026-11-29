@@ -195,14 +195,17 @@ Anyone can also report a problem on a project to PACC, anonymously and with phot
     [registration and approval](roles-and-permissions.md#registration-and-approval)).
     - The request is sent as sign-up metadata that the `handle_new_user` trigger reads: `requested_role`,
       `agency_id` and `position`. The profile photo is optional and kept on the device until the account is
-      approved. The government ID image is required for all three request types and stored privately for review.
+      approved. Applicants can choose a government ID image or take a photo with the device camera. The required
+      ID is uploaded to private storage during registration, before email confirmation, using a one-use upload
+      capability; the confirmation email verifies the address and does not ask applicants to upload the ID again.
+      The success screen reports whether the server received the ID and offers a retry if it did not.
   - **Sign in:** shows a 5-second entry screen, then opens the staff dashboard (the PACC dashboard for a PACC account). Accounts without a role go to the public portal instead. Suspended accounts see a
     suspension message.
   - **Awaiting approval:** shows the status of the request or the
     reason it was declined.
 - **Touches:**
   - Pages: `pages/auth/LoginPage.jsx`, `RegisterPage.jsx`, `AccountPendingPage.jsx`, `context/AuthContext.jsx`.
-  - Supabase Auth (sign-up, sign-in), and `GET /me`, `POST /me/avatar`, `GET /reference` (office list),
+  - Supabase Auth (sign-up, sign-in), and `POST /auth/verification-document`, `GET /me`, `POST /me/avatar`, `GET /reference` (office list),
     `GET /reference/contractors` (company list). The sign-up metadata is built by `lib/contractor.js`
     `signUpMetadata()`.
   - Data: `profiles` (created by the `handle_new_user` trigger), `agencies`, `contractors`, bucket `avatars`.
