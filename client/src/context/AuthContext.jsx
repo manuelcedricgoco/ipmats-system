@@ -147,12 +147,16 @@ export function AuthProvider({ children }) {
    * metadata keys are the ones public.handle_new_user() reads (lib/permissions.js).
    */
   const signUp = useCallback(async ({ email, password, ...form }) => {
+    // Supabase falls back to its configured Site URL when the requested redirect is
+    // not allow-listed. Prefer the explicit deployed site URL so signup emails never
+    // inherit a stale localhost Site URL from the Supabase dashboard.
+    const siteOrigin = (import.meta.env.VITE_SITE_URL || window.location.origin).replace(/\/+$/, '');
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
       options: {
         data: signUpMetadata(form),
-        emailRedirectTo: `${window.location.origin}/login`,
+        emailRedirectTo: `${siteOrigin}/login`,
       },
     });
     if (error) throw new Error(friendlyAuthError(error.message));

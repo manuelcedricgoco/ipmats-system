@@ -1,4 +1,4 @@
-import { Ban, Check, Clock3, Search, Trash2, UserCheck, UserPlus, UserX, X } from 'lucide-react';
+import { Ban, Check, Clock3, RefreshCw, Search, Trash2, UserCheck, UserPlus, UserX, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Pill } from '../../components/common/Badges.jsx';
 import Button from '../../components/common/Button.jsx';
@@ -61,6 +61,9 @@ export default function UsersPage() {
     requests.reload();
   };
   const pending = requests.data?.data || [];
+  // Keep the open approval dialog in sync when an applicant uploads their ID after the
+  // administrator opened the page. The row object captured by the click can be stale.
+  const currentApproving = approving ? pending.find((u) => u.id === approving.id) || approving : null;
 
   return (
     <>
@@ -72,6 +75,7 @@ export default function UsersPage() {
             <h2 className="text-sm font-semibold text-amber-900">Access requests</h2>
             <span className="rounded-full bg-amber-200 px-2 text-xs font-semibold text-amber-900">{pending.length}</span>
             <span className="ml-auto hidden text-xs text-amber-800 sm:block">No requested role is granted until approved.</span>
+            <Button size="sm" variant="secondary" icon={RefreshCw} loading={requests.loading} onClick={requests.reload}>Refresh requests</Button>
           </div>
           <div className="relative overflow-x-auto">
             <table className="min-w-full divide-y divide-slate-200 text-sm">
@@ -203,7 +207,7 @@ export default function UsersPage() {
         </Card>
       )}
       <UserModal value={editing} self={profile} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reloadAll(); }} />
-      <ApproveModal user={approving} run={rows.run} onClose={() => setApproving(null)} onSaved={() => { setApproving(null); reloadAll(); }} />
+      <ApproveModal user={currentApproving} run={rows.run} onRefresh={requests.reload} refreshing={requests.loading} onClose={() => setApproving(null)} onSaved={() => { setApproving(null); reloadAll(); }} />
       <DeclineModal user={declining} run={rows.run} onClose={() => setDeclining(null)} onSaved={() => { setDeclining(null); reloadAll(); }} />
       <DeleteUserModal
         user={deleting}
@@ -289,7 +293,7 @@ function UserModal({ value, self, onClose, onSaved }) {
   );
 }
 
-function ApproveModal({ user, run, onClose, onSaved }) {
+function ApproveModal({ user, run, onRefresh, refreshing, onClose, onSaved }) {
   const toast = useToast();
   const { ref } = useReference();
   const [form, setForm] = useState({});
@@ -336,6 +340,11 @@ function ApproveModal({ user, run, onClose, onSaved }) {
         {err && (!err.details || err.details.some((d) => !SHOWN_FIELDS.includes(d.field))) && <Alert tone="error" className="sm:col-span-2">{err.message}</Alert>}
         {user && (
           <div className="sm:col-span-2 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm">
+            {['dpwh_personnel', 'auditor', 'pacc'].includes(user.requested_role) && (
+              <div className="mb-3 flex justify-end">
+                <Button type="button" size="sm" variant="secondary" icon={RefreshCw} loading={refreshing} onClick={onRefresh}>Refresh ID details</Button>
+              </div>
+            )}
             <p><strong>Office:</strong> {user.agency?.name || 'Not provided'}</p>
             <p className="mt-1"><strong>Position / designation:</strong> {user.position || 'Not provided'}</p>
             {['dpwh_personnel', 'auditor', 'pacc'].includes(user.requested_role) && (

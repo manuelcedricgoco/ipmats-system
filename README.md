@@ -135,7 +135,10 @@ Used only by the scripts in `server/scripts/`: `API_URL` (default `http://localh
 |---|---|---|
 | `VITE_SUPABASE_URL` | `https://your-project-ref.supabase.co` | Supabase project URL |
 | `VITE_SUPABASE_ANON_KEY` | `sb_publishable_xxx` | Publishable key for sign-in |
+| `VITE_SITE_URL` | `https://your-public-site.vercel.app` | Canonical website URL used by signup confirmation links; set this in Vercel for production |
 | `VITE_API_URL` | `/api` | API base URL (Vite proxies `/api` to `http://localhost:4000` in development) |
+
+In Supabase **Authentication → URL Configuration**, set **Site URL** to the deployed public website and add its `/login` callback (plus local development URLs when needed) to **Redirect URLs**. Supabase rejects unlisted redirect targets and can fall back to its Site URL, so a stale `localhost` setting can send confirmation emails to a phone-inaccessible address.
 
 `.env` in the root (copy `.env.example`; Docker only): `DOCKERHUB_USER` (image owner), `TAG` (image tag, default `week2`), `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`.
 

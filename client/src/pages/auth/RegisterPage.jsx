@@ -114,7 +114,10 @@ export default function RegisterPage() {
             <strong>awaiting approval</strong> until the System Administrator grants access; until then you can browse the public portal only.
           </p>
           {identityDocument && (
-            <p className="mt-2">Your ID image is kept on this device until you sign in after confirming your email. If you confirm on another device, upload the ID from the Awaiting approval page.</p>
+            <div role="status" className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-950">
+              <p className="font-semibold">Your ID has not been sent to the administrator yet.</p>
+              <p className="mt-1">It is saved only in this browser for now. After confirming your email, sign in on this same device and it will upload automatically. If you sign in on another device, upload the ID again from the Awaiting approval page. The administrator can review it only after the upload is received.</p>
+            </div>
           )}
         </div>
       ) : (

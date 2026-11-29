@@ -229,7 +229,7 @@ export default function WorkspaceShell({ homeTo, tag, sections, footerLinks, hea
               {topNavigation ? (
                 <>
                   <Logo to={homeTo} className="shrink-0 lg:hidden" />
-                  <Logo to={homeTo} className="hidden shrink-0 lg:block" />
+                  <Logo to={homeTo} className="hidden shrink-0 lg:flex" />
                   <nav aria-label="Public portal" className="hidden items-center justify-self-center gap-1 lg:col-start-2 lg:row-start-1 lg:flex">
                     {topNavigation.map(({ to, label, end }) => (
                       <NavLink
