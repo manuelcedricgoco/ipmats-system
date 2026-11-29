@@ -31,7 +31,7 @@ const SECTIONS = [
   },
 ];
 
-const FOOTER_LINKS = [{ to: '/', label: 'About the system', icon: Info, end: true }];
+const FOOTER_LINKS = [{ to: '/about', label: 'About the system', icon: Info }];
 
 /** PACC portal (Presidential Anti-Corruption Commission): the same frame as the staff workspace. */
 export default function PaccLayout() {

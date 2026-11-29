@@ -34,7 +34,7 @@ const SECTIONS = [
 ];
 
 // "My account" and "Public portal" are in the account menu (top right), so the sidebar fits without scrolling.
-const FOOTER_LINKS = [{ to: '/', label: 'About the system', icon: Info, end: true }];
+const FOOTER_LINKS = [{ to: '/about', label: 'About the system', icon: Info }];
 
 /** Staff workspace (Admin, DPWH Personnel, Auditor). */
 export default function AppLayout() {
