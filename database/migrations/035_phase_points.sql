@@ -85,8 +85,9 @@ create trigger project_phases_points
   before insert or update on public.project_phases
   for each row execute function private.sync_phase_points();
 
--- Re-derive every % from its points (fires the trigger).
-update public.project_phases set points = points;
+-- Re-derive the % from the points where it differs (fires the trigger).
+update public.project_phases set points = points
+where accomplishment is distinct from round(points * 100.0 / weight, 2);
 
 alter table public.project_phases drop constraint if exists project_phases_points_range;
 alter table public.project_phases
