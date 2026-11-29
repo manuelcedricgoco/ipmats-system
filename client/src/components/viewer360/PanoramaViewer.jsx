@@ -1,12 +1,15 @@
 import 'pannellum/build/pannellum.css';
 import 'pannellum/build/pannellum.js';
-import { ImageOff } from 'lucide-react';
+import { ImageOff, RefreshCw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 /**
  * Interactive 360° viewer (Pannellum) for an equirectangular panorama.
- * Shows a clear notice when no image is available (spec §5).
+ * Shows a clear notice when no image is available (spec §5). When the image cannot be loaded (an expired link, a
+ * removed file, no connection), a plain message with "Try again" covers the viewer: Pannellum's own error text is
+ * replaced, since it repeats the file's link as raw HTML.
  */
+export const LOAD_ERROR_MESSAGE = 'This 360° image could not be loaded. Try again, or reload the page to get a new link.';
 export default function PanoramaViewer({
   url,
   title,
@@ -18,6 +21,7 @@ export default function PanoramaViewer({
   const el = useRef(null);
   const viewer = useRef(null);
   const [error, setError] = useState(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     setError(null);
@@ -34,9 +38,10 @@ export default function PanoramaViewer({
       hfov: 105,
       ...(compact || !title ? {} : { title }),
       crossOrigin: 'anonymous',
-      strings: { loadingLabel: 'Loading 360° image…' },
+      // No %s: Pannellum would put the signed link into the message as HTML.
+      strings: { loadingLabel: 'Loading 360° image…', fileAccessError: LOAD_ERROR_MESSAGE, malformedURLError: LOAD_ERROR_MESSAGE, unknownError: LOAD_ERROR_MESSAGE },
     });
-    viewer.current.on('error', (msg) => setError(msg || 'Unable to load the 360° image.'));
+    viewer.current.on('error', () => setError(LOAD_ERROR_MESSAGE));
     return () => {
       try {
         viewer.current?.destroy();
@@ -45,7 +50,7 @@ export default function PanoramaViewer({
       }
       viewer.current = null;
     };
-  }, [url, title, autoRotate, compact]);
+  }, [url, title, autoRotate, compact, attempt]);
 
   if (!url) {
     return (
@@ -60,8 +65,12 @@ export default function PanoramaViewer({
     <div className={`relative overflow-hidden rounded-lg bg-slate-900 ${className}`}>
       <div ref={el} className="h-full w-full" role="img" aria-label={`360° site image${title ? ` – ${title}` : ''}. Drag to look around.`} />
       {error && (
-        <div className="absolute inset-0 flex items-center justify-center bg-slate-900/80 p-4 text-center text-sm text-white" role="alert">
-          {String(error)}
+        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-slate-900 p-4 text-center text-sm text-white" role="alert">
+          <ImageOff className="h-6 w-6 text-slate-400" aria-hidden />
+          <p className="max-w-xs">{error}</p>
+          <button type="button" onClick={() => setAttempt((n) => n + 1)} className="inline-flex items-center gap-1.5 rounded-md bg-white/10 px-3 py-1.5 text-xs font-semibold hover:bg-white/20">
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden /> Try again
+          </button>
         </div>
       )}
     </div>
