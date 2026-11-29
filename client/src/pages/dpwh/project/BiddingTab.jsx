@@ -29,7 +29,7 @@ import { peso, todayIso } from '../../../lib/format.js';
 
 /**
  * Bidding of the project's contract (032). Every role that opens the project page reads the rounds and their
- * ranked bids (a contractor only on its own company's projects); DPWH Personnel record them: open a round, add,
+ * ranked bids; DPWH Personnel record them: open a round, add,
  * change or remove bids while it is open, set each bid's eligibility, evaluate, declare a failure of bidding, and
  * award the rank-1 passed bid, which sets the project's contractor and contract amount. Which buttons show follows
  * the API's `permissions` and each round's `actions`; every write answers with the whole bidding, shown as is,

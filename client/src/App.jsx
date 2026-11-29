@@ -1,9 +1,8 @@
-import { lazy, Suspense } from 'react';
-import { Navigate, Route, Routes, useParams } from 'react-router-dom';
+import { lazy, Suspense, useEffect } from 'react';
+import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { PageLoader } from './components/common/Feedback.jsx';
-import { useAuth } from './context/AuthContext.jsx';
-import { STAFF_ROLES, WORKSPACE_ROLES } from './lib/constants.js';
-import { isContractor } from './lib/contractor.js';
+import { WORKSPACE_ROLES } from './lib/constants.js';
+import { titleFor } from './lib/pageTitle.js';
 import AppLayout from './components/layout/AppLayout.jsx';
 import PaccLayout from './components/layout/PaccLayout.jsx';
 import PublicLayout from './components/layout/PublicLayout.jsx';
@@ -47,25 +46,26 @@ const ReportsPage = lazy(() => import('./pages/auditor/ReportsPage.jsx'));
 const ContractorsPage = lazy(() => import('./pages/dpwh/ContractorsPage.jsx'));
 const AgenciesPage = lazy(() => import('./pages/dpwh/AgenciesPage.jsx'));
 const UsersPage = lazy(() => import('./pages/admin/UsersPage.jsx'));
-const DeletionRequestsPage = lazy(() => import('./pages/admin/DeletionRequestsPage.jsx'));
 const AccountPage = lazy(() => import('./pages/shared/AccountPage.jsx'));
-// Contractor accounts (029): own company's projects only
-const ContractorDashboardPage = lazy(() => import('./pages/contractor/ContractorDashboardPage.jsx'));
 // PACC portal (Presidential Anti-Corruption Commission)
+const PaccDashboardPage = lazy(() => import('./pages/pacc/PaccDashboardPage.jsx'));
+const PaccAlertsPage = lazy(() => import('./pages/pacc/PaccAlertsPage.jsx'));
 const PaccInboxPage = lazy(() => import('./pages/pacc/PaccInboxPage.jsx'));
+const PaccProjectsPage = lazy(() => import('./pages/pacc/PaccProjectsPage.jsx'));
+const PaccReportsPage = lazy(() => import('./pages/pacc/PaccReportsPage.jsx'));
 const PaccProjectPage = lazy(() => import('./pages/pacc/PaccProjectPage.jsx'));
 const PaccCasesPage = lazy(() => import('./pages/pacc/PaccCasesPage.jsx'));
 const PaccCasePage = lazy(() => import('./pages/pacc/PaccCasePage.jsx'));
 const PaccMembersPage = lazy(() => import('./pages/pacc/PaccMembersPage.jsx'));
 const PaccActivityPage = lazy(() => import('./pages/pacc/PaccActivityPage.jsx'));
 
-const STAFF = STAFF_ROLES;
-// Only DPWH Personnel register and edit projects (027); the Admin keeps the deletes.
+// Only DPWH Personnel register and edit projects (027).
 const EDITORS = ['dpwh_personnel'];
 
 export default function App() {
   return (
     <Suspense fallback={<PageLoader />}>
+      <PageTitle />
       <Routes>
         {/* Public portal: open to everyone, no account (top navigation, no sidebar) */}
         <Route element={<PublicLayout />}>
@@ -88,11 +88,10 @@ export default function App() {
         <Route path="/account-pending" element={<AccountPendingPage />} />
         <Route path="/set-password" element={<SetPasswordPage />} />
 
-        {/* Staff workspace; contractor accounts (029) use it too, on the pages lib/contractor.js canOpenWorkspacePath allows. */}
+        {/* Staff workspace (Admin, DPWH Personnel, Auditor) */}
         <Route path="/app" element={<ProtectedRoute roles={WORKSPACE_ROLES} />}>
           <Route element={<AppLayout />}>
-            <Route index element={<WorkspaceHome />} />
-            {/* Open to contractors: the project list and page (own company's projects only) and My account */}
+            <Route index element={<DashboardPage />} />
             <Route path="projects" element={<ProjectsPage />} />
             <Route path="projects/:id" element={<ProjectLayout />}>
               <Route index element={<OverviewTab />} />
@@ -104,27 +103,23 @@ export default function App() {
               <Route path="documents" element={<DocumentsTab />} />
             </Route>
             <Route path="account" element={<AccountPage />} />
-            {/* Staff only: a contractor opening these goes back to its dashboard */}
-            <Route element={<ProtectedRoute roles={STAFF} />}>
-              <Route element={<ProtectedRoute roles={EDITORS} />}>
-                <Route path="projects/new" element={<ProjectFormPage />} />
-                <Route path="projects/:id/edit" element={<ProjectFormPage />} />
-              </Route>
-              <Route path="map" element={<MapPage />} />
-              <Route path="audit" element={<AuditPage />} />
-              <Route path="reports" element={<ReportsPage />} />
-              <Route path="progress" element={<ProgressPage />} />
-              <Route path="finance" element={<FinancePage />} />
-              <Route path="contractors" element={<ContractorsPage />} />
-              <Route path="agencies" element={<AgenciesPage />} />
-              <Route element={<ProtectedRoute roles={['admin', 'auditor']} />}>
-                <Route path="activity" element={<ActivityLogPage />} />
-              </Route>
-              <Route element={<ProtectedRoute roles={['admin']} />}>
-                <Route path="users" element={<UsersPage />} />
-                <Route path="deletion-requests" element={<DeletionRequestsPage />} />
-                <Route path="settings" element={<SettingsPage />} />
-              </Route>
+            <Route element={<ProtectedRoute roles={EDITORS} />}>
+              <Route path="projects/new" element={<ProjectFormPage />} />
+              <Route path="projects/:id/edit" element={<ProjectFormPage />} />
+            </Route>
+            <Route path="map" element={<MapPage />} />
+            <Route path="audit" element={<AuditPage />} />
+            <Route path="reports" element={<ReportsPage />} />
+            <Route path="progress" element={<ProgressPage />} />
+            <Route path="finance" element={<FinancePage />} />
+            <Route path="contractors" element={<ContractorsPage />} />
+            <Route path="agencies" element={<AgenciesPage />} />
+            <Route element={<ProtectedRoute roles={['admin', 'auditor']} />}>
+              <Route path="activity" element={<ActivityLogPage />} />
+            </Route>
+            <Route element={<ProtectedRoute roles={['admin']} />}>
+              <Route path="users" element={<UsersPage />} />
+              <Route path="settings" element={<SettingsPage />} />
             </Route>
             <Route path="*" element={<NotFoundPage homeTo="/app" homeLabel="Back to the dashboard" />} />
           </Route>
@@ -132,14 +127,19 @@ export default function App() {
 
         <Route path="/pacc" element={<ProtectedRoute roles={['pacc']} />}>
           <Route element={<PaccLayout />}>
-            <Route index element={<PaccInboxPage />} />
+            <Route index element={<PaccDashboardPage />} />
+            <Route path="alerts" element={<PaccAlertsPage />} />
+            <Route path="inbox" element={<PaccInboxPage />} />
+            <Route path="projects" element={<PaccProjectsPage />} />
             <Route path="projects/:id" element={<PaccProjectPage />} />
+            <Route path="reports" element={<PaccReportsPage />} />
+            <Route path="map" element={<MapPage pacc />} />
             <Route path="cases" element={<PaccCasesPage />} />
             <Route path="cases/:caseId" element={<PaccCasePage />} />
             <Route path="members" element={<PaccMembersPage />} />
             <Route path="activity" element={<PaccActivityPage />} />
             <Route path="account" element={<AccountPage />} />
-            <Route path="*" element={<NotFoundPage homeTo="/pacc" homeLabel="Back to the inbox" />} />
+            <Route path="*" element={<NotFoundPage homeTo="/pacc" homeLabel="Back to the dashboard" />} />
           </Route>
         </Route>
 
@@ -149,10 +149,13 @@ export default function App() {
   );
 }
 
-/** /app opens the staff dashboard, or a contractor's own dashboard (its company's projects). */
-function WorkspaceHome() {
-  const { role } = useAuth();
-  return isContractor(role) ? <ContractorDashboardPage /> : <DashboardPage />;
+/** Keeps the browser tab title in step with the address (lib/pageTitle.js). */
+function PageTitle() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    document.title = titleFor(pathname);
+  }, [pathname]);
+  return null;
 }
 
 /** Old project addresses (/projects/:id, /portal/projects/:id) → the project's drawer on the map */

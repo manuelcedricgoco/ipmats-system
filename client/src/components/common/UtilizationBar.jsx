@@ -7,7 +7,7 @@ export default function UtilizationBar({ disbursed = 0, total = 0, compact = fal
   const share = t > 0 ? Math.min(100, (d / t) * 100) : 0;
   return (
     <div>
-      <div className={`flex overflow-hidden rounded-full bg-slate-200 ${compact ? 'h-2' : 'h-4'}`} role="img" aria-label={`${share.toFixed(1)}% of the contract disbursed`}>
+      <div className={`flex overflow-hidden rounded-full bg-slate-200 ${compact ? 'h-2' : 'h-4'}`} role="img" aria-label={`${Math.round(share)}% of the contract disbursed`}>
         <div className="h-full bg-brand-600 transition-[width] duration-500" style={{ width: `${share}%` }} />
       </div>
       {!compact && (

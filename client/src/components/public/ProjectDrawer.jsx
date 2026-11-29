@@ -156,7 +156,7 @@ export default function ProjectDrawer({ projectId, onClose, onRecenter }) {
               </div>
             )}
 
-            {/* 3. Status and physical progress (weighted accomplishment of the construction phases) */}
+            {/* 3. Status and physical progress (the sum of the points done in the construction phases) */}
             <div className="px-4 py-3">
               <div className="flex items-center justify-between gap-3">
                 <span className="flex flex-wrap items-center gap-1.5">
@@ -170,7 +170,7 @@ export default function ProjectDrawer({ projectId, onClose, onRecenter }) {
                   )}
                 </span>
                 <p className="text-xs text-slate-600">
-                  Physical progress <span className="font-semibold tabular-nums text-slate-900">{progress.toFixed(1)}%</span>
+                  Physical progress <span className="font-semibold tabular-nums text-slate-900">{Math.round(progress)}%</span>
                 </p>
               </div>
               <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-200" role="progressbar" aria-label="Physical progress" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}>

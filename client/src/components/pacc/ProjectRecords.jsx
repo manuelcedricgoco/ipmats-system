@@ -1,14 +1,13 @@
-import { Fragment } from 'react';
 import { ExternalLink, FileText, ImageOff } from 'lucide-react';
 import Button from '../common/Button.jsx';
 import { Pill } from '../common/Badges.jsx';
 import { Card, CardBody, CardHeader, DetailList } from '../common/Card.jsx';
-import ProgressBar from '../common/ProgressBar.jsx';
-import ReportPhotos from '../progress/ReportPhotos.jsx';
+import { PhaseChanges } from '../progress/ReportPhotos.jsx';
 import { LiquidationSummary, ReceiptList, RecordLiquidationCell } from '../finance/Liquidation.jsx';
 import { acceptsReceipts } from '../../lib/liquidation.js';
 import { RECORD_TYPE_CLS, RECORD_TYPES } from '../../lib/constants.js';
 import { date, dateTime, pct, peso } from '../../lib/format.js';
+import { pointsText } from '../../lib/progress.js';
 
 const TH = 'px-4 py-2.5';
 const sizeText = (b) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
@@ -26,32 +25,22 @@ export default function ProjectRecords({ project: p, phases, progress, finance, 
     <>
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card className="overflow-hidden">
-          <CardHeader title="Construction phases" description={`Physical progress ${pct(p.overall_progress, 1)} · plan ${pct(p.planned_progress, 1)}`} />
+          <CardHeader title="Construction phases" description={`Physical progress ${pct(p.overall_progress)} · plan ${pct(p.planned_progress)} · points done out of each phase's weight`} />
           {phases.length === 0 ? (
             <p className="px-5 py-6 text-sm text-slate-500">No phases set up yet.</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="min-w-full divide-y divide-slate-200 text-sm">
                 <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  <tr><th scope="col" className={TH}>Phase</th><th scope="col" className={`${TH} text-right`}>Weight</th><th scope="col" className={TH}>Work done</th></tr>
+                  <tr><th scope="col" className={TH}>Phase</th><th scope="col" className={`${TH} text-right`}>Points done</th><th scope="col" className={TH}>Actual</th></tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {phases.map((ph) => (
-                    <Fragment key={ph.id}>
-                      <tr>
-                        <td className="px-4 py-2.5 text-slate-900">{ph.sequence_no}. {ph.name}</td>
-                        <td className="px-4 py-2.5 text-right tabular-nums">{pct(ph.weight, 1)}</td>
-                        <td className="px-4 py-2.5"><ProgressBar value={ph.accomplishment} size="sm" /></td>
-                      </tr>
-                      {/* 030: sub-activities explain the phase's % */}
-                      {(ph.activities || []).map((a) => (
-                        <tr key={a.id} className="bg-slate-50/60 text-xs">
-                          <td className="py-2 pl-8 pr-4 text-slate-700">{a.name}</td>
-                          <td className="px-4 py-2 text-right tabular-nums text-slate-500">{pct(a.weight, 1)} of phase</td>
-                          <td className="px-4 py-2"><ProgressBar value={a.accomplishment} size="sm" /></td>
-                        </tr>
-                      ))}
-                    </Fragment>
+                    <tr key={ph.id}>
+                      <td className="px-4 py-2.5 text-slate-900">{ph.sequence_no}. {ph.name}</td>
+                      <td className={`whitespace-nowrap px-4 py-2.5 text-right font-semibold tabular-nums ${ph.points >= ph.weight ? 'text-emerald-700' : 'text-slate-900'}`}>{pointsText(ph.points, ph.weight)}</td>
+                      <td className="whitespace-nowrap px-4 py-2.5 text-xs text-slate-600">{ph.actual_start ? `${date(ph.actual_start)} – ${ph.actual_end ? date(ph.actual_end) : 'ongoing'}` : 'Not started'}</td>
+                    </tr>
                   ))}
                 </tbody>
               </table>
@@ -60,7 +49,7 @@ export default function ProjectRecords({ project: p, phases, progress, finance, 
         </Card>
 
         <Card className="overflow-hidden">
-          <CardHeader title="Progress reports" description={`Most recent 50, newest first, with the work done and the reference photos. ${LINKS_NOTE}`} />
+          <CardHeader title="Progress reports" description={`Most recent 50, newest first: what was finished in each phase and the photos that prove it. ${LINKS_NOTE}`} />
           {progress.length === 0 ? (
             <p className="px-5 py-6 text-sm text-slate-500">No progress reports yet.</p>
           ) : (
@@ -69,12 +58,12 @@ export default function ProjectRecords({ project: p, phases, progress, finance, 
                 <li key={u.id} className="px-5 py-3 text-sm">
                   <p className="flex flex-wrap items-center gap-2">
                     <span className="font-semibold text-slate-900">{date(u.report_date)}</span>
-                    <Pill>{pct(u.overall_progress, 1)} done</Pill>
+                    <Pill>{pct(u.overall_progress)} done</Pill>
                     <span className="text-xs text-slate-500">by {u.submitted_by_name || '—'}</span>
                   </p>
                   {u.description && <p className="mt-1 whitespace-pre-line break-words text-slate-800">{u.description}</p>}
+                  <div className="mt-2"><PhaseChanges changes={u.phase_changes || []} photos={u.photos || []} /></div>
                   {u.remarks && <p className="mt-1 whitespace-pre-line break-words text-slate-600">{u.remarks}</p>}
-                  <ReportPhotos photos={u.photos || []} className="mt-2" />
                 </li>
               ))}
             </ul>
@@ -90,7 +79,7 @@ export default function ProjectRecords({ project: p, phases, progress, finance, 
               ['Approved budget', peso(finance.approved_budget)],
               ['Contract amount', `${peso(finance.revised_contract_amount)}${finance.variation_orders ? ` (original ${peso(finance.contract_amount)})` : ''}`],
               ['Obligated', peso(finance.total_obligated)],
-              ['Disbursed', `${peso(finance.total_disbursed)} · ${pct(finance.utilization_pct, 1)} of the contract`],
+              ['Disbursed', `${peso(finance.total_disbursed)} · ${pct(finance.utilization_pct)} of the contract`],
               ['Other expenses', peso(finance.total_expenses)],
               ['Balance', peso(finance.remaining_balance)],
             ]}

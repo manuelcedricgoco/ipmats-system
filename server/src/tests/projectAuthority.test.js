@@ -1,18 +1,14 @@
-// Project data authority (migration 027): only DPWH Personnel create or edit project data, the
-// Admin keeps the deletes, and Personnel delete a project only with an Admin-approved request.
+// Project data authority (migration 027): only DPWH Personnel create or edit project data; the Admin
+// keeps the deletes of wrong photos and finance records; projects themselves are never deleted.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { before, describe, it } from 'node:test';
 import request from 'supertest';
 import { requireAuth } from '../middleware/auth.js';
-import { deletionRequestCreate, deletionRequestDecision } from '../routes/schemas.js';
 
 const ID = '9f343767-8d98-5863-903c-3bc97288d015';
-const NOW = new Date('2026-11-27T08:00:00Z');
-const DAY = 24 * 60 * 60 * 1000;
 let app;
 let routers;
-let dr;
 let projects;
 
 before(async () => {
@@ -27,9 +23,7 @@ before(async () => {
     finance: (await import('../routes/finance.js')).default,
     images: (await import('../routes/images.js')).default,
     documents: (await import('../routes/documents.js')).default,
-    deletionRequests: (await import('../routes/deletionRequests.js')).default,
   };
-  dr = await import('../controllers/deletionRequestsController.js');
   projects = await import('../controllers/projectsController.js');
 });
 
@@ -84,120 +78,8 @@ describe('deletes', () => {
     assert.equal(guard(routers.documents, 'delete', '/projects/:id/documents/:documentId', 'dpwh_personnel'), null);
     assert.equal(refused(routers.documents, 'delete', '/projects/:id/documents/:documentId', 'auditor'), true);
   });
-  it('project delete: Admin and Personnel reach the controller (Personnel need an approval there); Auditors are refused', () => {
-    assert.equal(guard(routers.projects, 'delete', '/:id', 'admin'), null);
-    assert.equal(guard(routers.projects, 'delete', '/:id', 'dpwh_personnel'), null);
-    assert.equal(refused(routers.projects, 'delete', '/:id', 'auditor'), true);
-  });
-  it('the Personnel refusal message is exact', () => {
-    assert.equal(projects.DELETE_NEEDS_APPROVAL_MESSAGE, 'Ask a System Administrator to approve deleting this project first.');
-  });
-});
-
-describe('deletion request routes', () => {
-  const R = () => routers.deletionRequests;
-  it('need sign-in', async () => {
-    assert.equal((await request(app).post(`/api/projects/${ID}/deletion-requests`).send({ reason: 'Duplicate entry of the same road.' })).status, 401);
-    assert.equal((await request(app).get(`/api/projects/${ID}/deletion-request`)).status, 401);
-    assert.equal((await request(app).get('/api/deletion-requests')).status, 401);
-    assert.equal((await request(app).post(`/api/deletion-requests/${ID}/approve`).send({})).status, 401);
-    assert.equal((await request(app).post(`/api/deletion-requests/${ID}/decline`).send({})).status, 401);
-    assert.equal((await request(app).post(`/api/deletion-requests/${ID}/cancel`)).status, 401);
-  });
-  it('a malformed request id is refused before any handler', async () => {
-    assert.equal((await request(app).post('/api/deletion-requests/not-a-uuid/approve').send({})).status, 400);
-  });
-  it('only Personnel make (and cancel) a request', () => {
-    for (const path of ['/projects/:id/deletion-requests', '/deletion-requests/:requestId/cancel']) {
-      assert.equal(guard(R(), 'post', path, 'dpwh_personnel'), null, path);
-      assert.equal(refused(R(), 'post', path, 'admin'), true, path);
-      assert.equal(refused(R(), 'post', path, 'auditor'), true, path);
-    }
-  });
-  it('only the Admin lists, approves and declines', () => {
-    assert.equal(guard(R(), 'get', '/deletion-requests', 'admin'), null);
-    assert.equal(refused(R(), 'get', '/deletion-requests', 'dpwh_personnel'), true);
-    for (const path of ['/deletion-requests/:requestId/approve', '/deletion-requests/:requestId/decline']) {
-      assert.equal(guard(R(), 'post', path, 'admin'), null, path);
-      assert.equal(refused(R(), 'post', path, 'dpwh_personnel'), true, path);
-      assert.equal(refused(R(), 'post', path, 'auditor'), true, path);
-    }
-  });
-  it('every staff role reads a project\'s request; PACC does not', () => {
-    for (const role of ['admin', 'dpwh_personnel', 'auditor']) assert.equal(guard(R(), 'get', '/projects/:id/deletion-request', role), null, role);
-    assert.equal(refused(R(), 'get', '/projects/:id/deletion-request', 'pacc'), true);
-  });
-});
-
-describe('deletion request schemas', () => {
-  it('a reason is 10 to 500 characters', () => {
-    assert.equal(deletionRequestCreate.safeParse({ reason: 'Duplicate entry of the same road.' }).success, true);
-    assert.equal(deletionRequestCreate.safeParse({ reason: 'too short' }).success, false);
-    assert.equal(deletionRequestCreate.safeParse({ reason: '   short   ' }).success, false); // trimmed first
-    assert.equal(deletionRequestCreate.safeParse({}).success, false);
-    assert.equal(deletionRequestCreate.safeParse({ reason: 'x'.repeat(500) }).success, true);
-    assert.equal(deletionRequestCreate.safeParse({ reason: 'x'.repeat(501) }).success, false);
-  });
-  it('a decision note is optional and at most 500 characters', () => {
-    assert.equal(deletionRequestDecision.safeParse({}).success, true);
-    assert.equal(deletionRequestDecision.safeParse({ note: '' }).data.note, null);
-    assert.equal(deletionRequestDecision.safeParse({ note: 'x'.repeat(500) }).success, true);
-    assert.equal(deletionRequestDecision.safeParse({ note: 'x'.repeat(501) }).success, false);
-  });
-});
-
-describe('canUseApproval', () => {
-  const approved = { status: 'approved', requested_by: 'me', approval_expires_at: new Date(NOW.getTime() + DAY).toISOString(), used_at: null };
-  it('the requester\'s own approved, unexpired, unused request can be used', () => {
-    assert.equal(dr.canUseApproval(approved, 'me', NOW), true);
-  });
-  it('someone else\'s approval cannot', () => assert.equal(dr.canUseApproval(approved, 'other', NOW), false));
-  it('an expired approval cannot', () => {
-    assert.equal(dr.canUseApproval({ ...approved, approval_expires_at: new Date(NOW.getTime() - 1).toISOString() }, 'me', NOW), false);
-    assert.equal(dr.canUseApproval({ ...approved, approval_expires_at: NOW.toISOString() }, 'me', NOW), false);
-    assert.equal(dr.canUseApproval({ ...approved, approval_expires_at: null }, 'me', NOW), false);
-  });
-  it('a used approval cannot', () => {
-    assert.equal(dr.canUseApproval({ ...approved, status: 'used', used_at: NOW.toISOString() }, 'me', NOW), false);
-    assert.equal(dr.canUseApproval({ ...approved, used_at: NOW.toISOString() }, 'me', NOW), false);
-  });
-  it('pending, declined, cancelled and expired requests cannot', () => {
-    for (const status of ['pending', 'declined', 'cancelled', 'expired']) assert.equal(dr.canUseApproval({ ...approved, status }, 'me', NOW), false, status);
-  });
-  it('no request cannot', () => {
-    assert.equal(dr.canUseApproval(null, 'me', NOW), false);
-    assert.equal(dr.canUseApproval(undefined, 'me', NOW), false);
-  });
-  it('an approval lasts 7 days', () => {
-    assert.equal(dr.APPROVAL_DAYS, 7);
-    assert.equal(dr.approvalExpiry(NOW), new Date(NOW.getTime() + 7 * DAY).toISOString());
-  });
-});
-
-describe('presenting a deletion request', () => {
-  it('flattens the names and computes expired', () => {
-    const row = {
-      id: 'r1', status: 'approved', approval_expires_at: new Date(NOW.getTime() - 1000).toISOString(),
-      requester: { full_name: 'Ana Cruz' }, decider: { full_name: 'Admin Reyes' }, project: { pacc_status: { case_status: 'case_filed' } },
-    };
-    const out = dr.presentRequest(row, NOW);
-    assert.equal(out.requested_by_name, 'Ana Cruz');
-    assert.equal(out.decided_by_name, 'Admin Reyes');
-    assert.equal(out.pacc_case_status, 'case_filed');
-    assert.equal(out.expired, true);
-    assert.equal('requester' in out || 'decider' in out || 'project' in out, false);
-  });
-  it('reads the PACC case status from project_pacc_status (029), as an object or a one-item list', () => {
-    assert.equal(dr.presentRequest({ status: 'pending', project: { pacc_status: [{ case_status: 'under_investigation' }] } }, NOW).pacc_case_status, 'under_investigation');
-    assert.equal(dr.presentRequest({ status: 'pending', project: { pacc_status: [] } }, NOW).pacc_case_status, null);
-    assert.equal(dr.presentRequest({ status: 'pending', project: { pacc_status: null } }, NOW).pacc_case_status, null);
-    assert.equal(dr.presentRequest({ status: 'pending', project: null }, NOW).pacc_case_status, null);
-  });
-  it('an unexpired approval and a pending request are not expired; a request marked expired is', () => {
-    assert.equal(dr.presentRequest({ status: 'approved', approval_expires_at: new Date(NOW.getTime() + DAY).toISOString() }, NOW).expired, false);
-    assert.equal(dr.presentRequest({ status: 'pending', approval_expires_at: null }, NOW).expired, false);
-    assert.equal(dr.presentRequest({ status: 'expired', approval_expires_at: null }, NOW).expired, true);
-    assert.equal(dr.presentRequest({ status: 'pending' }, NOW).requested_by_name, null);
+  it('there is no project delete route for anyone', () => {
+    assert.equal(routers.projects.stack.some((l) => l.route?.path === '/:id' && l.route.methods.delete), false);
   });
 });
 
@@ -219,49 +101,6 @@ describe('location lock', () => {
     });
     assert.deepEqual(projects.locationMoveDetails(current, { latitude: 13.1, longitude: 120.9, name: 'x' }), {});
     assert.deepEqual(projects.locationMoveDetails(current, { name: 'x' }), {});
-  });
-});
-
-describe('PACC entry when a project with an open case is deleted', () => {
-  const project = { id: ID, project_code: '26OM0315', name: 'Concreting of Barangay Road' };
-  const openCase = { id: 'c1', status: 'under_investigation' };
-  it('is written by "System" and names the project and the deleter (name and role)', () => {
-    const row = projects.paccDeletionEntry(project, user('dpwh_personnel'), openCase, NOW);
-    assert.equal(row.actor_id, null);
-    assert.equal(row.actor_name, 'System');
-    assert.equal(row.action, 'project.deleted');
-    assert.match(row.action, /^[a-z_]+\.[a-z_]+$/);
-    assert.equal(row.entity_type, 'project');
-    assert.equal(row.entity_id, ID);
-    assert.equal(row.project_id, ID);
-    assert.match(row.summary, /26OM0315/);
-    assert.match(row.summary, /Concreting of Barangay Road/);
-    assert.match(row.summary, /Ana Cruz/);
-    assert.match(row.summary, /DPWH Personnel/);
-    assert.equal(row.details.case_id, 'c1');
-    assert.equal(row.details.deleted_at, NOW.toISOString());
-    assert.equal(projects.paccDeletionEntry(project, user('admin'), openCase, NOW).summary.includes('System Administrator'), true);
-  });
-  it('the summary fits the pacc_activity limit (3–500 characters)', () => {
-    const long = projects.paccDeletionEntry({ ...project, name: 'x'.repeat(600) }, user('admin'), openCase, NOW);
-    assert.ok(long.summary.length <= 500 && long.summary.length >= 3);
-  });
-});
-
-describe('open requests when the Admin deletes the project directly', () => {
-  it('a pending request is cancelled with the Admin as decider and a note', () => {
-    assert.deepEqual(projects.adminDeleteCancelPatch({ status: 'pending', decision_note: null }, 'admin-1', NOW), {
-      status: 'cancelled', decided_by: 'admin-1', decided_at: NOW.toISOString(), decision_note: 'The System Administrator deleted the project.',
-    });
-  });
-  it('an approved request keeps who approved it, when, and their note', () => {
-    const patch = projects.adminDeleteCancelPatch({ status: 'approved', decision_note: 'Duplicate, approved.' }, 'admin-2', NOW);
-    assert.deepEqual(patch, { status: 'cancelled' });
-  });
-  it('an approved request without a note gets the note only', () => {
-    assert.deepEqual(projects.adminDeleteCancelPatch({ status: 'approved', decision_note: null }, 'admin-2', NOW), {
-      status: 'cancelled', decision_note: 'The System Administrator deleted the project.',
-    });
   });
 });
 

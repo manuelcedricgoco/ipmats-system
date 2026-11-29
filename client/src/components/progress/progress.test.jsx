@@ -4,7 +4,7 @@ import { StatusBadge } from '../common/Badges.jsx';
 import ProjectRecords from '../pacc/ProjectRecords.jsx';
 import CompletionVerificationCard from './CompletionVerificationCard.jsx';
 import ReferencePhotosInput from './ReferencePhotosInput.jsx';
-import ReportPhotos, { SnapshotBreakdown } from './ReportPhotos.jsx';
+import ReportPhotos, { PhaseChanges, SnapshotBreakdown, snapshotPoints } from './ReportPhotos.jsx';
 
 const base = { status: 'completed', is_completed: true, is_verified: false, completed_at: '2026-11-27T00:00:00Z', completion_verified_at: null, label: 'Completed – awaiting verification', auditor: null, pacc: null, history: [] };
 const buttons = (html) => [...html.matchAll(/<button([^>]*)>(.*?)<\/button>/g)].map((m) => ({ attrs: m[1], text: m[2].replace(/<[^>]+>/g, '') }));
@@ -61,55 +61,68 @@ describe('Completion verification card (030)', () => {
   });
 });
 
-describe('reference photos (030)', () => {
+describe('report photos (030, 035)', () => {
   it('report photos open the signed link in a new tab', () => {
     const html = renderToStaticMarkup(<ReportPhotos photos={[{ id: 'p1', url: 'https://storage.example/p1.jpg' }, { id: 'p2', url: null }]} />);
     expect(html).toContain('href="https://storage.example/p1.jpg" target="_blank" rel="noopener noreferrer"');
     expect(html).toContain('Photo unavailable');
     expect(renderToStaticMarkup(<ReportPhotos photos={[]} />)).toBe('');
   });
-  it('the picker takes JPEG, PNG or WebP, several at once, until there are 5', () => {
+  it('the picker takes JPEG, PNG or WebP, several at once, until there are 3', () => {
     const html = renderToStaticMarkup(<ReferencePhotosInput files={[]} onChange={() => {}} />);
     expect(html).toContain('accept="image/jpeg,image/png,image/webp"');
     expect(html).toContain('multiple');
-    expect(html).toContain('0 of 5');
-    const five = Array.from({ length: 5 }, (_, i) => ({ name: `p${i}.jpg`, size: 1, type: 'image/jpeg', lastModified: i }));
-    expect(renderToStaticMarkup(<ReferencePhotosInput files={five} onChange={() => {}} />)).not.toContain('type="file"');
+    expect(html).toContain('0 of 3');
+    expect(html).not.toContain('contractor');
+    const three = Array.from({ length: 3 }, (_, i) => ({ name: `p${i}.jpg`, size: 1, type: 'image/jpeg', lastModified: i }));
+    expect(renderToStaticMarkup(<ReferencePhotosInput files={three} onChange={() => {}} />)).not.toContain('type="file"');
   });
   it('previews each chosen photo (an object URL) with a remove button', () => {
     const file = new File(['x'], 'site.jpg', { type: 'image/jpeg' });
-    const html = renderToStaticMarkup(<ReferencePhotosInput files={[file]} onChange={() => {}} />);
-    expect(html).toMatch(/<img src="blob:[^"]+" alt="Reference photo 1: site.jpg"/);
-    expect(html).toContain('aria-label="Remove reference photo 1"');
-    expect(html).toContain('1 of 5');
+    const html = renderToStaticMarkup(<ReferencePhotosInput label="Photos of Earthworks" files={[file]} onChange={() => {}} />);
+    expect(html).toContain('Photos of Earthworks');
+    expect(html).toMatch(/<img src="blob:[^"]+" alt="Photo 1: site.jpg"/);
+    expect(html).toContain('aria-label="Remove photo 1: site.jpg"');
+    expect(html).toContain('1 of 3');
   });
-  it('the breakdown lists each phase with its sub-activities at that date', () => {
+  it('each changed phase with its points, note and own photos; old photos together', () => {
     const html = renderToStaticMarkup(
-      <SnapshotBreakdown
-        phases={[{ phase_id: 'p1', sequence_no: 1, name: 'Earthworks', weight: 40, accomplishment: 65 }, { sequence_no: 2, name: 'Old phase', weight: 60, accomplishment: 10 }]}
-        activities={[{ activity_id: 'a2', phase_id: 'p1', sequence_no: 2, name: 'Hauling', weight: 70, accomplishment: 50 }, { activity_id: 'a1', phase_id: 'p1', sequence_no: 1, name: 'Excavation', weight: 30, accomplishment: 100 }]}
+      <PhaseChanges
+        changes={[{ phase_id: 'p1', sequence_no: 1, name: 'Site Preparation', weight: 15, from: 5, to: 8, note: 'Cleared the site.' }]}
+        photos={[{ id: 'f1', phase_id: 'p1', url: 'https://storage.example/f1.jpg' }, { id: 'f2', phase_id: null, url: 'https://storage.example/f2.jpg' }]}
       />,
     );
-    expect(html.indexOf('Excavation')).toBeLessThan(html.indexOf('Hauling'));
-    expect(html).toContain('100.0%');
-    expect(html).toContain('Old phase');
+    expect(html).toContain('5 / 15');
+    expect(html).toContain('8 / 15');
+    expect(html).toContain('Cleared the site.');
+    expect(html).toContain('alt="Photo of Site Preparation 1"');
+    expect(html).toContain('alt="Reference photos 1"');
+  });
+  it('the breakdown lists each phase in points at that date (old reports from their %)', () => {
+    const html = renderToStaticMarkup(
+      <SnapshotBreakdown phases={[{ phase_id: 'p1', sequence_no: 1, name: 'Earthworks', weight: 40, points: 26 }, { sequence_no: 2, name: 'Old phase', weight: 60, accomplishment: 10 }]} />,
+    );
+    expect(html).toContain('26 / 40');
+    expect(html).toContain('6 / 60');
+    expect(html).not.toMatch(/progressbar|%/);
+    expect(snapshotPoints({ weight: 65, accomplishment: 99.9 })).toBe(64);
   });
 });
 
-describe('PACC project records (030)', () => {
-  it('show the description, reference photos and sub-activities, read only', () => {
+describe('PACC project records (030, 035)', () => {
+  it('show the points, what changed and the photos, read only, without progress bars', () => {
     const html = renderToStaticMarkup(
       <ProjectRecords
         project={{ overall_progress: 99, planned_progress: 100 }}
-        phases={[{ id: 'ph1', sequence_no: 1, name: 'Earthworks', weight: 100, accomplishment: 100, activities: [{ id: 'a1', name: 'Excavation', weight: 100, accomplishment: 100 }] }]}
-        progress={[{ id: 'u1', report_date: '2026-11-01', overall_progress: 99, description: 'Finished the excavation', photos: [{ id: 'f1', url: 'https://storage.example/f1.jpg' }] }]}
+        phases={[{ id: 'ph1', sequence_no: 1, name: 'Earthworks', weight: 100, points: 100 }]}
+        progress={[{ id: 'u1', report_date: '2026-11-01', overall_progress: 99, phase_changes: [{ phase_id: 'ph1', sequence_no: 1, name: 'Earthworks', weight: 100, from: 90, to: 100, note: 'Finished the excavation' }], photos: [{ id: 'f1', phase_id: 'ph1', url: 'https://storage.example/f1.jpg' }] }]}
         finance={{}}
         records={[]}
         images={[]}
         documents={[]}
       />,
     );
-    for (const t of ['Excavation', 'Finished the excavation', 'https://storage.example/f1.jpg']) expect(html).toContain(t);
-    expect(html).not.toMatch(/<form|<input|<select|<textarea|<button/);
+    for (const t of ['100 / 100', 'Finished the excavation', 'https://storage.example/f1.jpg']) expect(html).toContain(t);
+    expect(html).not.toMatch(/<form|<input|<select|<textarea|<button|role="progressbar"/);
   });
 });

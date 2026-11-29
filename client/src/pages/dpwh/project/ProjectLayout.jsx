@@ -8,12 +8,11 @@ import ErrorBoundary from '../../../components/common/ErrorBoundary.jsx';
 import { ErrorState } from '../../../components/common/Feedback.jsx';
 import RouteSkeleton, { TabSkeleton } from '../../../components/common/RouteSkeleton.jsx';
 import ProgressBar from '../../../components/common/ProgressBar.jsx';
-import DeleteProjectControls, { DeletionRequestNotice } from '../../../components/projects/DeleteProjectControls.jsx';
 import PaccCaseChip from '../../../components/projects/PaccCaseChip.jsx';
 import { useAuth } from '../../../context/AuthContext.jsx';
 import { useApi } from '../../../hooks/useApi.js';
 import { PROJECT_TYPES } from '../../../lib/constants.js';
-import { projectPermissions } from '../../../lib/contractor.js';
+import { projectPermissions } from '../../../lib/permissions.js';
 import { isLocked } from '../../../lib/progress.js';
 
 const TABS = [
@@ -30,26 +29,20 @@ const TABS = [
 export default function ProjectLayout() {
   const { id } = useParams();
   const { role } = useAuth();
-  // Only DPWH Personnel create and edit project data (027); the Admin keeps the deletes. DPWH Personnel and
-  // contractors (029, own company's projects only) report progress and upload photos; only Personnel confirm completion.
+  // Only DPWH Personnel create and edit project data, report progress, upload photos and confirm completion (027);
+  // the Admin keeps the deletes of wrong photos and records.
   const perms = projectPermissions(role);
   const { canEdit, canDelete, canReport, showPacc } = perms;
   const { data: p, loading, error, reload } = useApi(`/projects/${id}`, undefined, { select: (r) => r.data });
-  // The project's latest deletion request: Personnel ask / cancel / use an approval; the Admin sees a pending one.
-  // Wrapped, so `null` means "not loaded (yet), or the request failed" and a project with no request still reads as
-  // loaded. A reload keeps the last answer, so the buttons do not flicker.
-  const deletion = useApi(`/projects/${id}/deletion-request`, undefined, { enabled: canEdit || canDelete, select: (r) => ({ request: r.data }) });
   const tabsRef = useRef(null);
   const { pathname } = useLocation();
   // The project stays mounted across its tabs (routeKey): refresh its header in the background on a tab switch, so
-  // changes by others (flag re-check, PACC case status, an approved deletion request) show without a placeholder.
+  // changes by others (flag re-check, PACC case status) show without a placeholder.
   const firstPath = useRef(pathname);
-  const reloadDeletion = deletion.reload;
   useEffect(() => {
     if (firstPath.current === pathname) return;
     firstPath.current = null;
     reload();
-    if (canEdit || canDelete) reloadDeletion();
   }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     // Scroll only the tab strip sideways (not the page) so the open tab is centred.
@@ -64,31 +57,24 @@ export default function ProjectLayout() {
   return (
     <>
       <Link to="/app/projects" className="inline-flex items-center gap-1 text-sm font-medium text-slate-600 hover:text-brand-700">
-        <ArrowLeft className="h-4 w-4" aria-hidden /> {perms.isContractor ? 'My projects' : 'All projects'}
+        <ArrowLeft className="h-4 w-4" aria-hidden /> All projects
       </Link>
       <div className="mt-3">
         <PageHeader
           eyebrow={<span className="font-mono">{p.project_code}</span>}
           title={p.name}
-          actions={
-            <>
-              {canEdit && <Button icon={Pencil} to={`/app/projects/${id}/edit`}>Edit</Button>}
-              <DeleteProjectControls project={p} request={deletion.data?.request} requestLoaded={Boolean(deletion.data)} onChanged={deletion.reload} />
-            </>
-          }
+          actions={canEdit && <Button icon={Pencil} to={`/app/projects/${id}/edit`}>Edit</Button>}
         />
       </div>
       <div className="-mt-3 mb-5 flex flex-wrap items-center gap-x-4 gap-y-2">
         <FlagBadge flag={p.current_flag} />
         <StatusBadge status={p.status} verifiedAt={p.completion_verified_at} />
-        {/* Staff only: contractors never see PACC data (the API strips it as well) */}
         {showPacc && <PaccCaseChip status={p.pacc_case_status} />}
         <Pill>{PROJECT_TYPES[p.project_type]}</Pill>
         {!canEdit && !canDelete && !canReport && <Pill className="bg-slate-800 text-white">Read-only</Pill>}
         <ProgressBar value={p.overall_progress} size="sm" className="w-full max-w-[12rem]" />
         {isLocked(p) && <Pill className="bg-emerald-700 text-white">Progress locked</Pill>}
       </div>
-      <DeletionRequestNotice request={deletion.data?.request} />
 
       {/* On phones the seven tabs scroll sideways: the fade on the right shows there is more, and the open tab is scrolled into view. */}
       <div className="relative mb-6">

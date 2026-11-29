@@ -21,10 +21,10 @@ export function PublicLiquidationView({ data }) {
       <div className="flex items-baseline justify-between gap-3">
         <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Liquidation</p>
         <p className="text-xs text-slate-600">
-          Liquidated <span className="font-semibold tabular-nums text-slate-900">{pct(s.liquidated_pct, 1)}</span>
+          Liquidated <span className="font-semibold tabular-nums text-slate-900">{pct(s.liquidated_pct)}</span>
         </p>
       </div>
-      <div className="h-1.5 overflow-hidden rounded-full bg-slate-200" role="img" aria-label={`${v.toFixed(1)}% liquidated`}>
+      <div className="h-1.5 overflow-hidden rounded-full bg-slate-200" role="img" aria-label={`${Math.round(v)}% liquidated`}>
         <div className="h-full rounded-full bg-emerald-600" style={{ width: `${v}%` }} />
       </div>
       <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-[13px]">

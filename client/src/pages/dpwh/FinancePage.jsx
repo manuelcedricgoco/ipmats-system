@@ -120,12 +120,12 @@ export default function FinancePage() {
                       <td className="px-4 py-3">
                         <UtilizationBar disbursed={r.total_disbursed} total={r.revised_contract_amount} compact />
                         <p className="mt-1 text-[11px] tabular-nums text-slate-500">
-                          paid {pct(r.utilization_pct, 0)} · work {pct(r.overall_progress, 0)}
+                          paid {pct(r.utilization_pct)} · work {pct(r.overall_progress)}
                           {gap > 20 && <span className="ml-1 font-semibold text-red-700">paid ahead</span>}
                         </p>
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums" title={`Liquidated ${peso(r.liquidated_amount)} · unliquidated ${peso(r.unliquidated_amount)}`}>
-                        <span className="font-semibold text-slate-900">{pct(r.liquidated_pct, 0)}</span>
+                        <span className="font-semibold text-slate-900">{pct(r.liquidated_pct)}</span>
                         <span className="block text-[11px] text-slate-500">{pesoCompact(r.liquidated_amount)}</span>
                       </td>
                       <td className="px-4 py-3 text-right">

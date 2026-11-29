@@ -2,8 +2,8 @@
  * Which skeleton the content area shows while a page's code loads (checklist #22). The sidebar or top
  * navigation and the top bar stay where they are; only the content area shows the skeleton, shaped like
  * the page that is opening (components/common/RouteSkeleton.jsx).
- *   dashboard  header, counters and charts        /app, /
- *   map        header and one large map panel      /app/map, /map
+ *   dashboard  header, counters and charts        /app, /pacc, /
+ *   map        header and one large map panel      /app/map, /pacc/map, /map
  *   project    project header, badges and tabs     /app/projects/:id(/tab), /pacc/projects/:id
  *   form       header and form fields              /app/projects/new, …/edit, /app/account, /app/settings,
  *                                                  /pacc/account, /report-status
@@ -13,8 +13,8 @@
 export const ROUTE_SKELETONS = Object.freeze(['dashboard', 'list', 'map', 'project', 'form', 'detail']);
 
 const RULES = [
-  [/^\/(app)?\/?$/, 'dashboard'],
-  [/^\/(app\/)?map\/?$/, 'map'],
+  [/^\/(app|pacc)?\/?$/, 'dashboard'],
+  [/^\/((app|pacc)\/)?map\/?$/, 'map'],
   [/^\/app\/projects\/new\/?$/, 'form'],
   [/^\/app\/projects\/[^/]+\/edit\/?$/, 'form'],
   [/^\/app\/projects\/[^/]+(\/[^/]+)?\/?$/, 'project'],

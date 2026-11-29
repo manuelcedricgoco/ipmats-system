@@ -10,7 +10,7 @@ import { CASE_STATUS_META, REFERRAL_CLS, REFERRAL_LABELS } from '../../lib/pacc.
 import { date, number } from '../../lib/format.js';
 
 /**
- * PACC inbox: the projects referred to PACC (auditor-confirmed Red, 10+ open citizen reports, or an open case),
+ * PACC inbox: the projects referred to PACC (a system Red at once, an auditor-confirmed Red, 10+ open citizen reports, or an open case),
  * with the reasons, the open report count, the last report date and the case status. A row opens the project.
  */
 export default function PaccInboxPage() {
@@ -23,7 +23,7 @@ export default function PaccInboxPage() {
     <PageHeader
       eyebrow="PACC"
       title="Inbox"
-      description="Projects referred to the Presidential Anti-Corruption Commission: a Red flag confirmed by an auditor, 10 or more open citizen reports, or an open case. Open a project to review its reports."
+      description="Projects referred to the Presidential Anti-Corruption Commission: a system Red (at once, without waiting for the Auditor), a Red confirmed by an auditor, 10 or more open citizen reports, or an open case. Open a project to review it."
     />
   );
   if (loading && !data) return <>{header}<PageLoader label="Loading the inbox…" withHeader={false} /></>;
@@ -39,7 +39,7 @@ export default function PaccInboxPage() {
       <div className="space-y-4">
         <div className="stagger grid grid-cols-2 gap-4 lg:grid-cols-4">
           <StatCard label="Referred projects" value={number(data.length)} icon={Inbox} />
-          <StatCard label="Auditor-confirmed Red" value={number(count('auditor_red'))} tone="red" icon={ShieldAlert} />
+          <StatCard label="System Red" value={number(count('system_red'))} hint={`${number(count('auditor_red'))} confirmed by the Auditor`} tone="red" icon={ShieldAlert} />
           <StatCard label="Open citizen reports" value={number(openReports)} hint="Not yet closed by PACC" tone="yellow" icon={MessageSquareWarning} />
           <StatCard label="Open cases" value={number(count('open_case'))} tone="slate" icon={FolderSearch} />
         </div>
@@ -65,7 +65,8 @@ export default function PaccInboxPage() {
                   <tr>
                     <th scope="col" className="px-4 py-3">Project</th>
                     <th scope="col" className="px-4 py-3">Why referred</th>
-                    <th scope="col" className="px-4 py-3">Flag</th>
+                    <th scope="col" className="px-4 py-3">System flag</th>
+                    <th scope="col" className="px-4 py-3">Reviewed flag</th>
                     <th scope="col" className="px-4 py-3 text-right">Open reports</th>
                     <th scope="col" className="px-4 py-3">Last report</th>
                     <th scope="col" className="px-4 py-3">Case</th>
@@ -86,6 +87,7 @@ export default function PaccInboxPage() {
                           {p.reasons.map((k) => <Pill key={k} className={REFERRAL_CLS[k]}>{REFERRAL_LABELS[k] || k}</Pill>)}
                         </div>
                       </td>
+                      <td className="px-4 py-3"><FlagBadge flag={p.system_flag} size="sm" /></td>
                       <td className="px-4 py-3"><FlagBadge flag={p.public_flag} size="sm" emptyLabel="Not reviewed" /></td>
                       <td className="px-4 py-3 text-right font-semibold tabular-nums">{number(p.open_reports)}</td>
                       <td className="whitespace-nowrap px-4 py-3">{p.last_report_on ? date(p.last_report_on) : '—'}</td>

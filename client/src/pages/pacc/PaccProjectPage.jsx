@@ -39,7 +39,7 @@ export default function PaccProjectPage() {
   if (error) {
     return (
       <>
-        <Button to="/pacc" variant="ghost" size="sm" icon={ArrowLeft} className="mb-4">Back to the inbox</Button>
+        <Button to="/pacc/projects" variant="ghost" size="sm" icon={ArrowLeft} className="mb-4">All projects</Button>
         <ErrorState error={error} onRetry={reload} />
       </>
     );
@@ -71,7 +71,7 @@ export default function PaccProjectPage() {
 
   return (
     <>
-      <Button to="/pacc" variant="ghost" size="sm" icon={ArrowLeft} className="mb-4">Back to the inbox</Button>
+      <Button to="/pacc/projects" variant="ghost" size="sm" icon={ArrowLeft} className="mb-4">All projects</Button>
       <PageHeader
         eyebrow={<span className="font-mono">{p.project_code}</span>}
         title={p.name}
@@ -97,8 +97,8 @@ export default function PaccProjectPage() {
                   ['Implementing office', p.agency_name],
                   ['Contractor', p.contractor_name || 'No contractor'],
                   ['Contract amount', `${peso(p.revised_contract_amount)}${Number(p.variation_orders) ? ` (original ${peso(p.contract_amount)})` : ''}`],
-                  ['Paid so far', `${peso(p.total_disbursed)} · ${pct(p.financial_progress, 1)}`],
-                  ['Physical progress', `${pct(p.overall_progress, 1)} done · plan ${pct(p.planned_progress, 1)}`],
+                  ['Paid so far', `${peso(p.total_disbursed)} · ${pct(p.financial_progress)}`],
+                  ['Physical progress', `${pct(p.overall_progress)} done · plan ${pct(p.planned_progress)}`],
                   ['Notice to proceed', date(p.notice_to_proceed)],
                   ['Target completion', date(p.target_completion_date)],
                   ['360° photos', `${number(p.image_count)}${p.latest_inspection_date ? ` · last inspection ${date(p.latest_inspection_date)}` : ''}`],
@@ -109,9 +109,16 @@ export default function PaccProjectPage() {
           <Card>
             <CardHeader title="Flag" description={p.auto_flag_evaluated_at ? `Checked automatically ${dateTime(p.auto_flag_evaluated_at)}` : 'Not evaluated yet'} />
             <CardBody className="space-y-4">
-              <div className="flex flex-wrap items-center gap-2">
-                <FlagBadge flag={p.current_flag} long />
-                <Pill>{REVIEW_STATUS[p.flag_review_status] || '—'}</Pill>
+              <div>
+                <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">System flag</p>
+                <FlagBadge flag={p.auto_flag} long />
+              </div>
+              <div>
+                <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Reviewed flag</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <FlagBadge flag={p.current_flag} long />
+                  <Pill>{REVIEW_STATUS[p.flag_review_status] || '—'}</Pill>
+                </div>
               </div>
               <p className="text-sm text-slate-600">Audit status: <strong className="text-slate-900">{AUDIT_STATUS[p.audit_status] || '—'}</strong></p>
               <div>

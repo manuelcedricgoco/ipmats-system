@@ -20,8 +20,6 @@ const people = {
   auditor: { id: 'aud-id', role: 'auditor', profile: { approval_status: 'approved', full_name: 'Ana Auditor' } },
   admin: { id: 'adm-id', role: 'admin', profile: { approval_status: 'approved', full_name: 'Al Admin' } },
   pacc: { id: 'pacc-id', role: 'pacc', profile: { approval_status: 'approved', full_name: 'Paz PACC' } },
-  alpha: { id: 'rep-a', role: 'contractor', profile: { approval_status: 'approved', full_name: 'Rep Alpha', contractor_id: ALPHA, is_active: true } },
-  bravo: { id: 'rep-b', role: 'contractor', profile: { approval_status: 'approved', full_name: 'Rep Bravo', contractor_id: BRAVO, is_active: true } },
 };
 
 const DEFAULTS = {
@@ -156,20 +154,8 @@ before(async () => {
   app.use(express.json());
   app.use((req, _res, next) => {
     req.user = people[req.get('x-as')] ?? null;
-    // Reads as the caller (RLS): staff and PACC see everything, a contractor only its own company's projects.
-    const company = req.user?.role === 'contractor' ? req.user.profile.contractor_id : null;
-    const ownProject = (id) => store.projects.find((p) => p.id === id)?.contractor_id === company;
-    req.db = {
-      from: (table) => {
-        if (!company) return new Query(store, table);
-        const view = { ...store };
-        if (table === 'projects') view.projects = store.projects.filter((p) => ownProject(p.id));
-        if (table === 'contractors') view.contractors = store.contractors.filter((c) => c.id === company);
-        if (table === 'profiles') view.profiles = store.profiles.filter((p) => p.id === req.user.id);
-        if (['bidding_rounds', 'bids'].includes(table)) view[table] = store[table].filter((r) => ownProject(r.project_id));
-        return new Query(view, table);
-      },
-    };
+    // Reads as the caller (RLS): staff and PACC see everything.
+    req.db = { from: (table) => new Query(store, table) };
     next();
   });
   app.use('/api', api);
@@ -266,7 +252,7 @@ describe('opening a round', () => {
     }
   });
   it('only DPWH Personnel write; a real date is required', async () => {
-    for (const who of ['admin', 'auditor', 'pacc', 'alpha']) assert.equal((await as(who).open(P1)).status, 403, who);
+    for (const who of ['admin', 'auditor', 'pacc']) assert.equal((await as(who).open(P1)).status, 403, who);
     assert.equal((await personnel.open(P1, { opening_date: '2026-02-31' })).status, 400);
     assert.equal((await personnel.open(P1, {})).status, 400);
     assert.equal(store.bidding_rounds.length, 0);
@@ -315,7 +301,7 @@ describe('bids', () => {
     const res = await personnel.editBid(ids.alpha, { amount: '905.50' });
     assert.equal(res.status, 200);
     assert.equal(res.body.data.rounds[0].bids.find((b) => b.id === ids.alpha).amount, 905.5);
-    for (const who of ['admin', 'auditor', 'alpha']) assert.equal((await as(who).editBid(ids.alpha, { amount: 1 })).status, 403, who);
+    for (const who of ['admin', 'auditor']) assert.equal((await as(who).editBid(ids.alpha, { amount: 1 })).status, 403, who);
     const del = await personnel.delBid(ids.bravo);
     assert.equal(del.status, 200);
     assert.equal(del.body.data.rounds[0].bids.length, 2);
@@ -579,18 +565,7 @@ describe('who reads what', () => {
       assert.equal(Object.values(res.body.data.rounds[0].actions).filter((v) => v === true).length, 0);
     }
   });
-  it('a contractor reads its own company\'s project only, with every bidder\'s name; never writes', async () => {
-    const { roundId } = await evaluated();
-    await personnel.award(roundId, {});
-    const own = await as('alpha').view(P1);
-    assert.equal(own.status, 200);
-    assert.deepEqual(own.body.data.rounds[0].bids.map((b) => b.contractor_name), ['Alpha Builders', 'Bravo Corp', 'Charlie Inc']);
-    assert.equal(own.body.data.permissions.can_manage, false);
-    assert.equal((await as('bravo').view(P1)).status, 404, 'another company\'s project is not found');
-    assert.equal((await as('bravo').view(P3)).status, 404);
-    assert.equal((await as('alpha').award(roundId, {})).status, 403);
-  });
-  it('each bidder carries its good standing (checklist #12): staff see open PACC cases, a contractor only the public view', async () => {
+  it('each bidder carries its good standing (checklist #12): staff see open PACC cases', async () => {
     const { roundId } = await evaluated();
     await personnel.award(roundId, {});
     // Bravo: all Green, but a confidential open PACC case; Charlie: a reviewed Yellow; Alpha: a Green and a Yellow
@@ -612,9 +587,6 @@ describe('who reads what', () => {
     const staff = await personnel.view(P1);
     assert.deepEqual(standing(staff), [['Alpha Builders', 'watch'], ['Bravo Corp', 'red'], ['Charlie Inc', 'watch']]);
     assert.equal(staff.body.data.permissions.staff_view, true);
-    const own = await as('alpha').view(P1);
-    assert.deepEqual(standing(own), [['Alpha Builders', 'watch'], ['Bravo Corp', 'good'], ['Charlie Inc', 'watch']], 'its own company as on its dashboard; the confidential case of another is not revealed');
-    assert.equal(own.body.data.permissions.staff_view, false);
   });
   it('PACC: only through its project view, read-only, with the same rounds', async () => {
     await evaluated();

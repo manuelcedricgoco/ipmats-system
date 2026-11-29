@@ -11,7 +11,7 @@
  * These rules check it against the PROJECT'S CURRENT DATA (dates, totals, history).
  */
 import { badRequest } from '../utils/httpError.js';
-import { computeActivityProgress, isoDate, round2 } from './completion.js';
+import { isoDate, phasePoints } from './completion.js';
 
 const today = (t) => isoDate(t || new Date());
 const peso = (n) => `₱${Number(n).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -27,14 +27,13 @@ export function assertValid(problems) {
 // ---------------------------------------------------------------------------
 // 1. Phase plan (PUT /projects/:id/phases)
 // ---------------------------------------------------------------------------
-export const ACTIVITY_WEIGHTS_MESSAGE = 'Sub-activity weights in a phase must add up to 100.';
-
-export function checkPhasePlan({ project, phases, existing = [], existingActivities = [] }) {
+export function checkPhasePlan({ project, phases, existing = [] }) {
   const problems = [];
   const add = (field, message) => problems.push({ field, message });
 
-  const totalWeight = round2(phases.reduce((s, p) => s + Number(p.weight || 0), 0));
-  if (Math.abs(totalWeight - 100) > 0.01) add('phases', `Phase weights must total 100% (currently ${totalWeight}%).`);
+  // 035: weights are whole points and total 100.
+  const totalWeight = phases.reduce((s, p) => s + Number(p.weight || 0), 0);
+  if (totalWeight !== 100) add('phases', `Phase weights must total 100 points (currently ${totalWeight}).`);
 
   const seqs = phases.map((p) => Number(p.sequence_no));
   if (new Set(seqs).size !== seqs.length) add('phases', 'Each phase needs a different sequence number.');
@@ -42,6 +41,7 @@ export function checkPhasePlan({ project, phases, existing = [], existingActivit
   const names = phases.map((p) => p.name.trim().toLowerCase());
   if (new Set(names).size !== names.length) add('phases', 'Two phases have the same name.');
 
+  const byId = new Map(existing.map((e) => [e.id, e]));
   phases.forEach((p, i) => {
     const f = `phases.${i}`;
     if (p.planned_start && p.planned_end && p.planned_end < p.planned_start) add(`${f}.planned_end`, `"${p.name}" ends before it starts.`);
@@ -51,68 +51,57 @@ export function checkPhasePlan({ project, phases, existing = [], existingActivit
     if (p.planned_end && project.target_completion_date && p.planned_end > project.target_completion_date) {
       add(`${f}.planned_end`, `"${p.name}" cannot end after the target completion date (${project.target_completion_date}).`);
     }
+    // Points already done stay: a weight below them would erase reported work.
+    const old = p.id ? byId.get(p.id) : null;
+    if (old && phasePoints(old) > Number(p.weight)) {
+      add(`${f}.weight`, `"${p.name}" already has ${phasePoints(old)} points done, so its weight cannot be lower than ${phasePoints(old)}.`);
+    }
   });
 
   // A phase that already has reported work cannot be removed (it would erase progress).
   const keep = new Set(phases.filter((p) => p.id).map((p) => p.id));
   for (const old of existing) {
-    if (!keep.has(old.id) && Number(old.accomplishment) > 0) {
-      add('phases', `"${old.name}" already has ${Number(old.accomplishment)}% reported and cannot be removed.`);
+    if (!keep.has(old.id) && phasePoints(old) > 0) {
+      add('phases', `"${old.name}" already has ${phasePoints(old)} points done and cannot be removed.`);
     }
   }
   for (const p of phases) {
-    if (p.id && !existing.some((e) => e.id === p.id)) add('phases', 'A phase does not belong to this project.');
+    if (p.id && !byId.has(p.id)) add('phases', 'A phase does not belong to this project.');
   }
-
-  // Sub-activities (030): weights total 100, names differ, ids belong to the phase, and one that
-  // already has reported work cannot be removed while the phase keeps other sub-activities.
-  phases.forEach((p, i) => {
-    if (!Array.isArray(p.activities) || !p.activities.length) return;
-    const f = `phases.${i}.activities`;
-    const total = round2(p.activities.reduce((sum, a) => sum + Number(a.weight || 0), 0));
-    if (Math.abs(total - 100) > 0.01 + 1e-9) add(f, ACTIVITY_WEIGHTS_MESSAGE); // ± 0.01 (e.g. 3 × 33.33)
-    const actNames = p.activities.map((a) => a.name.trim().toLowerCase());
-    if (new Set(actNames).size !== actNames.length) add(f, `"${p.name}" has two sub-activities with the same name.`);
-    const own = existingActivities.filter((a) => p.id && a.phase_id === p.id);
-    for (const a of p.activities) {
-      if (a.id && !own.some((o) => o.id === a.id)) add(f, `A sub-activity does not belong to "${p.name}".`);
-    }
-    const kept = new Set(p.activities.filter((a) => a.id).map((a) => a.id));
-    for (const old of own) {
-      if (!kept.has(old.id) && Number(old.accomplishment) > 0) {
-        add(f, `"${old.name}" already has ${Number(old.accomplishment)}% reported and cannot be removed.`);
-      }
-    }
-  });
   return problems;
-}
-
-/**
- * The phase and sub-activity values after a progress update (pure; checked by checkProgressUpdate).
- * A phase with sub-activities gets the weighted sub-activity %; sub-activities not listed keep
- * their value. Returns { phaseValues: Map(phase_id → %), activityValues: Map(activity_id → %) }.
- */
-export function applyProgressUpdate({ phases, activities = [], update }) {
-  const phaseValues = new Map(phases.map((p) => [p.id, Number(p.accomplishment)]));
-  const activityValues = new Map(activities.map((a) => [a.id, Number(a.accomplishment)]));
-  const listed = new Map(update.phases.map((u) => [u.phase_id, u]));
-  for (const p of phases) {
-    const own = activities.filter((a) => a.phase_id === p.id);
-    const u = listed.get(p.id);
-    if (own.length) {
-      for (const v of u?.activities ?? []) if (own.some((a) => a.id === v.activity_id)) activityValues.set(v.activity_id, Number(v.accomplishment));
-      phaseValues.set(p.id, computeActivityProgress(own.map((a) => ({ weight: a.weight, accomplishment: activityValues.get(a.id) }))));
-    } else if (u && u.accomplishment !== undefined) {
-      phaseValues.set(p.id, Number(u.accomplishment));
-    }
-  }
-  return { phaseValues, activityValues };
 }
 
 // ---------------------------------------------------------------------------
 // 2. Progress update (POST /projects/:id/progress)
 // ---------------------------------------------------------------------------
-export function checkProgressUpdate({ project, phases, activities = [], lastReportDate = null, update, now }) {
+/** 035: every phase whose points change shows its work in 1–3 photos and a short note. */
+export const MAX_PHOTOS_PER_PHASE = 3;
+export const PHASE_NOTE_MIN = 5;
+export const NO_CHANGE_MESSAGE = 'Change the points of at least one phase.';
+export const phasePhotosMessage = (name) => `Attach 1 to ${MAX_PHOTOS_PER_PHASE} photos that show the work done in "${name}".`;
+export const phaseNoteMessage = (name) => `Say what was finished in "${name}" (at least ${PHASE_NOTE_MIN} characters).`;
+
+/** The points of every phase after a progress update (pure): Map(phase_id → points). Phases not listed keep theirs. */
+export function applyProgressUpdate({ phases, update }) {
+  const values = new Map(phases.map((p) => [p.id, phasePoints(p)]));
+  for (const u of update.phases) if (values.has(u.phase_id) && u.points !== undefined) values.set(u.phase_id, Number(u.points));
+  return values;
+}
+
+/** The phases whose points change in `update`: [{ phase, from, to, note }] in phase order. */
+export function changedPhases({ phases, update }) {
+  const listed = new Map(update.phases.map((u) => [u.phase_id, u]));
+  const after = applyProgressUpdate({ phases, update });
+  return phases
+    .filter((p) => after.get(p.id) !== phasePoints(p))
+    .map((p) => ({ phase: p, from: phasePoints(p), to: after.get(p.id), note: listed.get(p.id)?.note?.trim() || '' }));
+}
+
+/**
+ * `photoCounts`: Map(phase_id → number of photos sent for that phase). Photos are only for the
+ * phases whose points change, 1–3 each.
+ */
+export function checkProgressUpdate({ project, phases, lastReportDate = null, update, photoCounts = new Map(), now }) {
   const problems = [];
   const add = (field, message) => problems.push({ field, message });
   const t = today(now);
@@ -129,7 +118,7 @@ export function checkProgressUpdate({ project, phases, activities = [], lastRepo
 
   const byId = new Map(phases.map((p) => [p.id, p]));
   const seen = new Set();
-  const { phaseValues: after } = applyProgressUpdate({ phases, activities, update });
+  const after = applyProgressUpdate({ phases, update });
   const explained = Boolean(update.remarks && update.remarks.trim().length >= 10);
 
   update.phases.forEach((u, i) => {
@@ -139,47 +128,44 @@ export function checkProgressUpdate({ project, phases, activities = [], lastRepo
     if (seen.has(u.phase_id)) return add(`${f}.phase_id`, `"${ph.name}" is listed twice.`);
     seen.add(u.phase_id);
 
-    // 030: a phase with sub-activities takes its % from them; it cannot be set directly.
-    const own = activities.filter((a) => a.phase_id === ph.id);
-    if (own.length) {
-      const seenActs = new Set();
-      (u.activities ?? []).forEach((v, j) => {
-        const act = own.find((a) => a.id === v.activity_id);
-        if (!act) return add(`${f}.activities.${j}.activity_id`, `A sub-activity does not belong to "${ph.name}".`);
-        if (seenActs.has(act.id)) return add(`${f}.activities.${j}.activity_id`, `"${act.name}" is listed twice.`);
-        seenActs.add(act.id);
-        if (Number(v.accomplishment) < Number(act.accomplishment) && !explained) {
-          add(`${f}.activities.${j}.accomplishment`, `"${act.name}" is lower than the last report (${Number(act.accomplishment)}%). Explain the correction in the remarks (at least 10 characters).`);
-        }
-      });
-      if (u.accomplishment !== undefined && Math.abs(Number(u.accomplishment) - after.get(ph.id)) > 0.01) {
-        add(`${f}.accomplishment`, `"${ph.name}" has sub-activities: its accomplishment is computed from them (${after.get(ph.id)}%).`);
-      }
-    } else {
-      if (u.activities?.length) add(`${f}.activities`, `"${ph.name}" has no sub-activities.`);
-      if (u.accomplishment === undefined) return add(`${f}.accomplishment`, `Enter the accomplishment of "${ph.name}".`);
-    }
+    const weight = Number(ph.weight);
+    const before = phasePoints(ph);
     const value = after.get(ph.id);
-
-    // Accomplishment normally only goes up; a lower figure is a correction and needs a reason.
-    if (value < Number(ph.accomplishment) && !explained) {
-      add(`${f}.accomplishment`, `"${ph.name}" is lower than the last report (${Number(ph.accomplishment)}%). Explain the correction in the remarks (at least 10 characters).`);
+    if (value > weight) return add(`${f}.points`, `"${ph.name}" has ${weight} points: enter 0 to ${weight}.`);
+    if (value !== before) {
+      // Points normally only go up; fewer points is a correction and needs a reason.
+      if (value < before && !explained) {
+        add(`${f}.points`, `"${ph.name}" is lower than the last report (${before} / ${weight}). Explain the correction in the remarks (at least 10 characters).`);
+      }
+      if ((u.note || '').trim().length < PHASE_NOTE_MIN) add(`${f}.note`, phaseNoteMessage(ph.name));
+      const count = photoCounts.get(ph.id) ?? 0;
+      if (count < 1 || count > MAX_PHOTOS_PER_PHASE) add(`${f}.photos`, phasePhotosMessage(ph.name));
     }
     if (u.actual_start && u.actual_start > reportDate) add(`${f}.actual_start`, `"${ph.name}" cannot start after the report date.`);
     if (u.actual_start && project.notice_to_proceed && u.actual_start < project.notice_to_proceed) {
       add(`${f}.actual_start`, `"${ph.name}" cannot start before the Notice to Proceed.`);
     }
     if (u.actual_end) {
-      if (value < 100) add(`${f}.actual_end`, `"${ph.name}" can only have an actual end date when it is 100% complete.`);
+      if (value < weight) add(`${f}.actual_end`, `"${ph.name}" can only have an actual end date when all its points are done.`);
       if (u.actual_end > reportDate) add(`${f}.actual_end`, `"${ph.name}" cannot end after the report date.`);
       const start = u.actual_start ?? ph.actual_start;
       if (start && u.actual_end < start) add(`${f}.actual_end`, `"${ph.name}" cannot end before it started.`);
     }
   });
 
+  // Photos belong to the phases whose points change.
+  const changed = new Set(phases.filter((p) => after.get(p.id) !== phasePoints(p)).map((p) => p.id));
+  for (const [phaseId, count] of photoCounts) {
+    if (!count) continue;
+    const ph = byId.get(phaseId);
+    if (!ph) add('photos', 'A photo is for a phase that does not belong to this project.');
+    else if (!changed.has(phaseId)) add('photos', `"${ph.name}" did not change: photos are only for phases whose points changed.`);
+  }
+  if (phases.length && !changed.size && !update.actual_completion_date) add('phases', NO_CHANGE_MESSAGE);
+
   if (update.actual_completion_date) {
-    const allDone = [...after.values()].every((v) => v >= 100);
-    if (!allDone) add('actual_completion_date', 'The project can only get an actual completion date when every phase is 100% complete.');
+    const allDone = phases.every((p) => after.get(p.id) >= Number(p.weight));
+    if (!allDone) add('actual_completion_date', 'The project can only get an actual completion date when every phase has all its points done.');
     if (update.actual_completion_date > t) add('actual_completion_date', 'The actual completion date cannot be in the future.');
     if (project.notice_to_proceed && update.actual_completion_date < project.notice_to_proceed) {
       add('actual_completion_date', 'The actual completion date cannot be earlier than the Notice to Proceed.');
@@ -254,18 +240,7 @@ export function checkFinancialRecord({ project, records = [], record, now }) {
 }
 
 // ---------------------------------------------------------------------------
-// 4. Project status (PATCH /projects/:id) — "Completed" must match the phases
-// ---------------------------------------------------------------------------
-export function checkStatusChange({ status, phases = [] }) {
-  if (status !== 'completed' || !phases.length) return [];
-  const open = phases.filter((p) => Number(p.accomplishment) < 100);
-  return open.length
-    ? [{ field: 'status', message: `The project cannot be marked Completed: ${open.length} phase(s) are below 100% (${open.map((p) => p.name).join(', ')}).` }]
-    : [];
-}
-
-// ---------------------------------------------------------------------------
-// 5. Contract amount edit (PATCH /projects/:id) — cannot drop below what is already paid
+// 4. Contract amount edit (PATCH /projects/:id) — cannot drop below what is already paid
 // ---------------------------------------------------------------------------
 export function checkContractAmountChange({ contractAmount, records = [] }) {
   if (contractAmount === undefined) return [];

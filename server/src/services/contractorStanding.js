@@ -12,10 +12,8 @@
  * Each audience is judged only on what it may already see, so a badge never reveals a PACC
  * investigation that is still confidential:
  *   staff       DPWH staff and PACC: the current flag and every open PACC case (projects + project_pacc_status)
- *   public      the public portal, and contractor accounts looking at OTHER companies (bidding):
- *               the reviewed public flag and only the cases PACC made public (v_public_projects, as anon)
- *   contractor  a contractor account looking at its OWN company: its projects' current flags (it
- *               already sees them) and only the cases PACC made public
+ *   public      the public portal: the reviewed public flag and only the cases PACC made public
+ *               (v_public_projects, as anon)
  */
 import { adminClient, anonClient } from '../config/supabase.js';
 import { ROLES, STAFF } from '../middleware/role.js';
@@ -62,12 +60,11 @@ export function groupStandings(rows, ids) {
 const SOURCES = {
   staff: { client: () => adminClient, table: 'projects', flag: 'current_flag', cases: null, cases_table: true },
   public: { client: () => anonClient, table: 'v_public_projects', flag: 'public_flag', cases: 'pacc_public_status' },
-  contractor: { client: () => adminClient, table: 'projects', flag: 'current_flag', cases: 'pacc_public_status' },
 };
 
 const SEES_ALL = [...STAFF, ROLES.PACC];
 
-/** The audience a signed-in viewer judges OTHER companies by: staff and PACC see all, anyone else the public view. */
+/** The audience a viewer is judged by: staff and PACC see all, anyone else the public view. */
 export function audienceFor(user) {
   return SEES_ALL.includes(user?.role) ? 'staff' : 'public';
 }
@@ -85,7 +82,7 @@ async function openCases(client, projectIds) {
 }
 
 /**
- * Standings of `contractorIds` as `audience` ('staff' | 'public' | 'contractor') sees them.
+ * Standings of `contractorIds` as `audience` ('staff' | 'public') sees them.
  * Without a database client every id gets null (no badge: the badge is informative, never blocking).
  * @returns {Promise<Map<string, ReturnType<typeof computeStanding> | null>>}
  */
@@ -107,19 +104,6 @@ export async function standingsFor(audience, contractorIds) {
     for (const r of rows) r.case_status = cases.get(r.id) ?? null;
   }
   return groupStandings(rows, ids);
-}
-
-/**
- * A contractor account's own company standing (contractor dashboard). `db` is the account's own client: RLS
- * (private.contractor_company()) lets it read its company only while the account is approved and active and the
- * company is active, so an inactive company's account gets no_record, like every other page that shows it nothing.
- */
-export async function ownStanding(db, contractorId) {
-  if (!contractorId) return computeStanding([]);
-  const { data: company, error } = await db.from('contractors').select('id').eq('id', contractorId).maybeSingle();
-  if (error) throw error;
-  if (!company) return computeStanding([]);
-  return (await standingsFor('contractor', [contractorId])).get(contractorId);
 }
 
 /**

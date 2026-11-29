@@ -5,7 +5,8 @@ const numFmt = new Intl.NumberFormat('en-PH');
 export const peso = (n) => (n === null || n === undefined || n === '' ? '—' : pesoFmt.format(Number(n)));
 export const pesoCompact = (n) => (n === null || n === undefined || n === '' ? '—' : pesoCompactFmt.format(Number(n)));
 export const number = (n) => (n === null || n === undefined ? '—' : numFmt.format(Number(n)));
-export const pct = (n, digits = 1) => (n === null || n === undefined || n === '' ? '—' : `${Number(n).toFixed(digits)}%`);
+/** A percentage as a whole number (035): 100%, never 100.00%. */
+export const pct = (n) => (n === null || n === undefined || n === '' ? '—' : `${Math.round(Number(n))}%`);
 
 export function date(value, opts = {}) {
   if (!value) return '—';

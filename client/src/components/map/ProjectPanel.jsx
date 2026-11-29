@@ -9,19 +9,20 @@ import { ErrorState, Spinner } from '../common/Feedback.jsx';
 import ProgressBar from '../common/ProgressBar.jsx';
 import PanoramaViewer from '../viewer360/PanoramaViewer.jsx';
 
-/** The staff answer (/map/projects/:id) with the flag reasons worth showing. */
-function normalize(data) {
+/** The answer of /map/projects/:id with the flag shown (`flagKey`) and the flag reasons worth showing. */
+function normalize(data, flagKey) {
   if (!data) return null;
-  return { ...data, flag: data.current_flag, reasons: (data.auto_flag_reasons || []).filter((r) => r.severity === 'yellow' || r.severity === 'red') };
+  return { ...data, flag: data[flagKey], reasons: (data.auto_flag_reasons || []).filter((r) => r.severity === 'yellow' || r.severity === 'red') };
 }
 
 /**
  * WEEK 3 — Opens when a map marker is selected (Tracy Ann Milaflores): the latest 360° image
- * in the Pannellum viewer beside the project's details, progress and flag. Staff map only.
+ * in the Pannellum viewer beside the project's details, progress and flag. Staff and PACC maps: PACC sees the system
+ * (automatic) flag (`flagKey="auto_flag"`) and opens its own project page (`detailsTo`).
  */
-export default function ProjectPanel({ projectId, onClose }) {
+export default function ProjectPanel({ projectId, onClose, flagKey = 'current_flag', detailsTo = (id) => `/app/projects/${id}` }) {
   const { data, error, loading, reload } = useApi(projectId ? `/map/projects/${projectId}` : null, undefined, { select: (r) => r.data });
-  const p = normalize(data);
+  const p = normalize(data, flagKey);
 
   return (
     <aside className="flex h-full flex-col bg-white" aria-label="Selected project">
@@ -87,7 +88,7 @@ export default function ProjectPanel({ projectId, onClose }) {
                 </div>
               )}
               <Link
-                to={`/app/projects/${p.id}`}
+                to={detailsTo(p.id)}
                 className="group inline-flex w-full items-center justify-center gap-2 rounded-md bg-brand-800 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-brand-900 hover:shadow-md active:scale-[0.98]"
               >
                 Full project details <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" aria-hidden />

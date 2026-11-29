@@ -4,7 +4,6 @@
  */
 import { z } from 'zod';
 import { REPORT_CATEGORIES, normalizeTrackingCode } from '../services/citizenReports.js';
-import { CONTRACTOR_COMPANY_MESSAGE } from '../services/contractorAccess.js';
 
 const empty = (v) => (v === '' || v === 'null' || v === undefined ? undefined : v);
 const opt = (schema) => z.preprocess(empty, schema.optional());
@@ -23,8 +22,6 @@ export const isoDate = z
   .refine((v) => !DATE_PATTERN.test(v) || isRealDate(v), 'Enter a real date (YYYY-MM-DD).');
 const money = z.coerce.number().finite().min(0).max(1e13);
 const text = (max) => z.string().trim().max(max);
-/** A percentage stored as numeric(5,2): rounded to 2 decimals before the range check, so the database never refuses or drifts. */
-const pct2 = (schema) => z.coerce.number().finite().transform((v) => Math.round((v + Number.EPSILON) * 100) / 100).pipe(schema);
 const createStatusField = z.preprocess(
   (v) => (v === undefined || v === '' ? undefined : ['not_started', 'ongoing'].includes(v) ? v : 'auto'),
   z.enum(['auto', 'not_started', 'ongoing']).optional(),
@@ -32,7 +29,7 @@ const createStatusField = z.preprocess(
 
 export const uuidParam = z.string().uuid();
 /** Roles the System Administrator may give. Not 'pacc' (PACC manages its own accounts). */
-export const ROLES = ['admin', 'dpwh_personnel', 'auditor', 'contractor'];
+export const ROLES = ['admin', 'dpwh_personnel', 'auditor'];
 export const PROJECT_TYPES = ['road', 'bridge', 'flood_control', 'building', 'water_supply', 'other'];
 // Updates recalculate status automatically; registration accepts an initial Not started or Ongoing value.
 export const MANUAL_STATUSES = [];
@@ -99,22 +96,14 @@ export const agencyCreate = z.object({
 });
 export const agencyUpdate = agencyCreate.partial().refine((o) => Object.keys(o).length > 0, 'Nothing to update');
 
-// 029: a contractor account represents one contractor company (required for that role; the
-// controller also checks that the company exists, and the approve / edit defaults).
-const contractorField = nullable(z.string().uuid('Choose a contractor company from the list.'));
-const companyRule = { message: CONTRACTOR_COMPANY_MESSAGE, path: ['contractor_id'] };
-
-export const userCreate = z
-  .object({
+export const userCreate = z.object({
     email: z.string().trim().toLowerCase().email().max(200),
     password: z.string().min(8, 'At least 8 characters').max(72),
     full_name: text(120).min(2),
     role: z.enum(ROLES),
     agency_id: nullable(z.coerce.number().int().positive()),
     position: nullable(text(120)),
-    contractor_id: contractorField,
-  })
-  .refine((o) => o.role !== 'contractor' || Boolean(o.contractor_id), companyRule);
+  });
 export const userUpdate = z
   .object({
     full_name: text(120).min(2).optional(),
@@ -122,17 +111,13 @@ export const userUpdate = z
     agency_id: nullable(z.coerce.number().int().positive()),
     position: nullable(text(120)),
     is_active: z.boolean().optional(),
-    contractor_id: contractorField,
   })
-  .refine((o) => Object.keys(o).length > 0, 'Nothing to update')
-  .refine((o) => o.role !== 'contractor' || o.contractor_id !== null, companyRule);
+  .refine((o) => Object.keys(o).length > 0, 'Nothing to update');
 
-/** Approving as contractor: contractor_id defaults to the company asked for at sign-up (controller). */
 export const userApprove = z.object({
   role: z.enum(ROLES),
   agency_id: nullable(z.coerce.number().int().positive()),
   position: nullable(text(120)),
-  contractor_id: contractorField,
 });
 export const userReject = z.object({ note: nullable(text(500)) });
 /** Suspending an account always needs a reason (kept on the profile and in the activity log). */
@@ -159,52 +144,40 @@ export const phasesReplace = z.object({
         id: z.string().uuid().optional(),
         sequence_no: z.coerce.number().int().min(1).max(50),
         name: text(160).min(2),
-        weight: pct2(z.number().positive().max(100)),
+        // 035: the phase's share of the project in whole points (the weights total 100).
+        weight: z.coerce.number().int('Phase weights are whole points.').min(1, 'A phase weight is at least 1 point.').max(100, 'A phase weight is at most 100 points.'),
         planned_start: nullable(isoDate),
         planned_end: nullable(isoDate),
         remarks: nullable(text(1000)),
-        // 030: sub-activities (name, weight; weights total 100). Left out: the phase's
-        // sub-activities stay as they are. []: the phase has none (it keeps its current %).
-        activities: z
-          .array(
-            z.object({
-              id: z.string().uuid().optional(),
-              name: text(120).min(2, 'Give each sub-activity a name (at least 2 characters).'),
-              weight: pct2(z.number().positive('A sub-activity weight is above 0%.').max(100, 'A sub-activity weight is at most 100%.')),
-            }),
-          )
-          .max(20, 'At most 20 sub-activities per phase')
-          .optional(),
       }),
     )
     .min(1, 'Add at least one phase')
     .max(20, 'At most 20 phases'),
 });
 
-const accomplishment = pct2(z.number().min(0, 'Accomplishment is 0–100%').max(100, 'Accomplishment is 0–100%'));
 /**
- * Progress report. Sent as multipart/form-data (030): this object as a JSON string in the field
- * "payload" (middleware/upload.js parseJsonPayload), with 1–5 reference photos in "photos".
- * A phase with sub-activities sends `activities` (its % is computed from them); one without sends
- * `accomplishment` (checked in services/validationRules.js).
+ * Progress report. Sent as multipart/form-data: this object as a JSON string in the field
+ * "payload" (middleware/upload.js parseJsonPayload), with 1–3 photos for each phase whose points
+ * change in the field "photos_<phase_id>". 035: a phase's progress is its points done (whole
+ * numbers, 0 to its weight); a changed phase also says what was finished (`note`). The rules that
+ * need the project's data are in services/validationRules.js.
  */
 export const progressSubmit = z.object({
   report_date: isoDate,
-  description: text(2000).min(10, 'Describe the work done in at least 10 characters.'),
   remarks: opt(text(2000)),
   actual_completion_date: nullable(isoDate),
   phases: z
     .array(
       z.object({
         phase_id: z.string().uuid(),
-        accomplishment: accomplishment.optional(),
-        activities: z.array(z.object({ activity_id: z.string().uuid(), accomplishment })).max(20).optional(),
+        points: z.coerce.number().int('Points are whole numbers.').min(0, 'Points cannot be negative.').max(100, 'A phase has at most 100 points.'),
+        note: opt(text(500)),
         actual_start: nullable(isoDate),
         actual_end: nullable(isoDate),
         remarks: nullable(text(1000)),
       }),
     )
-    .min(1, 'Report at least one phase'),
+    .max(20, 'At most 20 phases'),
 });
 
 const FINANCE_TYPES = ['variation_order', 'obligation', 'disbursement', 'expense'];
@@ -408,12 +381,6 @@ export const completionVerification = z
     note: opt(text(500)),
   })
   .refine((o) => o.decision !== 'not_yet' || (o.note && o.note.length >= 5), { message: 'Give a reason of at least 5 characters.', path: ['note'] });
-
-// Project deletion requests (027): DPWH Personnel ask, the Admin approves or declines.
-export const deletionRequestCreate = z.object({
-  reason: text(500).min(10, 'Give a reason of at least 10 characters.'),
-});
-export const deletionRequestDecision = z.object({ note: nullable(text(500)) });
 
 /** Visual PDF reports — "Checked by" / "Approved by" of the PDF reports (Admin). Empty names are allowed (signed by hand). */
 const signatoryText = z.preprocess((v) => (v == null ? '' : typeof v === 'string' ? v.replace(/\s+/g, ' ') : v), z.string().trim().max(120, 'At most 120 characters'));

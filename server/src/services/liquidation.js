@@ -10,7 +10,7 @@
  *                    (never below 0) and the % liquidated.
  *
  * Who may do what:
- *   upload   DPWH Personnel (any project), contractor accounts (own active company's projects);
+ *   upload   DPWH Personnel;
  *            only on disbursements and expenses.
  *   review   the Auditor only (accept / return).
  *   delete   the uploader while submitted or returned; the Admin any receipt that is not accepted.
@@ -20,7 +20,6 @@
 import { HttpError, badRequest, conflict, forbidden, notFound } from '../utils/httpError.js';
 import { round2 } from './completion.js';
 import { manilaDate } from './citizenReports.js';
-import { assertContractorOwnsProject } from './contractorAccess.js';
 
 export const RECEIPT_BUCKET = 'finance-receipts';
 export const RECEIPT_RECORD_TYPES = Object.freeze(['disbursement', 'expense']);
@@ -34,7 +33,7 @@ export const RETURN_NOTE_MESSAGE = 'Give a reason (5–500 characters) for retur
 export const ACCEPTED_CHANGE_MESSAGE = 'An accepted receipt cannot be changed.';
 export const NOT_SUBMITTED_MESSAGE = 'Only a submitted receipt can be accepted or returned.';
 export const DELETE_OWN_MESSAGE = 'You can only delete receipts you uploaded.';
-export const UPLOAD_ROLE_MESSAGE = 'Only DPWH Personnel and the project\'s contractor can upload receipts.';
+export const UPLOAD_ROLE_MESSAGE = 'Only DPWH Personnel can upload receipts.';
 export const RECEIPT_FILE_MESSAGE = 'Attach a PDF, JPEG, PNG or WebP file.';
 export const RECEIPT_SIZE_MESSAGE = 'The receipt file can be at most 15 MB.';
 export const RECEIPT_FUTURE_MESSAGE = 'The receipt date cannot be in the future.';
@@ -42,7 +41,7 @@ export const RECEIPT_FUTURE_MESSAGE = 'The receipt date cannot be in the future.
 /** Record statuses (per disbursement / expense). */
 export const LIQUIDATION_STATUSES = Object.freeze(['unliquidated', 'partly_liquidated', 'liquidated']);
 
-const UPLOADER_ROLES = ['dpwh_personnel', 'contractor'];
+const UPLOADER_ROLES = ['dpwh_personnel'];
 
 export const acceptsReceipts = (recordType) => RECEIPT_RECORD_TYPES.includes(recordType);
 
@@ -142,13 +141,9 @@ export function liquidatedByProject(records = [], receipts = []) {
 // Permissions and status rules
 // ---------------------------------------------------------------------------
 
-/**
- * Upload: DPWH Personnel on any project; a contractor only on its own active company's project
- * (`project` = { contractor_id, contractor: { is_active } }); only on disbursements and expenses.
- */
-export function assertCanUploadReceipt({ user, project, record }) {
+/** Upload: DPWH Personnel, only on disbursements and expenses. */
+export function assertCanUploadReceipt({ user, record }) {
   if (!UPLOADER_ROLES.includes(user?.role)) throw forbidden(UPLOAD_ROLE_MESSAGE);
-  assertContractorOwnsProject(project, user);
   if (!record) throw notFound('Financial record not found');
   if (!acceptsReceipts(record.record_type)) throw badRequest(RECEIPT_TYPE_MESSAGE, [{ field: 'record_type', message: RECEIPT_TYPE_MESSAGE }]);
 }
@@ -186,14 +181,13 @@ export function checkReturnNote(note) {
 
 /**
  * Delete: never an accepted receipt (409, whoever asks). The Admin may delete any other one; the
- * uploader (DPWH Personnel, or a contractor still on its own company's project) theirs.
+ * uploader (DPWH Personnel) theirs.
  */
-export function assertCanDeleteReceipt({ user, receipt, project }) {
+export function assertCanDeleteReceipt({ user, receipt }) {
   if (!receipt) throw notFound('Receipt not found');
   if (receipt.status === 'accepted') throw conflict(ACCEPTED_DELETE_MESSAGE);
   if (user?.role === 'admin') return;
   if (!UPLOADER_ROLES.includes(user?.role) || !user?.id || receipt.uploaded_by !== user.id) throw forbidden(DELETE_OWN_MESSAGE);
-  assertContractorOwnsProject(project, user);
 }
 
 export function canDeleteReceipt(args) {

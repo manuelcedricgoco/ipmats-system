@@ -1,0 +1,84 @@
+import { FolderOpen, Images } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Pill } from '../../components/common/Badges.jsx';
+import { Card, PageHeader } from '../../components/common/Card.jsx';
+import { EmptyState, ErrorState, PageLoader } from '../../components/common/Feedback.jsx';
+import { Select } from '../../components/common/Form.jsx';
+import Pagination from '../../components/common/Pagination.jsx';
+import { useApi } from '../../hooks/useApi.js';
+import { date } from '../../lib/format.js';
+import { REPORT_CATEGORY_LABELS, REPORT_OUTCOME_LABELS, REPORT_STATUS_LABELS } from '../../lib/pacc.js';
+
+const STATUS_CLS = { received: 'bg-amber-50 text-amber-800', under_review: 'bg-brand-50 text-brand-800', closed: 'bg-slate-100 text-slate-700' };
+
+/**
+ * PACC: every citizen report ("sumbong", GET /pacc/reports), newest first. Reports are anonymous: nothing identifies
+ * the sender. A report is reviewed and closed on its project's page, where its proof photos open.
+ */
+export default function PaccReportsPage() {
+  const [params, setParams] = useSearchParams();
+  const status = params.get('status') ?? 'open';
+  const category = params.get('category') || '';
+  const page = Number(params.get('page') || 1);
+  const setQuery = (next) => {
+    const p = new URLSearchParams();
+    Object.entries({ status, category, ...next }).forEach(([k, v]) => v && p.set(k, v));
+    if (!next.page) p.delete('page');
+    setParams(p, { replace: true });
+  };
+  const { data, loading, error, reload } = useApi('/pacc/reports', { status: status === 'all' ? '' : status, category, page, pageSize: 25 });
+
+  return (
+    <>
+      <PageHeader eyebrow="PACC" title="Citizen reports" description="Every report sent from the public portal. Reports are anonymous: nothing identifies the person who sent them. Open the project to review, close or attach reports to a case." />
+      <Card className="mb-4 grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 lg:w-2/3">
+        <Select aria-label="Report status" value={status} onChange={(e) => setQuery({ status: e.target.value })}>
+          <option value="open">Open (not closed)</option>
+          {Object.entries(REPORT_STATUS_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          <option value="all">All reports</option>
+        </Select>
+        <Select aria-label="Category" value={category} onChange={(e) => setQuery({ category: e.target.value })}>
+          <option value="">All categories</option>
+          {Object.entries(REPORT_CATEGORY_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+        </Select>
+      </Card>
+
+      {loading && !data && <PageLoader label="Loading reports…" withHeader={false} />}
+      {error && <ErrorState error={error} onRetry={reload} />}
+      {data && data.data.length === 0 && <EmptyState title="No reports found" description={status === 'open' ? 'No citizen report is waiting for PACC.' : 'Try other filters.'} />}
+      {data && data.data.length > 0 && (
+        <Card className={`overflow-hidden ${loading ? 'opacity-60' : ''}`}>
+          <ul className="divide-y divide-slate-100">
+            {data.data.map((r) => (
+              <li key={r.id} className="px-5 py-4 text-sm">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-semibold text-slate-900">{date(r.submitted_on)}</span>
+                  <Pill className={STATUS_CLS[r.status]}>{REPORT_STATUS_LABELS[r.status] || r.status}</Pill>
+                  {r.outcome && <Pill>{REPORT_OUTCOME_LABELS[r.outcome] || r.outcome}</Pill>}
+                  <Pill className="bg-white ring-1 ring-inset ring-slate-200">{REPORT_CATEGORY_LABELS[r.category] || r.category}</Pill>
+                  {r.photo_count > 0 && <span className="inline-flex items-center gap-1 text-xs text-slate-500"><Images className="h-3.5 w-3.5" aria-hidden />{r.photo_count} photo{r.photo_count === 1 ? '' : 's'}</span>}
+                </div>
+                <p className="mt-1.5 line-clamp-3 whitespace-pre-line break-words text-slate-700">{r.description}</p>
+                <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+                  {r.project_id ? (
+                    <Link to={`/pacc/projects/${r.project_id}`} className="font-semibold text-brand-700 hover:underline">
+                      <span className="font-mono">{r.project_code}</span> {r.project_name}
+                    </Link>
+                  ) : (
+                    <span className="text-slate-500"><span className="font-mono">{r.project_code}</span> {r.project_name}</span>
+                  )}
+                  {r.case_id && (
+                    <Link to={`/pacc/cases/${r.case_id}`} className="inline-flex items-center gap-1 font-semibold text-brand-700 hover:underline">
+                      <FolderOpen className="h-3.5 w-3.5" aria-hidden /> Attached to a case
+                    </Link>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+          <Pagination page={data.page} pageSize={data.pageSize} total={data.total} onChange={(n) => setQuery({ page: n })} />
+        </Card>
+      )}
+    </>
+  );
+}

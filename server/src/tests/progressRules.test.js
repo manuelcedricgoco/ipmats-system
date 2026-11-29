@@ -1,5 +1,5 @@
-// Progress rules (migration 030): sub-activities, reference photos on every report, a Completed
-// project at 99% until the Auditor and PACC verified it, then 100% and locked.
+// Progress rules (migrations 030, 035): phase progress in whole points with 1–3 photos and a note per
+// changed phase, a Completed project at 99% until the Auditor and PACC verified it, then 100% and locked.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { before, describe, it } from 'node:test';
@@ -10,9 +10,13 @@ import {
   COMPLETED_VERIFIED_LABEL,
   behindSchedule,
   completionLabel,
-  computeActivityProgress,
+  computeOverallProgress,
   computeSlippage,
   officialProgress,
+  percentFromPoints,
+  phaseDone,
+  phasePoints,
+  pointsFromPercent,
 } from '../services/completion.js';
 import {
   NOT_COMPLETED_MESSAGE,
@@ -29,14 +33,23 @@ import {
 } from '../services/completionVerification.js';
 import { evaluateProject } from '../services/flagDetection.js';
 import { completionTimestamps } from '../services/projectEvaluation.js';
-import { ACTIVITY_WEIGHTS_MESSAGE, applyProgressUpdate, checkPhasePlan, checkProgressUpdate } from '../services/validationRules.js';
-import { PROGRESS_PHOTOS_MESSAGE, parseJsonPayload, uploadProgressPhotos } from '../middleware/upload.js';
+import {
+  MAX_PHOTOS_PER_PHASE,
+  NO_CHANGE_MESSAGE,
+  applyProgressUpdate,
+  changedPhases,
+  checkPhasePlan,
+  checkProgressUpdate,
+  phaseNoteMessage,
+  phasePhotosMessage,
+} from '../services/validationRules.js';
+import { MAX_REPORT_PHOTOS, REPORT_PHOTOS_LIMIT_MESSAGE, parseJsonPayload, photosByPhase, uploadProgressPhotos } from '../middleware/upload.js';
 import { completionVerification, phasesReplace, progressSubmit } from '../routes/schemas.js';
 import { errorHandler } from '../middleware/errorHandler.js';
 
 const ID = '9f343767-8d98-5863-903c-3bc97288d015';
-const A1 = 'aaaaaaaa-0000-4000-8000-000000000001';
-const A2 = 'aaaaaaaa-0000-4000-8000-000000000002';
+const P1 = 'aaaaaaaa-0000-4000-8000-000000000001';
+const P2 = 'aaaaaaaa-0000-4000-8000-000000000002';
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1]);
 const PDF = Buffer.from('%PDF-1.4 not a photo');
 const messages = (problems) => problems.map((p) => p.message).join(' | ');
@@ -68,8 +81,12 @@ describe('messages and labels', () => {
   it('are exact', () => {
     assert.equal(VERIFIED_LOCK_MESSAGE, "This project's completion was verified; its progress and photos can no longer change.");
     assert.equal(PACC_OPEN_CASE_MESSAGE, 'Close the PACC case before verifying completion.');
-    assert.equal(PROGRESS_PHOTOS_MESSAGE, 'Attach 1 to 5 reference photos.');
-    assert.equal(ACTIVITY_WEIGHTS_MESSAGE, 'Sub-activity weights in a phase must add up to 100.');
+    assert.equal(REPORT_PHOTOS_LIMIT_MESSAGE, 'At most 15 photos per report: report fewer phases at a time.');
+    assert.equal(NO_CHANGE_MESSAGE, 'Change the points of at least one phase.');
+    assert.equal(phasePhotosMessage('Site Preparation'), 'Attach 1 to 3 photos that show the work done in "Site Preparation".');
+    assert.equal(phaseNoteMessage('Site Preparation'), 'Say what was finished in "Site Preparation" (at least 5 characters).');
+    assert.equal(MAX_PHOTOS_PER_PHASE, 3);
+    assert.equal(MAX_REPORT_PHOTOS, 15);
     assert.equal(NOT_COMPLETED_MESSAGE, 'Only a completed project can be verified.');
     assert.equal(COMPLETED_AWAITING_LABEL, 'Completed – awaiting verification');
     assert.equal(COMPLETED_VERIFIED_LABEL, 'Completed – verified');
@@ -89,12 +106,12 @@ describe('officialProgress', () => {
   it('caps at 99 until verified', () => {
     assert.equal(officialProgress(100, null), 99);
     assert.equal(officialProgress(99.5, undefined), 99);
-    assert.equal(officialProgress(42.125, null), 42.13);
+    assert.equal(officialProgress(42.4, null), 42); // whole numbers (035)
     assert.equal(officialProgress(0, null), 0);
   });
   it('is the computed value once verified', () => {
     assert.equal(officialProgress(100, '2026-11-28T00:00:00Z'), 100);
-    assert.equal(officialProgress(64.5, '2026-11-28T00:00:00Z'), 64.5);
+    assert.equal(officialProgress(64, '2026-11-28T00:00:00Z'), 64);
   });
   it('is used by every writer of overall_progress', () => {
     const phases = readFileSync(new URL('../controllers/phasesController.js', import.meta.url), 'utf8');
@@ -135,7 +152,7 @@ describe('slippage of a Completed project is 0', () => {
   });
   it('behindSchedule (planned − overall from a stored row) is 0 when Completed', () => {
     assert.equal(behindSchedule({ status: 'completed', overall_progress: 99, planned_progress: 100 }), 0);
-    assert.equal(behindSchedule({ status: 'delayed', overall_progress: 40.5, planned_progress: 60 }), 19.5);
+    assert.equal(behindSchedule({ status: 'delayed', overall_progress: 40, planned_progress: 60 }), 20);
     assert.equal(behindSchedule({ status: 'ongoing', overall_progress: 80, planned_progress: 70 }), -10);
     assert.equal(behindSchedule(null), 0);
   });
@@ -387,14 +404,14 @@ describe('verification routes', () => {
     handlers[1]({ user: user(r) }, {}, (e) => { out = e ?? null; });
     return out?.status === 403;
   };
-  it('the Auditor verifies a project; nobody else on that route (contractors, Personnel, Admin, PACC)', () => {
+  it('the Auditor verifies a project; nobody else on that route (Personnel, Admin, PACC)', () => {
     const h = guardOf(routers.audit, 'post', '/projects/:id/completion-verification');
     assert.equal(refusedAs(h, 'auditor'), false);
-    for (const r of ['contractor', 'dpwh_personnel', 'admin', 'pacc']) assert.equal(refusedAs(h, r), true, r);
+    for (const r of ['dpwh_personnel', 'admin', 'pacc']) assert.equal(refusedAs(h, r), true, r);
   });
-  it('staff and contractors read the state', () => {
+  it('staff read the state', () => {
     const h = guardOf(routers.audit, 'get', '/projects/:id/completion-verification');
-    for (const r of ['auditor', 'dpwh_personnel', 'admin', 'contractor']) assert.equal(refusedAs(h, r), false, r);
+    for (const r of ['auditor', 'dpwh_personnel', 'admin']) assert.equal(refusedAs(h, r), false, r);
     assert.equal(refusedAs(h, 'pacc'), true);
   });
   it('PACC verifies under /pacc (every /pacc route needs the PACC role)', () => {
@@ -415,134 +432,138 @@ describe('verification routes', () => {
 // ---------------------------------------------------------------------------
 // Sub-activities
 // ---------------------------------------------------------------------------
-describe('computeActivityProgress', () => {
-  it('Σ(weight × accomplishment) ÷ 100, to 2 decimals', () => {
-    assert.equal(computeActivityProgress([{ weight: 30, accomplishment: 100 }, { weight: 70, accomplishment: 50 }]), 65);
-    assert.equal(computeActivityProgress([{ weight: 33.33, accomplishment: 10 }, { weight: 66.67, accomplishment: 15 }]), 13.33);
-    assert.equal(computeActivityProgress([{ weight: 50, accomplishment: 100 }, { weight: 50, accomplishment: 100 }]), 100);
-  });
-});
-
-describe('checkPhasePlan with sub-activities', () => {
-  const project = { notice_to_proceed: '2026-03-01', target_completion_date: '2026-12-31' };
-  const phase = (activities, over = {}) => ({ sequence_no: 1, name: 'Earthworks', weight: 100, activities, ...over });
-  it('accepts weights that total 100 (± 0.01)', () => {
-    assert.deepEqual(checkPhasePlan({ project, phases: [phase([{ name: 'Excavation', weight: 60 }, { name: 'Embankment', weight: 40 }])] }), []);
-    assert.deepEqual(checkPhasePlan({ project, phases: [phase([{ name: 'A1', weight: 33.33 }, { name: 'A2', weight: 33.33 }, { name: 'A3', weight: 33.33 }])] }), []);
-    assert.deepEqual(checkPhasePlan({ project, phases: [phase([])] }), []);
-    assert.deepEqual(checkPhasePlan({ project, phases: [phase(undefined)] }), []);
-  });
-  it('refuses weights that do not, with the exact message', () => {
-    const problems = checkPhasePlan({ project, phases: [phase([{ name: 'Excavation', weight: 60 }, { name: 'Embankment', weight: 30 }])] });
-    assert.deepEqual(problems, [{ field: 'phases.0.activities', message: ACTIVITY_WEIGHTS_MESSAGE }]);
-  });
-  it('refuses two sub-activities with the same name in a phase', () => {
-    assert.match(messages(checkPhasePlan({ project, phases: [phase([{ name: 'Excavation', weight: 50 }, { name: ' excavation ', weight: 50 }])] })), /same name/);
-  });
-  it("refuses another phase's sub-activity, and removing one with reported work", () => {
-    const existing = [{ id: 'p1', name: 'Earthworks', accomplishment: 30 }];
-    const existingActivities = [
-      { id: A1, phase_id: 'p1', name: 'Excavation', accomplishment: 50 },
-      { id: A2, phase_id: 'other', name: 'Elsewhere', accomplishment: 0 },
+// ---------------------------------------------------------------------------
+// 035: phase progress in whole points
+// ---------------------------------------------------------------------------
+describe('points', () => {
+  it('overall progress is the sum of the points (a whole number)', () => {
+    const phases = [
+      { weight: 15, points: 8 },
+      { weight: 20, points: 20 },
+      { weight: 65, points: 0 },
     ];
-    const keepOther = checkPhasePlan({ project, phases: [phase([{ id: A2, name: 'Elsewhere', weight: 100 }], { id: 'p1' })], existing, existingActivities });
-    assert.match(messages(keepOther), /does not belong/);
-    assert.match(messages(keepOther), /"Excavation" already has 50% reported and cannot be removed/);
-    // removing every sub-activity is allowed: the phase keeps its %
-    assert.deepEqual(checkPhasePlan({ project, phases: [phase([], { id: 'p1' })], existing, existingActivities }), []);
+    assert.equal(computeOverallProgress(phases), 28);
+    assert.equal(computeOverallProgress([]), 0);
+    assert.equal(computeOverallProgress([{ weight: 60, points: 60 }, { weight: 40, points: 40 }]), 100);
   });
-  it('the schema: at most 20 per phase, name 2–120, weight above 0 and at most 100', () => {
-    const plan = (activities) => ({ phases: [{ sequence_no: 1, name: 'Earthworks', weight: 100, activities }] });
-    assert.equal(phasesReplace.safeParse(plan([{ name: 'Excavation', weight: 100 }])).success, true);
-    assert.equal(phasesReplace.safeParse(plan([{ name: 'E', weight: 100 }])).success, false);
-    assert.equal(phasesReplace.safeParse(plan([{ name: 'Excavation', weight: 0 }])).success, false);
-    assert.equal(phasesReplace.safeParse(plan([{ name: 'Excavation', weight: 101 }])).success, false);
-    assert.equal(phasesReplace.safeParse(plan(Array.from({ length: 21 }, (_, i) => ({ name: `A${i}x`, weight: 1 })))).success, false);
+  it('a row without points takes them from its % (as the database did in 035)', () => {
+    assert.equal(pointsFromPercent(15, 53.33), 8);
+    assert.equal(pointsFromPercent(20, 100), 20);
+    assert.equal(pointsFromPercent(65, 99.9), 64); // below 100% stays below the weight
+    assert.equal(pointsFromPercent(1, 60), 0);
+    assert.equal(pointsFromPercent(10, 0), 0);
+    assert.equal(phasePoints({ weight: 15, accomplishment: 53.33 }), 8);
+    assert.equal(phasePoints({ weight: 15, points: 3, accomplishment: 99 }), 3);
+  });
+  it('the % follows the points, and a phase is done when all its points are', () => {
+    assert.equal(percentFromPoints(8, 15), 53.33);
+    assert.equal(percentFromPoints(15, 15), 100);
+    assert.equal(percentFromPoints(0, 0), 0);
+    assert.equal(phaseDone({ weight: 15, points: 15 }), true);
+    assert.equal(phaseDone({ weight: 15, points: 14 }), false);
   });
 });
 
-describe('progress with sub-activities', () => {
+describe('checkPhasePlan (points)', () => {
+  const project = { notice_to_proceed: '2026-03-01', target_completion_date: '2026-12-31' };
+  const plan = (over = []) => [
+    { sequence_no: 1, name: 'Site Preparation', weight: 15, ...over[0] },
+    { sequence_no: 2, name: 'Main Works', weight: 85, ...over[1] },
+  ];
+  it('whole weights totalling 100', () => {
+    assert.deepEqual(checkPhasePlan({ project, phases: plan() }), []);
+    assert.deepEqual(messages(checkPhasePlan({ project, phases: plan([{ weight: 10 }]) })), 'Phase weights must total 100 points (currently 95).');
+  });
+  it('a weight cannot go below the points already done; a phase with points cannot be removed', () => {
+    const existing = [{ id: P1, name: 'Site Preparation', weight: 15, points: 12 }, { id: P2, name: 'Old', weight: 85, points: 5 }];
+    const low = checkPhasePlan({ project, phases: plan([{ id: P1, weight: 10 }, { weight: 90 }]), existing });
+    assert.match(messages(low), /"Site Preparation" already has 12 points done, so its weight cannot be lower than 12\./);
+    assert.match(messages(low), /"Old" already has 5 points done and cannot be removed\./);
+    assert.deepEqual(checkPhasePlan({ project, phases: plan([{ id: P1, weight: 12 }, { id: P2, weight: 88 }]), existing }), []);
+  });
+  it('the schema: whole weights 1–100, no sub-activities', () => {
+    const one = (weight) => ({ phases: [{ sequence_no: 1, name: 'Earthworks', weight }] });
+    assert.equal(phasesReplace.safeParse(one(100)).success, true);
+    assert.equal(phasesReplace.parse(one('40')).phases[0].weight, 40);
+    for (const w of [0, 101, 12.5]) assert.equal(phasesReplace.safeParse(one(w)).success, false, String(w));
+    assert.equal(phasesReplace.parse({ phases: [{ sequence_no: 1, name: 'Earthworks', weight: 100, activities: [{ name: 'x', weight: 1 }] }] }).phases[0].activities, undefined);
+  });
+});
+
+describe('checkProgressUpdate (points, a note and 1–3 photos per changed phase)', () => {
   const project = { notice_to_proceed: '2026-03-01' };
   const NOW = '2026-11-18';
   const phases = [
-    { id: 'p1', name: 'Earthworks', weight: 40, accomplishment: 50, actual_start: '2026-03-02' },
-    { id: 'p2', name: 'Concreting', weight: 60, accomplishment: 10, actual_start: '2026-05-02' },
+    { id: P1, name: 'Site Preparation', weight: 15, points: 5, actual_start: '2026-03-02' },
+    { id: P2, name: 'Main Works', weight: 85, points: 0 },
   ];
-  const activities = [
-    { id: A1, phase_id: 'p1', name: 'Excavation', weight: 50, accomplishment: 80 },
-    { id: A2, phase_id: 'p1', name: 'Embankment', weight: 50, accomplishment: 20 },
-  ];
-  const check = (u) => checkProgressUpdate({ project, phases, activities, update: { report_date: '2026-11-15', description: 'Work on site', ...u }, now: NOW });
+  const photos = (entries) => new Map(entries);
+  const check = (u, counts = photos([[P1, 1]])) => checkProgressUpdate({ project, phases, update: { report_date: '2026-11-15', ...u }, photoCounts: counts, now: NOW });
+  const up = (over = {}) => ({ phase_id: P1, points: 8, note: 'Cleared and grubbed the site.', ...over });
 
-  it("the phase's % is the weighted sub-activity %; sub-activities not listed keep their value", () => {
-    const { phaseValues, activityValues } = applyProgressUpdate({
-      phases,
-      activities,
-      update: { phases: [{ phase_id: 'p1', activities: [{ activity_id: A2, accomplishment: 60 }] }, { phase_id: 'p2', accomplishment: 25 }] },
-    });
-    assert.equal(phaseValues.get('p1'), 70);
-    assert.equal(phaseValues.get('p2'), 25);
-    assert.equal(activityValues.get(A1), 80);
-    assert.equal(activityValues.get(A2), 60);
+  it('accepts a changed phase with its note and 1–3 photos', () => {
+    assert.deepEqual(check({ phases: [up()] }), []);
+    assert.deepEqual(check({ phases: [up()] }, photos([[P1, 3]])), []);
   });
-  it('accepts sub-activity values, and an accomplishment equal to the computed one', () => {
-    assert.deepEqual(check({ phases: [{ phase_id: 'p1', activities: [{ activity_id: A2, accomplishment: 60 }] }] }), []);
-    assert.deepEqual(check({ phases: [{ phase_id: 'p1', accomplishment: 70, activities: [{ activity_id: A2, accomplishment: 60 }] }] }), []);
+  it('the points after an update, and what changed', () => {
+    const update = { phases: [up(), { phase_id: P2, points: 0 }] };
+    assert.equal(applyProgressUpdate({ phases, update }).get(P1), 8);
+    assert.equal(applyProgressUpdate({ phases, update }).get(P2), 0);
+    assert.deepEqual(changedPhases({ phases, update }).map((c) => [c.phase.id, c.from, c.to, c.note]), [[P1, 5, 8, 'Cleared and grubbed the site.']]);
   });
-  it('a phase with sub-activities cannot be set directly', () => {
-    assert.match(messages(check({ phases: [{ phase_id: 'p1', accomplishment: 90 }] })), /"Earthworks" has sub-activities: its accomplishment is computed from them \(50%\)/);
+  it('a changed phase needs a note and 1–3 photos', () => {
+    assert.match(messages(check({ phases: [up({ note: 'ok' })] })), /Say what was finished in "Site Preparation"/);
+    assert.match(messages(check({ phases: [up()] }, photos([]))), /Attach 1 to 3 photos that show the work done in "Site Preparation"/);
+    assert.match(messages(check({ phases: [up()] }, photos([[P1, 4]]))), /Attach 1 to 3 photos/);
   });
-  it("refuses another phase's sub-activity, a repeated one, and a lower value without remarks", () => {
-    assert.match(messages(check({ phases: [{ phase_id: 'p2', accomplishment: 20, activities: [{ activity_id: A1, accomplishment: 90 }] }] })), /has no sub-activities/);
-    assert.match(messages(check({ phases: [{ phase_id: 'p1', activities: [{ activity_id: A1, accomplishment: 90 }, { activity_id: A1, accomplishment: 95 }] }] })), /listed twice/);
-    assert.match(messages(check({ phases: [{ phase_id: 'p1', activities: [{ activity_id: A1, accomplishment: 70 }] }] })), /"Excavation" is lower than the last report \(80%\)/);
-    assert.deepEqual(check({ remarks: 'Corrected the excavation volume after the survey.', phases: [{ phase_id: 'p1', activities: [{ activity_id: A1, accomplishment: 70 }, { activity_id: A2, accomplishment: 40 }] }] }), []);
+  it('photos only for changed phases of this project', () => {
+    assert.match(messages(check({ phases: [up()] }, photos([[P1, 1], [P2, 1]]))), /"Main Works" did not change: photos are only for phases whose points changed\./);
+    assert.match(messages(check({ phases: [up()] }, photos([[P1, 1], [ID, 1]]))), /does not belong to this project/);
   });
-  it('a phase without sub-activities still needs its accomplishment', () => {
-    assert.match(messages(check({ phases: [{ phase_id: 'p2' }] })), /Enter the accomplishment of "Concreting"/);
+  it('points from 0 to the weight; fewer points need remarks', () => {
+    assert.match(messages(check({ phases: [up({ points: 16 })] })), /"Site Preparation" has 15 points: enter 0 to 15\./);
+    assert.match(messages(check({ phases: [up({ points: 3 })] })), /lower than the last report \(5 \/ 15\)/);
+    assert.deepEqual(check({ remarks: 'Corrected after the site survey.', phases: [up({ points: 3 })] }), []);
   });
-  it('an actual end date needs the computed 100%', () => {
-    assert.match(messages(check({ phases: [{ phase_id: 'p1', actual_end: '2026-11-15', activities: [{ activity_id: A1, accomplishment: 100 }] }] })), /only have an actual end date when it is 100% complete/);
-    assert.deepEqual(
-      check({ phases: [{ phase_id: 'p1', actual_end: '2026-11-15', activities: [{ activity_id: A1, accomplishment: 100 }, { activity_id: A2, accomplishment: 100 }] }] }),
-      [],
-    );
+  it('a report changes at least one phase (or records the completion date)', () => {
+    assert.deepEqual(messages(check({ phases: [{ phase_id: P1, points: 5 }] }, photos([]))), NO_CHANGE_MESSAGE);
+    assert.deepEqual(messages(check({ phases: [] }, photos([]))), NO_CHANGE_MESSAGE);
+  });
+  it('an actual end date and the completion date need every point done', () => {
+    assert.match(messages(check({ phases: [up({ actual_end: '2026-11-15' })] })), /only have an actual end date when all its points are done/);
+    assert.deepEqual(check({ phases: [up({ points: 15, actual_end: '2026-11-15' })] }), []);
+    assert.match(messages(check({ actual_completion_date: '2026-11-15', phases: [up({ points: 15 })] })), /every phase has all its points done/);
+  });
+  it('the schema: whole points, an optional note, no description', () => {
+    const base = { report_date: '2026-11-15', phases: [{ phase_id: ID, points: 8, note: 'Cleared the site.' }] };
+    assert.equal(progressSubmit.safeParse(base).success, true);
+    assert.equal(progressSubmit.parse({ ...base, phases: [{ phase_id: ID, points: '8' }] }).phases[0].points, 8);
+    for (const points of [-1, 8.5, 101]) assert.equal(progressSubmit.safeParse({ ...base, phases: [{ phase_id: ID, points }] }).success, false, String(points));
+    assert.equal(progressSubmit.safeParse({ ...base, phases: [{ phase_id: ID, points: 8, note: 'x'.repeat(501) }] }).success, false);
+    assert.equal(progressSubmit.parse({ ...base, description: 'ignored' }).description, undefined);
   });
 });
 
-// ---------------------------------------------------------------------------
-// The progress report: description + 1–5 reference photos (multipart)
-// ---------------------------------------------------------------------------
-describe('progressSubmit schema', () => {
-  const base = { report_date: '2026-11-15', phases: [{ phase_id: ID, accomplishment: 40 }] };
-  it('needs a description of 10–2000 characters', () => {
-    assert.equal(progressSubmit.safeParse(base).success, false);
-    assert.equal(progressSubmit.safeParse({ ...base, description: 'Too short' }).success, false);
-    assert.equal(progressSubmit.safeParse({ ...base, description: 'Excavated 120 m of the drainage canal.' }).success, true);
-    assert.equal(progressSubmit.safeParse({ ...base, description: 'x'.repeat(2001) }).success, false);
+describe('report photos', () => {
+  it('each really a JPEG, PNG or WebP', () => {
+    assert.deepEqual(phasesController.photoFormats([{ buffer: JPEG }, { buffer: JPEG }]), ['jpeg', 'jpeg']);
+    assert.throws(() => phasesController.photoFormats([{ buffer: JPEG }, { buffer: PDF }]), (e) => e.status === 400 && /not a JPEG, PNG or WebP/.test(e.message));
   });
-  it('takes per-activity values (and no phase % for such a phase)', () => {
-    const r = progressSubmit.safeParse({ ...base, description: 'Excavated 120 m of the drainage canal.', phases: [{ phase_id: ID, activities: [{ activity_id: A1, accomplishment: 55 }] }] });
-    assert.equal(r.success, true);
-    assert.equal(r.data.phases[0].accomplishment, undefined);
-    assert.equal(progressSubmit.safeParse({ ...base, description: 'Excavated 120 m.', phases: [{ phase_id: ID, activities: [{ activity_id: A1, accomplishment: 120 }] }] }).success, false);
+  it('grouped by their phase field', () => {
+    const byPhase = photosByPhase([
+      { fieldname: `photos_${P1}` },
+      { fieldname: `photos_${P1.toUpperCase()}` },
+      { fieldname: `photos_${P2}` },
+      { fieldname: 'photos' },
+    ]);
+    assert.deepEqual([...byPhase].map(([k, v]) => [k, v.length]), [[P1, 2], [P2, 1]]);
   });
-});
-
-describe('checkReferencePhotos', () => {
-  it('1 to 5 photos, each really a JPEG, PNG or WebP', () => {
-    const photo = { buffer: JPEG };
-    for (const files of [undefined, [], Array.from({ length: 6 }, () => photo)]) {
-      assert.throws(() => phasesController.checkReferencePhotos(files), (e) => e.status === 400 && e.message === PROGRESS_PHOTOS_MESSAGE);
-    }
-    assert.deepEqual(phasesController.checkReferencePhotos([photo, photo]), ['jpeg', 'jpeg']);
-    assert.throws(() => phasesController.checkReferencePhotos([photo, { buffer: PDF }]), (e) => e.status === 400 && /not a JPEG, PNG or WebP/.test(e.message));
-  });
-  it('photos are stored as uploaded (no re-encoding) under <project>/<report>/<uuid>.<ext> in progress-photos', () => {
+  it('are stored as uploaded (no re-encoding) under <project>/<report>/<uuid>.<ext> in progress-photos, with their phase', () => {
     const src = readFileSync(new URL('../controllers/phasesController.js', import.meta.url), 'utf8');
     assert.equal(phasesController.PHOTO_BUCKET, 'progress-photos');
-    assert.match(src, /const path = `\$\{projectId\}\/\$\{reportId\}\/\$\{randomUUID\(\)\}\.\$\{EXT\[formats\[i\]\]\}`;/);
+    assert.match(src, /const path = `\$\{projectId\}\/\$\{reportId\}\/\$\{randomUUID\(\)\}\.\$\{EXT\[format\]\}`;/);
     assert.match(src, /upload\(path, file\.buffer, /);
+    assert.match(src, /phase_id: s\.phaseId, storage_path: s\.path/);
     assert.doesNotMatch(src, /sharp/);
     // a failure removes the stored files and the report
     assert.match(src, /await adminClient\.storage\.from\(PHOTO_BUCKET\)\.remove\(stored\.map\(\(s\) => s\.path\)\);\s+if \(reportSaved\) await adminClient\.from\('progress_updates'\)\.delete\(\)\.eq\('id', reportId\);/);
@@ -557,41 +578,45 @@ describe('the multipart contract', () => {
     a.use(errorHandler);
     return a;
   };
-  const payload = JSON.stringify({ report_date: '2026-11-15', description: 'Excavated 120 m of the drainage canal.', phases: [] });
+  const payload = JSON.stringify({ report_date: '2026-11-15', remarks: 'Rain in the afternoon.', phases: [] });
+  const field = `photos_${P1}`;
 
-  it('fields as JSON in "payload", photos in "photos"', async () => {
-    const res = await request(app()).post('/r').field('payload', payload).attach('photos', JPEG, { filename: 'a.jpg', contentType: 'image/jpeg' }).attach('photos', JPEG, { filename: 'b.jpg', contentType: 'image/jpeg' });
+  it('fields as JSON in "payload", photos in "photos_<phase id>"', async () => {
+    const res = await request(app()).post('/r').field('payload', payload).attach(field, JPEG, { filename: 'a.jpg', contentType: 'image/jpeg' }).attach(`photos_${P2}`, JPEG, { filename: 'b.jpg', contentType: 'image/jpeg' });
     assert.equal(res.status, 200);
-    assert.equal(res.body.body.description, 'Excavated 120 m of the drainage canal.');
+    assert.equal(res.body.body.remarks, 'Rain in the afternoon.');
     assert.deepEqual(res.body.files, ['a.jpg', 'b.jpg']);
   });
-  it('more than 5 photos: 400 "Attach 1 to 5 reference photos."', async () => {
+  it('a photo outside a phase field is refused', async () => {
+    const res = await request(app()).post('/r').field('payload', payload).attach('photos', JPEG, { filename: 'a.jpg', contentType: 'image/jpeg' });
+    assert.equal(res.status, 400);
+    assert.match(res.body.error.message, /field of its phase/);
+  });
+  it('more than 15 photos: 400', async () => {
     let r = request(app()).post('/r').field('payload', payload);
-    for (let i = 0; i < 6; i += 1) r = r.attach('photos', JPEG, { filename: `${i}.jpg`, contentType: 'image/jpeg' });
+    for (let i = 0; i < 16; i += 1) r = r.attach(field, JPEG, { filename: `${i}.jpg`, contentType: 'image/jpeg' });
     const res = await r;
     assert.equal(res.status, 400);
-    assert.equal(res.body.error.message, PROGRESS_PHOTOS_MESSAGE);
+    assert.equal(res.body.error.message, REPORT_PHOTOS_LIMIT_MESSAGE);
   });
   it('a non-image file type is refused', async () => {
-    const res = await request(app()).post('/r').field('payload', payload).attach('photos', PDF, { filename: 'a.pdf', contentType: 'application/pdf' });
+    const res = await request(app()).post('/r').field('payload', payload).attach(field, PDF, { filename: 'a.pdf', contentType: 'application/pdf' });
     assert.equal(res.status, 400);
     assert.match(res.body.error.message, /not a JPEG, PNG or WebP/);
   });
   it('a missing or malformed payload is a 400', async () => {
-    assert.equal((await request(app()).post('/r').attach('photos', JPEG, { filename: 'a.jpg', contentType: 'image/jpeg' })).status, 400);
+    assert.equal((await request(app()).post('/r').attach(field, JPEG, { filename: 'a.jpg', contentType: 'image/jpeg' })).status, 400);
     const bad = await request(app()).post('/r').field('payload', '{nope');
     assert.equal(bad.status, 400);
     assert.match(bad.body.error.message, /not valid JSON/);
     assert.equal((await request(app()).post('/r').field('payload', '[1,2]')).status, 400);
   });
-  it('the route order: company, lock, upload, payload, validation, completion check, controller', () => {
+  it('the route order: lock, upload, payload, validation, controller', () => {
     const layer = routers.progress.stack.find((l) => l.route?.path === '/projects/:id/progress' && l.route.methods.post);
     const names = layer.route.stack.map((s) => s.handle);
     const at = (fn) => names.indexOf(fn);
-    assert.ok(at(role.requireOwnProject) < at(role.requireUnlockedProject));
     assert.ok(at(role.requireUnlockedProject) < at(uploadProgressPhotos));
     assert.equal(names[at(uploadProgressPhotos) + 1], parseJsonPayload);
-    assert.equal(names.at(-2), role.refuseContractorCompletion);
   });
 });
 
@@ -770,19 +795,6 @@ describe('finalizeCompletionIfReady', () => {
   });
 });
 
-describe('percentages are stored to 2 decimals', () => {
-  it('weights and accomplishments are rounded before the range check', () => {
-    const plan = phasesReplace.parse({ phases: [{ sequence_no: 1, name: 'Earthworks', weight: '33.333', activities: [{ name: 'Excavation', weight: 66.666 }] }] });
-    assert.equal(plan.phases[0].weight, 33.33);
-    assert.equal(plan.phases[0].activities[0].weight, 66.67);
-    assert.equal(phasesReplace.safeParse({ phases: [{ sequence_no: 1, name: 'Earthworks', weight: 0.004 }] }).success, false);
-    const report = progressSubmit.parse({ report_date: '2026-11-15', description: 'Excavated 120 m of the canal.', phases: [{ phase_id: ID, accomplishment: '55.555', activities: [{ activity_id: A1, accomplishment: 100.004 }] }] });
-    assert.equal(report.phases[0].accomplishment, 55.56);
-    assert.equal(report.phases[0].activities[0].accomplishment, 100);
-    assert.equal(progressSubmit.safeParse({ report_date: '2026-11-15', description: 'Excavated 120 m of the canal.', phases: [{ phase_id: ID, accomplishment: 100.01 }] }).success, false);
-  });
-});
-
 describe('the 360° photo controller re-checks the lock', () => {
   it('in upload, caption / final and delete', () => {
     const src = readFileSync(new URL('../controllers/imagesController.js', import.meta.url), 'utf8');
@@ -804,37 +816,23 @@ describe('the week 2 seed', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Whole-branch review: a contractor never learns of a PACC case from the verification state
-// ---------------------------------------------------------------------------
-describe('completion verification for a contractor', () => {
-  const PROJECT = { id: ID, project_code: '26OM0001', status: 'completed', completed_at: '2026-11-20T00:00:00Z', completion_verified_at: null };
-  const BOTH = [
-    { id: 'a', verifier_role: 'auditor', decision: 'verified', verifier_name: 'Ana', created_at: '2026-11-21T00:00:00Z' },
-    { id: 'p', verifier_role: 'pacc', decision: 'verified', verified_by: null, verifier_name: 'PACC', created_at: '2026-11-22T00:00:00Z' },
-  ];
-  let stateForViewer;
-  let getCompletionVerification;
-  before(async () => {
-    ({ stateForViewer } = await import('../services/completionVerification.js'));
-    ({ getCompletionVerification } = await import('../controllers/completionController.js'));
+describe('migrations 035 and 036', () => {
+  const m035 = readFileSync(new URL('../../../database/migrations/035_phase_points.sql', import.meta.url), 'utf8').replace(/--.*$/gm, '');
+  const m036 = readFileSync(new URL('../../../database/migrations/036_drop_phase_activities.sql', import.meta.url), 'utf8').replace(/--.*$/gm, '');
+  it('035: points 0 to the weight, whole weights, the % kept by a trigger, report changes and photo phases', () => {
+    assert.match(m035, /alter table public\.project_phases add column if not exists points smallint not null default 0;/);
+    assert.match(m035, /check \(weight = trunc\(weight\)\)/);
+    assert.match(m035, /check \(points >= 0 and points <= weight\)/);
+    assert.match(m035, /create trigger project_phases_points\s+before insert or update on public\.project_phases/);
+    assert.match(m035, /new\.accomplishment := round\(new\.points \* 100\.0 \/ new\.weight, 2\);/);
+    assert.match(m035, /add column if not exists phase_changes jsonb not null default '\[\]'::jsonb;/);
+    assert.match(m035, /add column if not exists phase_id uuid references public\.project_phases \(id\) on delete set null;/);
+    // existing phases get their points before the trigger exists; overall = Σ points, at most 99 until verified
+    assert.ok(m035.indexOf('set points = private.points_from_percent') < m035.indexOf('create trigger project_phases_points'));
+    assert.match(m035, /least\(s\.total, 99\)/);
   });
-
-  it('strips every PACC-case field for a contractor; staff and PACC get them unchanged', () => {
-    const state = verificationState(PROJECT, BOTH, { pacc_case_open: true, awaiting_pacc_case: true, message: 'Recorded. The project becomes verified once its PACC case is closed.' });
-    const out = stateForViewer(state, 'contractor');
-    for (const key of ['pacc_case_open', 'awaiting_pacc_case', 'message']) assert.equal(key in out, false, key);
-    assert.match(JSON.stringify(out), /^(?!.*PACC case).*$/s);
-    assert.equal(out.label, COMPLETED_AWAITING_LABEL);
-    for (const role of ['auditor', 'dpwh_personnel', 'admin', 'pacc']) assert.equal(stateForViewer(state, role), state);
-  });
-
-  it('GET /projects/:id/completion-verification answers a contractor with no PACC-case field', async () => {
-    const db = fakeDb((table) => (table === 'projects' ? [PROJECT] : table === 'completion_verifications' ? BOTH : []));
-    let body;
-    await getCompletionVerification({ params: { id: ID }, db, user: { id: 'c1', role: 'contractor' } }, { json: (b) => (body = b) });
-    for (const key of ['pacc_case_open', 'awaiting_pacc_case', 'message']) assert.equal(key in body.data, false, key);
-    assert.equal(db.calls.some((c) => c.table === 'pacc_cases'), false); // it never even looks at the cases
-    assert.equal(body.data.is_verified, false);
+  it('036 drops the sub-activities after the deploy', () => {
+    assert.match(m036, /drop table if exists public\.phase_activities;/);
+    assert.match(m036, /drop column if exists activity_snapshot;/);
   });
 });

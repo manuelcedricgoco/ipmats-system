@@ -3,160 +3,136 @@ import {
   COMPLETED_AWAITING_LABEL,
   COMPLETED_VERIFIED_LABEL,
   FINALIZING_TEXT,
-  MAX_REFERENCE_PHOTOS,
-  REFERENCE_PHOTOS_MESSAGE,
+  MAX_PHOTOS_PER_PHASE,
+  NO_CHANGE_MESSAGE,
+  REPORT_PHOTOS_LIMIT_MESSAGE,
   VERIFIED_LOCK_MESSAGE,
-  activityProgress,
-  activityWeightTotal,
-  activityWeightsOk,
   addReferencePhotos,
   completionLabel,
   isLocked,
   officialProgress,
+  overallPoints,
+  phaseNoteMessage,
+  phasePhotosMessage,
   phasePlanPayload,
   phasePlanReady,
-  phaseProgress,
-  formRowProgress,
+  planWeightProblem,
+  planWeightTotal,
+  pointsProblem,
+  pointsText,
   progressDecreased,
+  progressFormData,
   progressFormProblem,
   progressFormRows,
   progressPayloadPhases,
   referencePhotoProblem,
+  rowChanged,
   statusLabel,
   verificationCard,
   pointsBehind,
-  rowPointsBehind,
-  weightedProgress,
 } from './progress.js';
 
 describe('pointsBehind (030)', () => {
   it('planned − actual for a project that is not Completed', () => {
     expect(pointsBehind(40, 50)).toBe(10);
     expect(pointsBehind(80, 70, 'ongoing')).toBe(-10);
-    expect(pointsBehind(33.335, 50.001, 'delayed')).toBe(16.67);
+    expect(pointsBehind(33.4, 50, 'delayed')).toBe(17); // whole numbers (035)
   });
   it('0 for a Completed project (99% awaiting verification vs a plan of 100%)', () => {
     expect(pointsBehind(99, 100, 'completed')).toBe(0);
-    expect(rowPointsBehind({ overall_progress: 99, planned_progress: 100, status: 'completed' })).toBe(0);
   });
   it('0 without a plan', () => {
     expect(pointsBehind(20, null)).toBe(0);
-    expect(rowPointsBehind(null)).toBe(0);
   });
 });
 
-describe('sub-activities (030)', () => {
-  const acts = [
-    { name: 'Excavation', weight: 30, accomplishment: 100 },
-    { name: 'Hauling', weight: 70, accomplishment: 50 },
-  ];
-  it('the running weight total and whether it is 100 (± 0.01)', () => {
-    expect(activityWeightTotal(acts)).toBe(100);
-    expect(activityWeightsOk(acts)).toBe(true);
-    expect(activityWeightTotal([{ weight: '33.33' }, { weight: '33.33' }, { weight: '33.33' }])).toBe(99.99);
-    expect(activityWeightsOk([{ weight: '33.33' }, { weight: '33.33' }, { weight: '33.33' }])).toBe(true);
-    expect(activityWeightsOk([{ weight: 40 }, { weight: 50 }])).toBe(false);
-    expect(activityWeightsOk([])).toBe(true); // a phase without sub-activities
-  });
-  it('phase % = Σ(weight × accomplishment) ÷ Σ(weight), 2 decimals, each value 0–100', () => {
-    expect(activityProgress(acts)).toBe(65);
-    expect(activityProgress([{ weight: 1, accomplishment: 1 }, { weight: 2, accomplishment: 0 }])).toBe(0.33);
-    expect(activityProgress([{ weight: 50, accomplishment: 150 }, { weight: 50, accomplishment: -5 }])).toBe(50);
-    expect(activityProgress([])).toBe(0);
-  });
-  it('a phase with sub-activities takes its % from them; one without keeps its own', () => {
-    expect(phaseProgress({ accomplishment: 10, activities: acts })).toBe(65);
-    expect(phaseProgress({ accomplishment: 42.5, activities: [] })).toBe(42.5);
-    expect(phaseProgress({ accomplishment: '12' })).toBe(12);
-  });
-  it('overall = phases weighted by their weight', () => {
-    expect(weightedProgress([{ weight: 40, accomplishment: 100 }, { weight: 60, accomplishment: 50 }])).toBe(70);
-    expect(weightedProgress([])).toBe(0);
+describe('points (035)', () => {
+  it('"8 / 15" and the overall as the sum of the points', () => {
+    expect(pointsText(8, 15)).toBe('8 / 15');
+    expect(overallPoints([{ weight: 15, points: 8 }, { weight: 85, points: 20 }])).toBe(28);
+    expect(overallPoints([{ weight: 60, points: 60 }, { weight: 40, points: 40 }])).toBe(100);
+    expect(overallPoints([])).toBe(0);
   });
 });
 
-describe('phase plan payload (030)', () => {
+describe('phase plan (035)', () => {
   const rows = [
-    { id: 'p1', name: ' Earthworks ', weight: '40', planned_start: '2026-01-01', planned_end: '', activities: [{ id: 'a1', name: ' Excavation ', weight: '60' }, { name: 'Hauling', weight: '40' }] },
-    { name: 'Paving', weight: 60, planned_start: '', planned_end: '', activities: [] },
+    { id: 'p1', name: 'Site Preparation', weight: 15, points: 8, planned_start: '2026-03-01', planned_end: '' },
+    { name: 'Main Works', weight: '85', points: 0, planned_start: '', planned_end: '' },
   ];
-  it('sends every phase with its sub-activities in order (no id for new ones)', () => {
+  it('sends every phase in order (no id for new ones, no sub-activities)', () => {
     expect(phasePlanPayload(rows)).toEqual({
       phases: [
-        { id: 'p1', sequence_no: 1, name: 'Earthworks', weight: 40, planned_start: '2026-01-01', planned_end: null, activities: [{ id: 'a1', name: 'Excavation', weight: 60 }, { name: 'Hauling', weight: 40 }] },
-        { sequence_no: 2, name: 'Paving', weight: 60, planned_start: null, planned_end: null, activities: [] },
+        { id: 'p1', sequence_no: 1, name: 'Site Preparation', weight: 15, planned_start: '2026-03-01', planned_end: null },
+        { sequence_no: 2, name: 'Main Works', weight: 85, planned_start: null, planned_end: null },
       ],
     });
   });
-  it('is ready when the phases total 100 and each phase with sub-activities totals 100', () => {
+  it('is ready with whole weights totalling 100, none below its points done', () => {
+    expect(planWeightTotal(rows)).toBe(100);
     expect(phasePlanReady(rows)).toBe(true);
-    expect(phasePlanReady([{ ...rows[0], weight: 30 }, rows[1]])).toBe(false);
-    expect(phasePlanReady([{ ...rows[0], activities: [{ name: 'A', weight: 50 }] }, rows[1]])).toBe(false);
+    expect(phasePlanReady([{ ...rows[0], weight: 14.5 }, { ...rows[1], weight: 85.5 }])).toBe(false);
+    expect(planWeightProblem({ weight: 14.5, points: 0 })).toBe('A whole number from 1 to 100.');
+    expect(planWeightProblem({ weight: 5, points: 8 })).toBe('Already 8 points done: at least 8.');
+    expect(phasePlanReady([{ ...rows[0], weight: 5 }, { ...rows[1], weight: 95 }])).toBe(false);
   });
 });
 
-describe('progress form (030)', () => {
+describe('progress form (035)', () => {
   const phases = [
-    { id: 'p1', name: 'Earthworks', weight: 40, accomplishment: 65, activities: [{ id: 'a1', name: 'Excavation', weight: 30, accomplishment: 100 }, { id: 'a2', name: 'Hauling', weight: 70, accomplishment: 50 }] },
-    { id: 'p2', name: 'Paving', weight: 60, accomplishment: 10, activities: [] },
+    { id: 'p1', name: 'Site Preparation', weight: 15, points: 5 },
+    { id: 'p2', name: 'Main Works', weight: 85, points: 0 },
   ];
-  it('rows keep the last values; phases with sub-activities get activity rows', () => {
-    const rows = progressFormRows(phases);
-    expect(rows[0]).toMatchObject({ phase_id: 'p1', previous: 65, activities: [{ activity_id: 'a1', previous: 100, accomplishment: 100 }, { activity_id: 'a2', previous: 50, accomplishment: 50 }] });
-    expect(rows[1]).toMatchObject({ phase_id: 'p2', previous: 10, accomplishment: 10, activities: [] });
+  const jpg = { name: 'a.jpg', type: 'image/jpeg', size: 1000 };
+  const rows = progressFormRows(phases);
+  const changed = [{ ...rows[0], points: '8', note: 'Cleared the site.', files: [jpg] }, rows[1]];
+
+  it('rows keep the last points', () => {
+    expect(rows[0]).toEqual({ phase_id: 'p1', name: 'Site Preparation', weight: 15, previous: 5, points: 5, note: '', files: [] });
   });
-  it('sends changed sub-activities (never the phase %) and changed phase % values', () => {
-    const rows = progressFormRows(phases);
-    rows[0].activities[1].accomplishment = '80';
-    rows[1].accomplishment = '25.5';
-    expect(progressPayloadPhases(rows)).toEqual([
-      { phase_id: 'p1', activities: [{ activity_id: 'a2', accomplishment: 80 }] },
-      { phase_id: 'p2', accomplishment: 25.5 },
-    ]);
+  it('sends only the changed phases with their points and note', () => {
+    expect(rowChanged(changed[0])).toBe(true);
+    expect(rowChanged(changed[1])).toBe(false);
+    expect(progressPayloadPhases(changed)).toEqual([{ phase_id: 'p1', points: 8, note: 'Cleared the site.' }]);
   });
-  it('sends every phase when nothing changed (a report needs at least one)', () => {
-    expect(progressPayloadPhases(progressFormRows(phases))).toEqual([
-      { phase_id: 'p1', activities: [{ activity_id: 'a1', accomplishment: 100 }, { activity_id: 'a2', accomplishment: 50 }] },
-      { phase_id: 'p2', accomplishment: 10 },
-    ]);
+  it('the multipart body: payload plus each changed phase\'s photos in photos_<id>', () => {
+    const fd = progressFormData({ report_date: '2026-11-15' }, changed);
+    expect(JSON.parse(fd.get('payload'))).toEqual({ report_date: '2026-11-15', phases: [{ phase_id: 'p1', points: 8, note: 'Cleared the site.' }] });
+    expect(fd.getAll('photos_p1')).toHaveLength(1);
+    expect(fd.getAll('photos_p2')).toHaveLength(0);
   });
-  it('the form shows a phase with sub-activities as computed, and spots lower values', () => {
-    const rows = progressFormRows(phases);
-    rows[0].activities[1].accomplishment = 90;
-    expect(formRowProgress(rows[0])).toBe(93);
-    expect(formRowProgress(rows[1])).toBe(10);
-    expect(progressDecreased(rows)).toBe(false);
-    rows[0].activities[0].accomplishment = 90;
-    expect(progressDecreased(rows)).toBe(true);
-    const again = progressFormRows(phases);
-    again[1].accomplishment = 5;
-    expect(progressDecreased(again)).toBe(true);
+  it('the first thing still missing', () => {
+    expect(progressFormProblem({ rows })).toBe(NO_CHANGE_MESSAGE);
+    expect(progressFormProblem({ rows, completionDate: '2026-11-15' })).toBeNull();
+    expect(progressFormProblem({ rows: changed })).toBeNull();
+    expect(progressFormProblem({ rows: [{ ...changed[0], note: 'ok' }, rows[1]] })).toBe(phaseNoteMessage('Site Preparation'));
+    expect(progressFormProblem({ rows: [{ ...changed[0], files: [] }, rows[1]] })).toBe(phasePhotosMessage('Site Preparation'));
+    expect(progressFormProblem({ rows: [{ ...changed[0], points: '16' }, rows[1]] })).toBe('"Site Preparation" has 15 points: enter 0 to 15.');
+    expect(pointsProblem({ ...rows[0], points: '7.5' })).toMatch(/enter 0 to 15/);
+    expect(pointsProblem({ ...rows[0], points: '' })).toMatch(/enter 0 to 15/);
+    const many = Array.from({ length: 6 }, (_, i) => ({ phase_id: `p${i}`, name: `P${i}`, weight: 10, previous: 0, points: 5, note: 'Done work.', files: [jpg, jpg, jpg] }));
+    expect(progressFormProblem({ rows: many })).toBe(REPORT_PHOTOS_LIMIT_MESSAGE);
   });
-  it('needs a description of 10–2000 characters and 1–5 photos', () => {
-    const photo = { type: 'image/jpeg', size: 1000 };
-    expect(progressFormProblem({ description: 'short', files: [photo] })).toBe('Describe the work done in at least 10 characters.');
-    expect(progressFormProblem({ description: 'x'.repeat(2001), files: [photo] })).toBe('The description can be at most 2000 characters.');
-    expect(progressFormProblem({ description: 'Laid the base course', files: [] })).toBe(REFERENCE_PHOTOS_MESSAGE);
-    expect(progressFormProblem({ description: 'Laid the base course', files: Array(6).fill(photo) })).toBe(REFERENCE_PHOTOS_MESSAGE);
-    expect(progressFormProblem({ description: '  Laid the base course ', files: [photo] })).toBeNull();
-    expect(REFERENCE_PHOTOS_MESSAGE).toBe('Attach 1 to 5 reference photos.');
+  it('spots fewer points than the last report', () => {
+    expect(progressDecreased(changed)).toBe(false);
+    expect(progressDecreased([{ ...rows[0], points: 3 }])).toBe(true);
   });
 });
 
-describe('reference photos (030)', () => {
+describe('photos (035)', () => {
   const jpg = (size = 1000) => ({ name: 'a.jpg', type: 'image/jpeg', size });
   it('JPEG, PNG or WebP up to 10 MB', () => {
     expect(referencePhotoProblem(jpg())).toBeNull();
     expect(referencePhotoProblem({ type: 'image/webp', size: 10 * 1024 * 1024 })).toBeNull();
     expect(referencePhotoProblem({ type: 'image/gif', size: 10 })).toBe('The file is not a JPEG, PNG or WebP image.');
-    expect(referencePhotoProblem(jpg(10 * 1024 * 1024 + 1))).toBe('Each reference photo can be at most 10 MB.');
+    expect(referencePhotoProblem(jpg(10 * 1024 * 1024 + 1))).toBe('Each photo can be at most 10 MB.');
   });
-  it('adds good files up to 5 and says why others were left out', () => {
+  it('adds good files up to 3 per phase and says why others were left out', () => {
+    expect(MAX_PHOTOS_PER_PHASE).toBe(3);
     expect(addReferencePhotos([], [jpg(), { type: 'text/plain', size: 1 }])).toEqual({ files: [jpg()], error: 'The file is not a JPEG, PNG or WebP image.' });
-    const four = Array(4).fill(jpg());
-    const out = addReferencePhotos(four, [jpg(), jpg()]);
-    expect(out.files).toHaveLength(MAX_REFERENCE_PHOTOS);
-    expect(out.error).toBe(REFERENCE_PHOTOS_MESSAGE);
+    const out = addReferencePhotos([jpg(), jpg()], [jpg(), jpg()]);
+    expect(out.files).toHaveLength(3);
+    expect(out.error).toBe('At most 3 photos.');
     expect(addReferencePhotos([jpg()], [jpg()]).error).toBeNull();
   });
 });
@@ -178,7 +154,7 @@ describe('completion labels and lock (030)', () => {
   it('the overall shown is at most 99 until verified', () => {
     expect(officialProgress(100, null)).toBe(99);
     expect(officialProgress(99.5, null)).toBe(99);
-    expect(officialProgress(64.444, null)).toBe(64.44);
+    expect(officialProgress(64.4, null)).toBe(64);
     expect(officialProgress(100, '2026-11-28T00:00:00Z')).toBe(100);
   });
   it('a verified project is locked', () => {

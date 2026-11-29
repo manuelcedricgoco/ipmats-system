@@ -1,8 +1,9 @@
 /**
  * WEEK 2 — Overall project completion (Julina Mae Escabosa, Back-end)
  *
- * Overall completion = Σ(weight × accomplishment) ÷ Σ(weight)
- * e.g. phases 10% @100, 20% @100, 20% @50, 35% @0, 15% @0 → 10 + 20 + 10 = 40%
+ * 035: a phase's weight is its share of the project in points (whole numbers, the weights total
+ * 100) and its progress is the points done ("8 / 15"). Overall completion = Σ points, a whole
+ * number: e.g. phases 10/10, 20/20, 10/20, 0/35, 0/15 → 40%.
  *
  * Pure functions (no database calls) so they are easy to unit test.
  */
@@ -28,21 +29,32 @@ export function addDays(value, days) {
 export const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 const clamp = (n, min = 0, max = 100) => Math.min(max, Math.max(min, n));
 
-/** Weighted overall completion (0–100) of a list of phases. */
+/**
+ * Points from a % (how phases were reported before 035; the database does the same,
+ * private.points_from_percent): rounded, but a phase below 100% stays below its weight.
+ */
+export function pointsFromPercent(weight, percent) {
+  const w = Number(weight) || 0;
+  const pc = Number(percent) || 0;
+  if (pc >= 100) return w;
+  return Math.max(0, Math.min(Math.round((w * pc) / 100), w - 1));
+}
+
+/** A phase's points done: `points`, or (a row without points) from its %. */
+export const phasePoints = (phase) => (phase?.points != null ? Number(phase.points) : pointsFromPercent(phase?.weight, phase?.accomplishment));
+
+/** A phase's % from its points (2 decimals, as the database keeps project_phases.accomplishment). */
+export const percentFromPoints = (points, weight) => (Number(weight) > 0 ? round2((Number(points) * 100) / Number(weight)) : 0);
+
+/** A phase whose points are all done. */
+export const phaseDone = (phase) => Number(phase?.weight) > 0 && phasePoints(phase) >= Number(phase.weight);
+
+/** Overall completion (0–100, whole number): the points done out of the total weight. */
 export function computeOverallProgress(phases = []) {
   const totalWeight = phases.reduce((s, p) => s + Number(p.weight || 0), 0);
   if (totalWeight <= 0) return 0;
-  const weighted = phases.reduce((s, p) => s + Number(p.weight || 0) * clamp(Number(p.accomplishment || 0)), 0);
-  return round2(clamp(weighted / totalWeight));
-}
-
-/**
- * Progress rules (migration 030). A phase with sub-activities: its accomplishment is the weighted
- * sub-activity accomplishment, Σ(weight × accomplishment) ÷ Σ(weight) (the weights total 100), to
- * 2 decimals. A phase without sub-activities keeps its own %.
- */
-export function computeActivityProgress(activities = []) {
-  return computeOverallProgress(activities);
+  const done = phases.reduce((s, p) => s + phasePoints(p), 0);
+  return Math.round(clamp((done * 100) / totalWeight));
 }
 
 /** Highest overall progress a project shows until the Auditor and PACC have both verified its completion. */
@@ -52,11 +64,11 @@ export const COMPLETED_VERIFIED_LABEL = 'Completed – verified';
 
 /**
  * The overall progress that is stored and shown: min(computed, 99) until the completion is
- * verified (projects.completion_verified_at), then the computed value (100). Used wherever
+ * verified (projects.completion_verified_at), then the computed value (100); whole numbers. Used wherever
  * projects.overall_progress or progress_updates.overall_progress is written.
  */
 export function officialProgress(computed, verifiedAt) {
-  const value = round2(clamp(Number(computed) || 0));
+  const value = Math.round(clamp(Number(computed) || 0));
   return verifiedAt ? value : Math.min(value, UNVERIFIED_PROGRESS_CAP);
 }
 
@@ -76,16 +88,16 @@ function linearPlanned(start, end, today) {
   return e - s <= 0 ? 100 : ((today - s) / (e - s)) * 100;
 }
 
-/** Planned % of one phase on `today` (straight line over its planned window); null without planned dates. */
+/** Planned % of one phase on `today` (straight line over its planned window, whole number); null without planned dates. */
 export function plannedPhaseProgress(phase, todayInput = new Date()) {
   const v = linearPlanned(phase?.planned_start, phase?.planned_end, toDate(todayInput));
-  return v == null ? null : round2(clamp(v));
+  return v == null ? null : Math.round(clamp(v));
 }
 
 /**
  * Where the project should be today according to the plan: each phase's planned
  * window (weighted); without phase dates, a straight line from the Notice to
- * Proceed to the target completion date.
+ * Proceed to the target completion date. A whole number.
  */
 export function computePlannedProgress(project, phases = [], todayInput = new Date()) {
   const today = toDate(todayInput);
@@ -93,16 +105,16 @@ export function computePlannedProgress(project, phases = [], todayInput = new Da
   const totalWeight = dated.reduce((s, p) => s + Number(p.weight || 0), 0);
   if (dated.length && totalWeight > 0) {
     const weighted = dated.reduce((s, p) => s + Number(p.weight) * linearPlanned(p.planned_start, p.planned_end, today), 0);
-    return round2(clamp(weighted / totalWeight));
+    return Math.round(clamp(weighted / totalWeight));
   }
-  return round2(clamp(linearPlanned(project.notice_to_proceed, project.target_completion_date, today) ?? 0));
+  return Math.round(clamp(linearPlanned(project.notice_to_proceed, project.target_completion_date, today) ?? 0));
 }
 
 /**
  * Slippage = actual − planned (negative = behind schedule). A Completed project has no slippage
  * (030: awaiting verification it stores 99% against a plan of 100%, which is not "behind").
  */
-export const computeSlippage = (actual, planned, status = null) => (status === 'completed' ? 0 : round2(Number(actual) - Number(planned)));
+export const computeSlippage = (actual, planned, status = null) => (status === 'completed' ? 0 : Math.round(Number(actual) - Number(planned)));
 
 /**
  * Points behind schedule from a stored project row: planned_progress − overall_progress
@@ -111,7 +123,7 @@ export const computeSlippage = (actual, planned, status = null) => (status === '
  */
 export function behindSchedule(row) {
   if (row?.status === 'completed') return 0;
-  return round2(Number(row?.planned_progress || 0) - Number(row?.overall_progress || 0));
+  return Math.round(Number(row?.planned_progress || 0) - Number(row?.overall_progress || 0));
 }
 
 /** Default phases per project type, used when setting up a plan. Weights total 100. */
@@ -167,13 +179,13 @@ export function daysBetween(from, to) {
 
 /**
  * A project counts as Completed only when
- *   1. every construction phase is at 100%,
+ *   1. every construction phase has all its points done (100%),
  *   2. an actual completion date is recorded, and
  *   3. a final (as-built) 360° image is on file.
  */
 export function detectCompletion({ project, phases = [], images = [] }) {
   const overallProgress = computeOverallProgress(phases);
-  const allPhasesComplete = phases.length > 0 && phases.every((p) => Number(p.accomplishment) >= 100);
+  const allPhasesComplete = phases.length > 0 && phases.every(phaseDone);
   const hasCompletionDate = Boolean(project.actual_completion_date);
   const hasFinalImage = images.some((img) => img.is_final);
   const missing = [];

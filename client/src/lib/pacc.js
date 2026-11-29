@@ -7,6 +7,7 @@ import { WORKSPACE_ROLES } from './constants.js';
 
 /** Why a project is in the PACC inbox (server: services/citizenReports.js referralReasons). */
 export const REFERRAL_LABELS = {
+  system_red: 'System Red (automatic)',
   auditor_red: 'Auditor-confirmed Red',
   citizen_reports: 'Citizen reports (10+)',
   open_case: 'Open case',
@@ -14,6 +15,7 @@ export const REFERRAL_LABELS = {
 
 /** Pill colours for the referral reasons. */
 export const REFERRAL_CLS = {
+  system_red: 'bg-red-600 text-white',
   auditor_red: 'bg-red-50 text-red-800',
   citizen_reports: 'bg-amber-50 text-amber-800',
   open_case: 'bg-brand-50 text-brand-800',
@@ -91,7 +93,7 @@ export function nextCaseStatuses(status) {
 
 export const isClosedCaseStatus = (status) => status === 'resolved' || status === 'dismissed';
 
-/** Where a signed-in account belongs: PACC → /pacc, staff and contractors → /app, anyone else → the public portal. */
+/** Where a signed-in account belongs: PACC → /pacc, staff → /app, anyone else → the public portal. */
 export function homePathForRole(role) {
   if (role === 'pacc') return '/pacc';
   if (WORKSPACE_ROLES.includes(role)) return '/app';

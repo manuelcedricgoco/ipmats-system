@@ -14,8 +14,6 @@ const P_GOOD = '11111111-0000-4000-8000-000000000001';
 const people = {
   personnel: { id: 'per', role: 'dpwh_personnel', profile: { approval_status: 'approved', is_active: true } },
   pacc: { id: 'pac', role: 'pacc', profile: { approval_status: 'approved', is_active: true } },
-  secretRep: { id: 'rep', role: 'contractor', profile: { approval_status: 'approved', is_active: true, contractor_id: SECRET } },
-  orphanRep: { id: 'rep2', role: 'contractor', profile: { approval_status: 'approved', is_active: true, contractor_id: null } },
 };
 
 class Query {
@@ -68,7 +66,6 @@ function seed() {
     // the case of SECRET is not public: pacc_public_status stays null
     projects: staffRows.map(({ pacc_case_status: _c, ...r }) => ({ ...r, pacc_public_status: null })),
     project_pacc_status: staffRows.filter((r) => r.pacc_case_status).map((r) => ({ project_id: r.id, case_status: r.pacc_case_status })),
-    inactiveCompanies: [],
     // the public flag is shown only once reviewed: WATCH's Yellow is still under review
     v_public_projects: [
       { id: P_GOOD, contractor_id: GOOD, public_flag: 'green', pacc_public_status: null, name: 'Road' },
@@ -96,15 +93,7 @@ before(async () => {
   app.use(express.json());
   app.use((req, _res, next) => {
     req.user = people[req.get('x-as')] ?? null;
-    // Reads as the caller: a contractor reads its own company only while the company is active (RLS).
-    const company = req.user?.role === 'contractor' ? req.user.profile.contractor_id : null;
-    req.db = {
-      from: (t) => {
-        if (!company || t !== 'contractors') return new Query(store, t, reads.admin);
-        const view = { ...store, contractors: store.contractors.filter((c) => c.id === company && !store.inactiveCompanies.includes(c.id)) };
-        return new Query(view, t, reads.admin);
-      },
-    };
+    req.db = { from: (t) => new Query(store, t, reads.admin) };
     next();
   });
   app.use('/api', api);
@@ -144,7 +133,7 @@ describe('computeStanding', () => {
   });
   it('audienceFor: staff and PACC see the staff view, everyone else the public one', () => {
     for (const role of ['admin', 'dpwh_personnel', 'auditor', 'pacc']) assert.equal(svc.audienceFor({ role }), 'staff');
-    for (const user of [{ role: 'contractor' }, null, undefined]) assert.equal(svc.audienceFor(user), 'public');
+    for (const user of [{ role: 'unknown' }, null, undefined]) assert.equal(svc.audienceFor(user), 'public');
   });
 });
 
@@ -168,13 +157,6 @@ describe('standingsFor: each audience is judged on what it may already see', () 
   it('a published case does count for the public', async () => {
     store.v_public_projects.find((p) => p.id === 's1').pacc_public_status = 'under_investigation';
     assert.equal((await svc.standingsFor('public', [SECRET])).get(SECRET).standing, 'red');
-  });
-  it('contractor (own company): its current flags, but only published cases', async () => {
-    const m = await svc.standingsFor('contractor', [SECRET, WATCH]);
-    assert.equal(m.get(SECRET).standing, 'good');
-    assert.equal(m.get(WATCH).standing, 'watch', 'it sees its own unreviewed Yellow');
-    assert.match(reads.admin[0].cols, /current_flag, pacc_public_status/);
-    assert.doesNotMatch(reads.admin[0].cols, /pacc_case_status/);
   });
   it('ids are de-duplicated and blanks dropped; no ids reads nothing', async () => {
     const m = await svc.standingsFor('staff', [GOOD, GOOD, null, '']);
@@ -220,34 +202,11 @@ describe('endpoints', () => {
     assert.equal(res.body.data.standing.standing, 'watch');
     assert.equal(res.body.data.standing.yellow, 1);
   });
-  it('GET /contractors/me/standing: a contractor account sees its company without the confidential case', async () => {
-    const res = await request(app).get('/api/contractors/me/standing').set('x-as', 'secretRep');
-    assert.equal(res.status, 200, JSON.stringify(res.body));
-    assert.equal(res.body.data.standing, 'good');
-    assert.equal(res.body.data.open_cases, 0);
-    assert.equal(JSON.stringify(res.body).includes('under_investigation'), false);
-  });
-  it('GET /contractors/me/standing: an inactive company\'s account sees no standing (no_record), like every page', async () => {
-    store.inactiveCompanies = [SECRET];
-    const res = await request(app).get('/api/contractors/me/standing').set('x-as', 'secretRep');
-    assert.equal(res.status, 200);
-    assert.equal(res.body.data.standing, 'no_record');
-    assert.equal(res.body.data.projects, 0);
-  });
   it('GET /contractors/:id does not send the flag or case columns it reads for the standing', async () => {
     const res = await request(app).get(`/api/contractors/${SECRET}`).set('x-as', 'personnel');
     assert.equal(res.body.data.standing.standing, 'red');
     assert.equal('pacc_case_status' in res.body.data.projects[0], false);
     assert.equal('current_flag' in res.body.data.projects[0], false);
-  });
-  it('GET /contractors/me/standing: an account without a company has no record', async () => {
-    const res = await request(app).get('/api/contractors/me/standing').set('x-as', 'orphanRep');
-    assert.equal(res.status, 200);
-    assert.equal(res.body.data.standing, 'no_record');
-  });
-  it('GET /contractors/me/standing is for contractor accounts only', async () => {
-    assert.equal((await request(app).get('/api/contractors/me/standing').set('x-as', 'personnel')).status, 403);
-    assert.equal((await request(app).get('/api/contractors/me/standing')).status, 401);
   });
   it('GET /public/projects/:id: the contractor standing from public data only', async () => {
     const res = await request(app).get(`/api/public/projects/${P_GOOD}`);

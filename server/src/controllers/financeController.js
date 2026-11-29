@@ -9,7 +9,7 @@
  * construction phase it belongs to; the response includes the totals per phase.
  *
  * Finance liquidation (migration 031) — receipts of disbursements and expenses:
- *   POST   /projects/:id/finance/:recordId/receipts   DPWH Personnel; contractors on own company's projects
+ *   POST   /projects/:id/finance/:recordId/receipts   DPWH Personnel
  *   POST   /finance/receipts/:receiptId/accept        the Auditor
  *   POST   /finance/receipts/:receiptId/return        the Auditor, { note } (5–500 characters)
  *   DELETE /finance/receipts/:receiptId               the uploader while not accepted; the Admin any not accepted
@@ -19,7 +19,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { adminClient } from '../config/supabase.js';
-import { round2, summarizeFinance } from '../services/completion.js';
+import { phasePoints, round2, summarizeFinance } from '../services/completion.js';
 import { detectDocumentFormat } from '../services/imageFormat.js';
 import {
   RECEIPT_BUCKET,
@@ -42,7 +42,20 @@ import { assertValid, checkFinancialRecord } from '../services/validationRules.j
 import { logActivity, projectCode } from '../services/activityLog.js';
 import { badRequest, conflict, notFound, unwrap } from '../utils/httpError.js';
 import { readAllPages } from '../utils/pagination.js';
-import { applyProjectFilters, removeReceiptFiles } from './projectsController.js';
+import { applyProjectFilters } from './projectsController.js';
+
+/** Remove finance-receipt files (best effort: a failure is logged, the delete already happened). */
+export async function removeReceiptFiles(paths, storage = adminClient?.storage) {
+  for (let i = 0; i < paths.length; i += 1000) {
+    try {
+      const { error } = await storage.from(RECEIPT_BUCKET).remove(paths.slice(i, i + 1000));
+      if (error) console.error('[finance-receipts] could not remove files', error.message);
+    } catch (e) {
+      console.error('[finance-receipts] could not remove files', e.message);
+    }
+  }
+}
+
 
 // contractor_id and contractor.is_active (031): whether a contractor viewer may upload receipts here.
 const PROJECT_COLS = 'id, approved_budget, contract_amount, notice_to_proceed, overall_progress, contractor_id, contractor:contractors(is_active)';
@@ -62,7 +75,7 @@ const loadRecords = async (db, id) => unwrap(await db.from('financial_records').
 
 /** Obligated / disbursed / expenses per construction phase (records without a phase are "Not assigned to a phase"). */
 export function financeByPhase(phases, records) {
-  const rows = phases.map((ph) => ({ phase_id: ph.id, sequence_no: ph.sequence_no, name: ph.name, weight: Number(ph.weight), accomplishment: Number(ph.accomplishment), obligated: 0, disbursed: 0, expenses: 0 }));
+  const rows = phases.map((ph) => ({ phase_id: ph.id, sequence_no: ph.sequence_no, name: ph.name, weight: Number(ph.weight), points: phasePoints(ph), accomplishment: Number(ph.accomplishment), obligated: 0, disbursed: 0, expenses: 0 }));
   const byId = Object.fromEntries(rows.map((r) => [r.phase_id, r]));
   const none = { phase_id: null, sequence_no: null, name: 'Not assigned to a phase', obligated: 0, disbursed: 0, expenses: 0 };
   const key = { obligation: 'obligated', disbursement: 'disbursed', expense: 'expenses' };
@@ -106,7 +119,7 @@ export async function receiptsForViewer(rows, user, project) {
 export async function listFinance(req, res) {
   const project = await loadProject(req.db, req.params.id);
   const records = await loadRecords(req.db, req.params.id);
-  const phases = unwrap(await req.db.from('project_phases').select('id, sequence_no, name, weight, accomplishment').eq('project_id', req.params.id).order('sequence_no'));
+  const phases = unwrap(await req.db.from('project_phases').select('id, sequence_no, name, weight, points, accomplishment').eq('project_id', req.params.id).order('sequence_no'));
   const receiptRows = await loadReceipts(req.db, req.params.id);
   const receipts = await receiptsForViewer(receiptRows, req.user, project);
   const phaseName = Object.fromEntries(phases.map((p) => [p.id, p.name]));

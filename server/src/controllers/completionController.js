@@ -1,6 +1,6 @@
 /**
  * Progress rules (migration 030) — completion verification
- *   GET  /projects/:id/completion-verification       staff, and contractors (own projects, RLS)
+ *   GET  /projects/:id/completion-verification       staff
  *   POST /projects/:id/completion-verification       Auditor: { decision: 'verified' | 'not_yet', note? }
  *   POST /pacc/projects/:id/completion-verification  PACC: the same (refused while a PACC case is open)
  * When both current decisions are 'verified', projects.completion_verified_at is set, the overall
@@ -9,12 +9,12 @@
  * project becomes verified also gets a neutral activity_logs line "Completion verified".
  * The project never becomes verified while it has an open PACC case: the decision is recorded and
  * the verification happens when the case closes (paccController.updateCase).
- * A PACC row names no member (verified_by NULL, verifier_name 'PACC'): the contractor, possibly the
- * investigated party, reads the history; the member is recorded in pacc_activity only.
+ * A PACC row names no member (verified_by NULL, verifier_name 'PACC'): the member is recorded in
+ * pacc_activity only.
  */
 import { adminClient } from '../config/supabase.js';
 import { logActivity, projectCode } from '../services/activityLog.js';
-import { assertCanVerify, currentVerifications, isFullyVerified, stateForViewer, verificationState, verifierIdentity } from '../services/completionVerification.js';
+import { assertCanVerify, currentVerifications, isFullyVerified, verificationState, verifierIdentity } from '../services/completionVerification.js';
 import { logPacc } from '../services/paccActivity.js';
 import { reevaluate } from '../services/projectEvaluation.js';
 import { notFound, unwrap } from '../utils/httpError.js';
@@ -30,12 +30,10 @@ export async function loadVerifications(db, projectId) {
 }
 
 export async function getCompletionVerification(req, res) {
-  // req.db: a contractor reads only its own company's projects (RLS), staff every project.
   const project = unwrap(await req.db.from('projects').select(PROJECT_COLS).eq('id', req.params.id).maybeSingle());
   if (!project) throw notFound('Project not found');
   const rows = await loadVerifications(req.db, project.id);
-  // A contractor never learns from this route that a PACC case is open.
-  res.json({ data: stateForViewer(verificationState(project, rows), req.user?.role) });
+  res.json({ data: verificationState(project, rows) });
 }
 
 async function recordVerification(req, res, role) {
@@ -77,7 +75,7 @@ async function recordVerification(req, res, role) {
   else await logActivity(req, entry);
 
   // Both sides verified after the project last became Completed, and no open PACC case: verified, 100%, locked.
-  // The flag-history row of that evaluation names no PACC member (contractors read flag history).
+  // The flag-history row of that evaluation names no PACC member.
   const outcome = await finalizeCompletionIfReady(id, { actorId: role === 'pacc' ? null : req.user.id });
   const rows = await loadVerifications(adminClient, id);
   const current = outcome.project ?? project;
@@ -94,7 +92,7 @@ export const AWAITING_PACC_CASE_MESSAGE = 'Recorded. The project becomes verifie
  * Set projects.completion_verified_at (and 100%) when the project is Completed, not yet verified,
  * both current decisions (made after completed_at) are 'verified', and it has no open PACC case.
  * Called after every decision and when a PACC case closes. `actorId` goes to the flag-history row
- * of the re-evaluation: null when PACC caused it, so no PACC member is named where contractors read.
+ * of the re-evaluation: null when PACC caused it, so no PACC member is named in the flag history.
  * Returns { verified, waitingForCase, project } (project: the row after the change, or null).
  */
 export async function finalizeCompletionIfReady(projectId, { actorId = null, db = adminClient, reevaluateFn = reevaluate, log = logActivity } = {}) {

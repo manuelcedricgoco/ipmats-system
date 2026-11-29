@@ -42,7 +42,7 @@ describe('Finance tab liquidation (031)', () => {
   it('shows the liquidation summary, each record\'s status and the receipts toggle', () => {
     setup({ can_upload_receipts: true, can_review_receipts: false });
     const html = renderToStaticMarkup(<FinanceTab />);
-    for (const t of ['Liquidation', '40.0%', '1 awaiting review', 'Partly liquidated', 'Receipts (2) · 1 awaiting review', 'Not needed']) expect(html).toContain(t);
+    for (const t of ['Liquidation', '40%', '1 awaiting review', 'Partly liquidated', 'Receipts (2) · 1 awaiting review', 'Not needed']) expect(html).toContain(t);
     expect(html).toContain('aria-expanded="false"');
   });
 });

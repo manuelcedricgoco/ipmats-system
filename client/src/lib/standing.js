@@ -5,7 +5,7 @@
  *   watch      a project is Yellow (at risk), none Red: not yet good standing
  *   red        a project is Red, or under a PACC case
  *   no_record  no rated project yet
- * Staff and PACC are judged on every open case; the public and contractor accounts only on cases PACC made public.
+ * Staff and PACC are judged on every open case; the public only on cases PACC made public.
  */
 export const STANDING_META = Object.freeze({
   good: { label: 'Good standing', cls: 'bg-emerald-50 text-emerald-800 ring-emerald-600/30' },

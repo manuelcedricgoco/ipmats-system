@@ -1,0 +1,8 @@
+# InfraWatch PH: the public portal is open to search engines; the signed-in workspaces are not.
+User-agent: *
+Allow: /
+Disallow: /app
+Disallow: /pacc
+Disallow: /account-pending
+Disallow: /set-password
+Disallow: /api/

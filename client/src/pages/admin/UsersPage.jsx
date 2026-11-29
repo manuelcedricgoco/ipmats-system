@@ -17,12 +17,11 @@ import { useReference } from '../../hooks/useReference.js';
 import { useRowBusy } from '../../hooks/useRowBusy.js';
 import { api } from '../../lib/api.js';
 import { ROLE_LABELS } from '../../lib/constants.js';
-import { ASSIGNABLE_ROLES, isContractor, licenceCheck, userAccountPayload } from '../../lib/contractor.js';
+import { ASSIGNABLE_ROLES, userAccountPayload } from '../../lib/permissions.js';
 import { date, dateTime } from '../../lib/format.js';
 
 /**
  * WEEK 1 — User accounts and role-based access (admin). Approves sign-ups from the Register page.
- * 029: contractor accounts too, each linked to one contractor company (required for the Contractor role).
  */
 export default function UsersPage() {
   const { profile } = useAuth();
@@ -95,12 +94,6 @@ export default function UsersPage() {
                     <td className="break-all px-4 py-3 text-xs text-slate-600">{u.email}</td>
                     <td className="px-4 py-3">
                       {ROLE_LABELS[u.requested_role] || '—'}
-                      {isContractor(u.requested_role) && (
-                        <span className="block text-xs text-slate-500">
-                          {u.requested_contractor?.name || 'Company not found'}
-                          {u.requested_contractor_license_matches === false && <span className="ml-1 font-semibold text-amber-700">· licence does not match</span>}
-                        </span>
-                      )}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-xs">{dateTime(u.requested_at)}</td>
                     <td className="whitespace-nowrap px-4 py-3 text-right">
@@ -151,7 +144,6 @@ export default function UsersPage() {
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
                   <AccountStatus user={u} />
                   <span className="text-slate-700">{ROLE_LABELS[u.role] || 'No role'}{u.position ? ` · ${u.position}` : ''}</span>
-                  {u.contractor && <span className="text-slate-500">{u.contractor.name}</span>}
                 </div>
                 <SuspensionNote user={u} />
                 <p className="mt-1 text-xs text-slate-500">{u.agency?.name || 'No office'} · Created {date(u.created_at)}</p>
@@ -181,7 +173,6 @@ export default function UsersPage() {
                     <td className="px-4 py-3"><span className="font-semibold text-slate-900">{u.full_name || '—'}</span>{u.id === profile.id && <span className="ml-1 text-xs text-slate-500">(you)</span>}<span className="block text-xs text-slate-500">{u.email}</span></td>
                     <td className="px-4 py-3">
                       {ROLE_LABELS[u.role] || 'No role'}
-                      {u.contractor && <span className="block text-xs font-medium text-slate-700">{u.contractor.name}{u.contractor.is_active === false ? ' (inactive company)' : ''}</span>}
                       <span className="block text-xs text-slate-500">{u.position}</span>
                     </td>
                     <td className="px-4 py-3 text-xs">{u.agency?.name || '—'}</td>
@@ -230,7 +221,6 @@ function UserModal({ value, self, onClose, onSaved }) {
         role: value.role || 'dpwh_personnel',
         agency_id: value.agency_id || '',
         position: value.position || '',
-        contractor_id: value.contractor_id || value.requested_contractor_id || '',
       });
       setErr(null);
     }
@@ -243,14 +233,12 @@ function UserModal({ value, self, onClose, onSaved }) {
     setSaving(true);
     setErr(null);
     try {
-      // Role, company (Contractor only), office and position.
-      const { role, contractor_id, ...rest } = userAccountPayload(form);
-      const company = contractor_id !== undefined ? { contractor_id } : {};
+      const { role, ...rest } = userAccountPayload(form);
       if (editing) {
         // Suspension is done only with the Suspend / Lift suspension buttons, not from this form.
-        await api.patch(`/users/${value.id}`, { full_name: form.full_name, ...(value.approval_status === 'approved' ? { role, ...company } : {}), ...rest });
+        await api.patch(`/users/${value.id}`, { full_name: form.full_name, ...(value.approval_status === 'approved' ? { role } : {}), ...rest });
       } else {
-        await api.post('/users', { email: form.email, password: form.password, full_name: form.full_name, role, ...company, ...rest });
+        await api.post('/users', { email: form.email, password: form.password, full_name: form.full_name, role, ...rest });
       }
       toast.success(editing ? 'Account updated.' : 'Account created.');
       onSaved();
@@ -279,16 +267,6 @@ function UserModal({ value, self, onClose, onSaved }) {
             </Select>
           )}
         </Field>
-        {isContractor(form.role) && (
-          <CompanyField
-            className="sm:col-span-2"
-            value={form.contractor_id}
-            onChange={set('contractor_id')}
-            error={fe.contractor_id}
-            disabled={editing && value.approval_status !== 'approved'}
-            hint="The contractor company this account represents. It sees only this company's projects."
-          />
-        )}
         <Field label="Office">{(a) => <Select {...a} value={form.agency_id} onChange={set('agency_id')}><option value="">None</option>{ref?.agencies.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select>}</Field>
         <Field label="Position" className="sm:col-span-2">{(a) => <Input {...a} value={form.position} onChange={set('position')} />}</Field>
       </form>
@@ -304,7 +282,7 @@ function ApproveModal({ user, run, onClose, onSaved }) {
   const [err, setErr] = useState(null);
   useEffect(() => {
     if (user) {
-      setForm({ role: user.requested_role || 'dpwh_personnel', agency_id: user.agency_id || '', position: user.position || '', contractor_id: user.requested_contractor_id || '' });
+      setForm({ role: user.requested_role || 'dpwh_personnel', agency_id: user.agency_id || '', position: user.position || '' });
       setErr(null);
     }
   }, [user]);
@@ -337,29 +315,16 @@ function ApproveModal({ user, run, onClose, onSaved }) {
             <Select {...a} value={form.role} onChange={set('role')}>
               <option value="dpwh_personnel">DPWH Personnel</option>
               <option value="auditor">Auditor</option>
-              <option value="contractor">Contractor</option>
               <option value="admin">System Administrator</option>
             </Select>
           )}
         </Field>
-        {user && isContractor(user.requested_role) && <ContractorRequest user={user} />}
-        {isContractor(form.role) && (
-          <CompanyField
-            className="sm:col-span-2"
-            value={form.contractor_id}
-            onChange={set('contractor_id')}
-            error={fieldErrors(err).contractor_id}
-            hint="Confirm the company asked for, or choose the right one. The account sees only this company's projects."
-          />
-        )}
         <Field label="Office">
           {(a) => <Select {...a} value={form.agency_id} onChange={set('agency_id')}><option value="">None</option>{ref?.agencies.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select>}
         </Field>
         <Field label="Position" className="sm:col-span-2">{(a) => <Input {...a} value={form.position} onChange={set('position')} />}</Field>
         <Alert className="sm:col-span-2">
-          {isContractor(form.role)
-            ? 'Verify with the contractor company that this person represents it before granting access.'
-            : <>Verify the person&rsquo;s identity and designation with their DPWH office before granting access.</>}
+          Verify the person&rsquo;s identity and designation with their DPWH office before granting access.
         </Alert>
       </form>
     </Modal>
@@ -367,46 +332,7 @@ function ApproveModal({ user, run, onClose, onSaved }) {
 }
 
 /** Fields of the account form the page shows a field error under; other errors are shown at the top. */
-const SHOWN_FIELDS = ['email', 'password', 'full_name', 'contractor_id'];
-
-/** The contractor company of a Contractor account (029): required, from the contractor list (inactive ones marked). */
-function CompanyField({ value, onChange, error, hint, disabled, className }) {
-  const { ref } = useReference();
-  return (
-    <Field label="Contractor company" required error={error} hint={hint} className={className}>
-      {(a) => (
-        <Select {...a} value={value} onChange={onChange} required disabled={disabled}>
-          <option value="">Select the company</option>
-          {(ref?.contractors || []).map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}{c.is_active === false ? ' (inactive)' : ''}
-            </option>
-          ))}
-        </Select>
-      )}
-    </Field>
-  );
-}
-
-/** What a contractor applicant asked for: the company, the licence typed, and whether it matches the company's. */
-function ContractorRequest({ user: u }) {
-  const check = licenceCheck(u.requested_contractor_license_matches);
-  const cls = { success: 'text-emerald-800', warning: 'text-amber-800', info: 'text-slate-600' }[check.tone];
-  return (
-    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-md bg-slate-50 px-3 py-2 text-sm sm:col-span-2">
-      <dt className="text-slate-500">Requested company</dt>
-      <dd className="font-semibold text-slate-900">
-        {u.requested_contractor?.name || 'Not found'}
-        {u.requested_contractor?.is_active === false && <span className="ml-1 font-normal text-amber-700">(inactive company)</span>}
-      </dd>
-      <dt className="text-slate-500">PCAB licence typed</dt>
-      <dd className="font-mono text-xs leading-5 text-slate-900">{u.requested_contractor_license || '—'}</dd>
-      <dt className="text-slate-500">On file</dt>
-      <dd className="font-mono text-xs leading-5 text-slate-900">{u.requested_contractor?.pcab_license_no || '—'}</dd>
-      <dd className={`col-span-2 text-xs font-medium ${cls}`}>{check.text}</dd>
-    </dl>
-  );
-}
+const SHOWN_FIELDS = ['email', 'password', 'full_name'];
 
 function DeclineModal({ user, run, onClose, onSaved }) {
   const toast = useToast();
@@ -459,7 +385,7 @@ function UserSummary({ user: u }) {
       <dt className="sr-only">Email</dt>
       <dd className="break-all text-xs text-slate-600">{u.email}</dd>
       <dt className="sr-only">Role</dt>
-      <dd className="text-xs text-slate-600">{ROLE_LABELS[u.role] || u.role}{u.contractor ? ` · ${u.contractor.name}` : ''}</dd>
+      <dd className="text-xs text-slate-600">{ROLE_LABELS[u.role] || u.role}</dd>
     </dl>
   );
 }

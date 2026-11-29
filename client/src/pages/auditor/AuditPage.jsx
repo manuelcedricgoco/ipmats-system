@@ -118,7 +118,7 @@ function Queue({ canAudit }) {
                       <span className="font-mono text-xs text-brand-700">{p.project_code}</span> {p.name}
                     </Link>
                     <p className="text-xs text-slate-500">
-                      {p.municipality_name} · {p.contractor_name || 'No contractor'} · {pct(p.overall_progress, 1)} done (plan {pct(p.planned_progress, 1)}) · paid {pct(p.financial_progress, 1)} · {p.image_count} photo(s)
+                      {p.municipality_name} · {p.contractor_name || 'No contractor'} · {pct(p.overall_progress)} done (plan {pct(p.planned_progress)}) · paid {pct(p.financial_progress)} · {p.image_count} photo(s)
                     </p>
                     <div className="mt-2"><FlagReasons reasons={p.auto_flag_reasons} hideInfo compact /></div>
                   </div>

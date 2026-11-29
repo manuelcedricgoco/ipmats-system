@@ -13,7 +13,7 @@ import { useAuth } from '../../../context/AuthContext.jsx';
 import { useToast } from '../../../context/ToastContext.jsx';
 import { useApi } from '../../../hooks/useApi.js';
 import { api } from '../../../lib/api.js';
-import { byLabel } from '../../../lib/contractor.js';
+import { byLabel } from '../../../lib/permissions.js';
 import { date, dateTime, todayIso } from '../../../lib/format.js';
 import { isNetworkError, queueUpload } from '../../../lib/offlineUploads.js';
 import { VERIFIED_LOCK_MESSAGE } from '../../../lib/progress.js';
@@ -47,13 +47,12 @@ function Checks({ img }) {
 
 /**
  * WEEK 3 — 360° image upload and Pannellum viewer (Tracy Ann Milaflores, front-end).
- * Shows the site photos of one project in an interactive 360° viewer, lets DPWH personnel
- * and the project's contractor (029) upload new ones, and shows the GPS / timestamp checks made by the server.
+ * Shows the site photos of one project in an interactive 360° viewer, lets DPWH personnel upload new ones, and shows the GPS / timestamp checks made by the server.
  * Every uploaded photo is shown on the public portal at once (no approval step); with no connection a photo is
  * saved on the device and uploaded later (lib/offlineUploads.js).
  */
 export default function ImagesTab() {
-  // canReport: upload (DPWH Personnel and the project's contractor, 029); canEdit: the final mark (Personnel);
+  // canReport: upload (DPWH Personnel); canEdit: the final mark (Personnel);
   // canDelete: delete (System Administrator).
   // locked (030): the completion was verified, so no upload, final mark or delete any more.
   const { project, reloadProject, canEdit: canEditAny, canDelete: canDeleteAny, canReport: canReportAny, canConfirmCompletion, locked } = useOutletContext();
@@ -208,7 +207,7 @@ export default function ImagesTab() {
 
 /**
  * Upload one 360° panorama. The server validates GPS + timestamp, stores it and re-evaluates the flag.
- * The "final as-built" mark is for DPWH Personnel only (canConfirmCompletion): a contractor's upload never carries it.
+ * The "final as-built" mark is for DPWH Personnel only (canConfirmCompletion).
  */
 function UploadModal({ open, onClose, project, phases, canConfirmCompletion = false, onDone }) {
   const { profile } = useAuth();

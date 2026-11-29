@@ -16,10 +16,7 @@ beforeAll(() => {
 });
 afterAll(() => vi.restoreAllMocks());
 
-/**
- * The /app tree as App.jsx nests it: a contractor-open page, a project tab, a staff-only page, and a page added
- * without a staff guard (the contractor allowlist still keeps it closed).
- */
+/** The /app tree as App.jsx nests it: the dashboard, a project tab and an Admin-only page. */
 function render(role, path) {
   auth = { loading: false, isAuthenticated: true, role };
   return renderToStaticMarkup(
@@ -28,10 +25,9 @@ function render(role, path) {
         <Route path="/app" element={<ProtectedRoute roles={WORKSPACE_ROLES} />}>
           <Route index element={<p>DASHBOARD</p>} />
           <Route path="projects/:id/progress" element={<p>PROGRESS</p>} />
-          <Route element={<ProtectedRoute roles={STAFF_ROLES} />}>
-            <Route path="map" element={<p>MAP</p>} />
+          <Route element={<ProtectedRoute roles={['admin']} />}>
+            <Route path="users" element={<p>USERS</p>} />
           </Route>
-          <Route path="unlisted" element={<p>UNLISTED</p>} />
         </Route>
       </Routes>
     </MemoryRouter>,
@@ -39,22 +35,17 @@ function render(role, path) {
 }
 
 describe('ProtectedRoute in /app', () => {
-  it('opens the dashboard and the project tabs to a contractor', () => {
-    expect(render('contractor', '/app')).toContain('DASHBOARD');
-    expect(render('contractor', '/app/projects/p1/progress')).toContain('PROGRESS');
-  });
-  it('does not render staff-only pages for a contractor (it is sent to its dashboard)', () => {
-    expect(render('contractor', '/app/map')).not.toContain('MAP');
-    expect(render('contractor', '/app/unlisted')).not.toContain('UNLISTED');
-  });
-  it('keeps staff pages open to staff', () => {
+  it('opens the workspace to staff', () => {
     for (const role of STAFF_ROLES) {
-      expect(render(role, '/app/map')).toContain('MAP');
-      expect(render(role, '/app/unlisted')).toContain('UNLISTED');
+      expect(render(role, '/app')).toContain('DASHBOARD');
+      expect(render(role, '/app/projects/p1/progress')).toContain('PROGRESS');
     }
   });
-  it('keeps PACC and accounts without a role out of /app', () => {
-    expect(render('pacc', '/app')).not.toContain('DASHBOARD');
-    expect(render(null, '/app')).not.toContain('DASHBOARD');
+  it('keeps an Admin-only page to the Admin', () => {
+    expect(render('admin', '/app/users')).toContain('USERS');
+    expect(render('auditor', '/app/users')).not.toContain('USERS');
+  });
+  it('keeps PACC, the old contractor role and accounts without a role out of /app', () => {
+    for (const role of ['pacc', 'contractor', null]) expect(render(role, '/app')).not.toContain('DASHBOARD');
   });
 });

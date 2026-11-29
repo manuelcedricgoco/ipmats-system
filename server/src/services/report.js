@@ -8,7 +8,7 @@
  * Layout and chart drawing live in pdfLayout.js (geometry in pdfCharts.js). Numbers come from the
  * same loaders and helpers as the API (finance overview, liquidation, completion label).
  */
-import { behindSchedule, completionLabel, plannedPhaseProgress } from './completion.js';
+import { behindSchedule, completionLabel, phaseDone, phasePoints, plannedPhaseProgress } from './completion.js';
 import { flagsByMunicipality, topBy } from './pdfCharts.js';
 import { COLORS, FLAG_FILL, FLAG_STYLE, Report, SERIES, fmt } from './pdfLayout.js';
 import { normalizeSignatories } from './settings.js';
@@ -312,20 +312,18 @@ export function buildAuditReportPdf({ project: p, phases = [], findings = [], re
   ]);
 
   r.section('Construction phases');
-  const phaseRows = phases.map((ph) => ({ label: `${ph.sequence_no}. ${ph.name}`, actual: Number(ph.accomplishment || 0), planned: plannedPhaseProgress(ph, today) }));
-  r.charts([
-    {
-      title: `Phase progress: actual ${fmt.pct(actual)} overall, planned ${fmt.pct(planned)} as of ${fmt.date(today)}${label ? ` · ${label}` : ''}`,
-      height: Report.progressBarsHeight(phaseRows.length),
-      draw: (box) => r.progressBars(box, { rows: phaseRows }),
-    },
-  ]);
+  // 035: points done out of each phase's weight, and where the schedule says it should be today.
+  const pointsText = (done, weight) => `${done} / ${Number(weight)}`;
+  const plannedPoints = (ph) => {
+    const pc = plannedPhaseProgress(ph, today);
+    return pc == null ? '—' : pointsText(Math.round((Number(ph.weight) * pc) / 100), ph.weight);
+  };
   r.table(
     [
       { header: 'No.', width: 0.45, align: 'center', value: (ph) => ph.sequence_no },
       { header: 'Phase', width: 3, value: (ph) => ({ text: ph.name, bold: true }) },
-      { header: 'Weight', width: 0.9, align: 'right', value: (ph) => fmt.pct(ph.weight, 0) },
-      { header: 'Progress', width: 1, align: 'right', value: (ph) => ({ text: fmt.pct(ph.accomplishment), color: Number(ph.accomplishment) >= 100 ? FLAG_STYLE.green.color : COLORS.text }) },
+      { header: 'Points done', width: 1, align: 'right', value: (ph) => ({ text: pointsText(phasePoints(ph), ph.weight), color: phaseDone(ph) ? FLAG_STYLE.green.color : COLORS.text }) },
+      { header: 'Planned today', width: 1, align: 'right', value: plannedPoints },
       { header: 'Planned schedule', width: 2, value: (ph) => `${fmt.date(ph.planned_start)} – ${fmt.date(ph.planned_end)}` },
       { header: 'Actual schedule', width: 2, value: (ph) => (ph.actual_start ? `${fmt.date(ph.actual_start)} – ${ph.actual_end ? fmt.date(ph.actual_end) : 'ongoing'}` : 'Not started') },
     ],
