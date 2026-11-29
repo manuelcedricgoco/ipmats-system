@@ -10,8 +10,6 @@ who uses it, what it does, and what it touches. API routes are relative to `/api
 The app has four parts:
 - **Public portal** (`/`, `/projects`, `/map`, `/report-status`): open to everyone, no account. Top navigation bar.
 - **Staff workspace** (`/app/...`): for signed-in, approved Admins, DPWH Personnel and Auditors. Left sidebar.
-- **Contractor workspace** (also `/app/...`, 029): for signed-in, approved contractor representatives, on their own
-  company's projects only. Its own short sidebar. See [Contractor workspace](#contractor-workspace) below.
 - **PACC portal** (`/pacc/...`): for signed-in PACC accounts only (Presidential Anti-Corruption Commission). Left
   sidebar, the same look as the staff workspace. See [PACC portal](#pacc-portal) below.
 
@@ -202,10 +200,9 @@ Anyone can also report a problem on a project to PACC, anonymously and with phot
       not exist makes the request invalid (declined with a note to choose the company again).
     - The photo is kept on the device (IndexedDB) and uploaded at the first sign-in **after the account is
       approved**. Pending and declined accounts cannot upload a profile photo.
-  - **Sign in:** shows a 5-second entry screen, then opens the staff dashboard (a contractor's own dashboard for a
-    contractor account). Accounts without a role go to the public portal instead. Suspended accounts see a
+  - **Sign in:** shows a 5-second entry screen, then opens the staff dashboard (the PACC dashboard for a PACC account). Accounts without a role go to the public portal instead. Suspended accounts see a
     suspension message.
-  - **Awaiting approval:** shows the status of the request (with the requested company for a contractor), or the
+  - **Awaiting approval:** shows the status of the request or the
     reason it was declined.
 - **Touches:**
   - Pages: `pages/auth/LoginPage.jsx`, `RegisterPage.jsx`, `AccountPendingPage.jsx`, `context/AuthContext.jsx`.
@@ -241,8 +238,8 @@ Sidebar items appear only for the roles that can use them. "All staff" = Admin, 
 ### Project Management
 - **In the UI:** "Project Management" (`/app/projects`), "Register project", and the project page with seven tabs.
 - **Why:** Objective 1 — one central record of every project: office, contractor, budget, duration and location.
-- **Who:** all staff view. Only DPWH Personnel register and edit (migration 027). The Admin deletes directly;
-  Personnel delete only with an approved [deletion request](#deletion-requests).
+- **Who:** all staff view. Only DPWH Personnel register and edit (migration 027). **Nobody deletes a project**
+  (migration 033): its records stay for audits and PACC investigations.
 - **What it does:**
   - **List:** search by name, Project ID or contractor. Filter by municipality, barangay, office, contractor,
     status and type. Sort, and page through the results.
@@ -287,20 +284,12 @@ Sidebar items appear only for the roles that can use them. "All staff" = Admin, 
   - **PACC case status (staff):** while the project has a non-closed PACC case, the project header and the list
     rows show a chip, "Under PACC investigation" or "Case filed" (`pacc_case_status`, 027), whether or not PACC
     shows the status on the public portal. Only the status, never the case contents.
-  - **Delete:** deleting a project also deletes all of its records (PACC cases and citizen reports survive).
-    - Admin: "Delete project", with a confirmation.
-    - Personnel: "Request deletion" with a reason → while pending, "Cancel deletion request" → once approved,
-      "Delete project (approved until <date>)", usable once within 7 days. A line under the header says where the
-      request stands (waiting, approved until, expired, or declined with the Admin's note; after an expiry or a
-      decline they can ask again). The Admin sees a pending request there too, with a link to review it.
-    - The delete, request and approve dialogs warn when there is an open PACC case: "This project is under PACC
-      investigation. Deleting it removes records PACC may need." (or "A PACC case has been filed on this project.
-      …"). It is a warning, not a block; PACC's activity log gets an entry naming who deleted the project.
+  - **No delete:** projects are never deleted (033); the database refuses it.
 - **Touches:**
   - Pages and components: `pages/dpwh/ProjectsPage.jsx`, `ProjectFormPage.jsx`, `project/ProjectLayout.jsx`,
     `project/OverviewTab.jsx`, `components/map/LocationPicker.jsx`, `components/projects/PaccCaseChip.jsx`,
-    `components/projects/DeleteProjectControls.jsx`, `lib/deletionRequests.js`.
-  - API: `GET/POST /projects`, `GET/PATCH/DELETE /projects/:id`, `GET /reference`,
+    `lib/permissions.js`.
+  - API: `GET/POST /projects`, `GET/PATCH /projects/:id`, `GET /reference`,
     `GET /projects/:id/deletion-request`, `POST /projects/:id/deletion-requests`,
     `POST /deletion-requests/:requestId/cancel`.
   - Data: `projects`, `project_pacc_status` (029; was `projects.pacc_case_status`), `v_project_summary`, `project_deletion_requests`,
@@ -363,43 +352,35 @@ Sidebar items appear only for the roles that can use them. "All staff" = Admin, 
 
 ### Progress Monitoring
 - **In the UI:** "Progress Monitoring" (`/app/progress`) and the project tab "Phases & progress".
-- **Why:** Objective 3 — track progress phase by phase instead of a single number someone types in.
-- **Who:** all staff view. Personnel set up phases and submit progress (027: not the Admin). The project's
-  contractor also submits progress, without the completion date ([Contractor workspace](#contractor-workspace)).
-- **What it does:**
-  - **Progress Monitoring list:** every project's completion bar, with a status filter and sorting.
-  - **Set up phases:** a template for the project type is filled in, with dates spread over the contract.
-    The weights must total 100 %.
-  - **Sub-activities (030, Personnel only):** in "Edit phase plan" each phase can get sub-activities (name and
-    weight, up to 20). Their weights must add up to 100, with a running total ("Sub-activity weights in a phase
-    must add up to 100."). A phase with sub-activities shows its % as computed: Σ(weight × accomplishment) ÷ 100,
-    to 2 decimals; it cannot be typed. New sub-activities start at 0 %, except a phase's first ones, which start
-    at the phase's current % (so the phase does not drop). A sub-activity with reported work can be removed only
-    together with all the others (the phase then keeps its current %). The phase table lists each phase's
-    sub-activities under it.
-  - **Submit progress update:** enter each phase's accomplishment, or, for a phase with sub-activities, each
-    sub-activity's % (the phase's % is shown computed, read only). The new overall percentage is shown before
-    saving, at most 99 % until the completion is verified (the computed figure is named under it). Lowering a figure (phase or sub-activity) needs a written reason. Every report also needs:
-    - a **description of the work done**, 10–2000 characters, with a counter;
-    - **1–5 reference photos** (JPEG, PNG or WebP, up to 10 MB each), with previews before sending ("Attach 1 to 5
-      reference photos."). The server checks the actual bytes. They are stored in the private `progress-photos`
-      bucket and shown to staff, PACC and the project's contractor through links that expire after an hour;
-      never to the public.
-    The form is sent as multipart (`payload` JSON + `photos`); the server's messages are shown in the form.
-  - **Tab contents:** planned vs actual, slippage and the report history. Each report shows the work done (and
-    the number of photos); opening a row shows the description, the remarks, the reference photos (each opens in
-    a new tab) and the phases at that date with their sub-activities. Reports from before 030 have no description,
-    photos or sub-activity breakdown and still show as before.
-  - **Completed and verified:** a Completed project shows "Completed – awaiting verification" under the overall
-    figure (99 % at most). Once verified the tab hides "Edit phase plan" and "Submit progress update" and shows
-    the lock message.
-  - How the percentage is computed: [workflows → progress reporting](workflows.md#progress-reporting).
+- **Why:** Objective 3 — track progress phase by phase, and prove every change with photos.
+- **Who:** all staff view. Only DPWH Personnel set up phases and submit progress (contractor accounts were removed
+  in 034; Personnel do that work).
+- **What it does (035):**
+  - **Points, not percentages.** A phase's **weight** is its share of the project in whole points (the weights total
+    100) and its progress is the **points done**: Site Preparation `8 / 15` means 8 of its 15 points. The overall
+    completion is the **sum of the points**, a whole number, at most 99 until the completion is verified.
+  - **Phase table:** points done, the points the schedule expects today (`Planned today`, amber when behind), planned
+    and actual dates. No progress bars and no decimals.
+  - **Set up / edit phase plan:** a template for the project type is filled in; weights are whole numbers 1–100 and
+    must total 100 points. A phase with points done cannot be removed, and its weight cannot go below its points.
+  - **Submit progress update:** a whole-number points field per phase (`0` to its weight). Change only the phases
+    with new work. Each **changed phase** then asks for:
+    - **What was finished** — a short note, 5–500 characters;
+    - **1–3 photos** that prove the points (JPEG, PNG or WebP, up to 10 MB each; at most 15 per report).
+    Fewer points than the last report needs a reason in the remarks. The new overall is shown before saving. The form
+    is multipart (`payload` JSON + `photos_<phase id>`); the photos are stored in the private `progress-photos` bucket
+    with their phase, shown to staff and PACC through links that expire after an hour, never to the public.
+  - **Report history:** each report shows what changed (`5 / 15 → 8 / 15`), the note and that phase's photos, plus all
+    phases at that date. Reports from before 035 show their description and photos as before.
+  - **Completed and verified:** a Completed project shows "Completed – awaiting verification" (99 at most). Once
+    verified the tab hides "Edit phase plan" and "Submit progress update" and shows the lock message.
 - **Touches:**
   - Pages and components: `pages/dpwh/ProgressPage.jsx`, `project/ProgressTab.jsx`,
-    `components/progress/ReferencePhotosInput.jsx`, `ReportPhotos.jsx`; helpers in `lib/progress.js`.
+    `components/progress/ReferencePhotosInput.jsx`, `ReportPhotos.jsx` (`PhaseChanges`, `SnapshotBreakdown`);
+    helpers in `lib/progress.js`.
   - API: `GET/PUT /projects/:id/phases`, `GET/POST /projects/:id/progress`, `GET /projects`.
-  - Data: `project_phases`, `phase_activities`, `progress_updates` (`description`, `activity_snapshot`),
-    `progress_photos`, bucket `progress-photos`, `projects.overall_progress`.
+  - Data: `project_phases` (`points`, trigger `project_phases_points`), `progress_updates` (`phase_changes`),
+    `progress_photos` (`phase_id`), bucket `progress-photos`, `projects.overall_progress`.
 
 ### Financial Monitoring
 - **In the UI:** "Financial Monitoring" (`/app/finance`) and the project tab "Finance".
@@ -455,7 +436,6 @@ Sidebar items appear only for the roles that can use them. "All staff" = Admin, 
 - **Who:**
   - All staff view.
   - Personnel upload, caption and mark a photo as final (027: not the Admin).
-  - The project's contractor uploads too (029), never as final as-built ([Contractor workspace](#contractor-workspace)).
   - Admin deletes.
 - **What it does:**
   - **Upload:** JPEG, PNG or WebP, up to 30 MB, with an inspection date. The server:
@@ -624,9 +604,8 @@ Sidebar items appear only for the roles that can use them. "All staff" = Admin, 
     `GET /projects/:id/bidding`, `bids[].contractor_standing`), next to the contractor in the public project
     drawer (`GET /public/projects/:id`, `contractor_standing`) and on the contractor's own dashboard.
   - **What each viewer is judged on** (`services/contractorStanding.js`), so a badge never reveals a confidential
-    PACC investigation: staff and PACC see the current flags and every open PACC case; the public portal, and a
-    contractor account looking at other bidders, see only the reviewed public flags and the cases PACC made public;
-    a contractor account looking at its own company sees its current flags and only the cases made public. Outside
+    PACC investigation: staff and PACC see the current flags and every open PACC case; the public portal sees only the reviewed
+    public flags and the cases PACC made public. Outside
     the staff view the reasons never claim "no open PACC case".
   - **Actions column:** Edit, Delete. A contractor used by a project cannot be deleted; edit it and untick
     "Active" instead (there is no separate Suspend button any more).
@@ -658,8 +637,7 @@ Sidebar items appear only for the roles that can use them. "All staff" = Admin, 
       and whether they match (`requested_contractor_license_matches`), and asks the Admin to confirm the company
       or choose another. The Contractor role always needs a company.
   - **Accounts:** create an account directly, or edit its name, role, office and position. The role list has
-    Contractor next to the staff roles; choosing it shows a required company select (from the contractor list,
-    inactive companies marked). The list shows a contractor account's company under its role.
+    the staff roles only (contractor accounts were removed in 034).
   - **Suspend:** with a reason; it blocks sign-in and every API call. Lift the suspension later.
   - **Delete:** only accounts with no records in the system.
   - **Find accounts:** search, and filter by role (Contractor included), status and approval.
@@ -669,24 +647,6 @@ Sidebar items appear only for the roles that can use them. "All staff" = Admin, 
     accounts (see [PACC Members](#pacc-members)).
 - **Touches:** `pages/admin/UsersPage.jsx`; `GET/POST /users`, `PATCH/DELETE /users/:userId`,
   `POST /users/:userId/approve|reject|suspend|unsuspend`; `profiles`, Supabase Auth users.
-
-### Deletion requests
-- **In the UI:** "Deletion requests" (`/app/deletion-requests`). The sidebar badge shows the number of pending
-  requests.
-- **Why:** only DPWH Personnel encode project data, but deleting a whole project is checked by the System
-  Administrator first (migration 027).
-- **Who:** Admin only. DPWH Personnel ask from the project page (see [Project Management](#project-management)).
-- **What it does:**
-  - **List:** "Waiting for a decision" (default) or "All requests", newest first, paged. Each row shows the
-    project (code and name, linked while it exists), the PACC case-status chip, who asked and when, the reason, the
-    status (Waiting for approval, Approved, Declined, Cancelled, Project deleted, Expired) and the decision.
-  - **Approve:** optional note (at most 500 characters); the requester may then delete the project **once**, within
-    **7 days**. The dialog warns when the project has an open PACC case.
-  - **Decline:** optional note, shown to the requester on the project page; they can ask again.
-  - Only pending requests can be decided. Every step is in the activity log (`project.deletion_request`,
-    `.deletion_cancel`, `.deletion_approve`, `.deletion_decline`, then `project.delete`).
-- **Touches:** `pages/admin/DeletionRequestsPage.jsx`, `lib/deletionRequests.js`; `GET /deletion-requests?status=pending|all`,
-  `POST /deletion-requests/:requestId/approve|decline`; `project_deletion_requests`.
 
 ### Activity Logs
 - **In the UI:** "Activity Logs" (`/app/activity`).
@@ -740,79 +700,13 @@ Sidebar items appear only for the roles that can use them. "All staff" = Admin, 
 
 ---
 
-## Contractor workspace
-
-Contractor accounts (migrations 028, 029) let a contractor company's representative report progress, upload 360°
-photos and (031) upload finance receipts for **their own company's projects only**. They work in `/app`, with their own sidebar. Everything else in
-`/app` sends them back to their dashboard (`lib/contractor.js` `canOpenWorkspacePath`, used by `ProtectedRoute`).
-That is a convenience only: RLS (`private.contractor_company()`) and the API (`PROJECT_VIEWERS`,
-`PROJECT_REPORTERS` + `requireOwnProject`) are what keep other companies' projects and the staff pages closed.
-
-- **Who:** an active, approved `contractor` account whose company is active. Pending, declined, suspended or
-  deactivated accounts cannot open `/app`. A contractor of an **inactive company** can sign in but sees no
-  projects at all (RLS returns nothing), and the dashboard says so.
-- **Sidebar:** Dashboard, My projects, My account. The top bar shows "Contractor · <company>" and the waiting
-  offline uploads. The account menu calls the area "Contractor workspace".
-- **Never shown:** other companies' projects, the staff dashboards and charts, the map, Progress and Financial
-  Monitoring, Flags & Audit, reports (including the project audit-report PDF), contractors, offices, users,
-  settings, activity logs, deletion requests, and anything PACC (no PACC case chip).
-
-### Dashboard (contractor)
-- **In the UI:** "Dashboard" (`/app` for a contractor account).
-- **What it does:** counters (projects, behind schedule, Yellow or Red flag, no 360° photo in 30 days) and one row
-  per project: flag, status ("Completed – awaiting verification" / "Completed – verified" for a Completed project),
-  completion against the plan ("planned X % · N pts behind"; a Completed project is never behind), target completion date,
-  latest photo date, and shortcuts to the Phases & progress and 360° images tabs. With no projects, it says that no
-  projects of the company are shown (or that the company is marked inactive) and to contact the DPWH District
-  Engineering Office if they expected some.
-- **Company standing** (checklist #12): a card at the top with the company's badge and its reasons, highlighted in
-  green when it is in Good standing (every rated project Green, no PACC case made public), otherwise with what keeps
-  it from the badge. It uses the company's current flags and only the PACC cases made public, so it never reveals a
-  confidential investigation ([Contractors](#contractors)).
-- **Touches:** `pages/contractor/ContractorDashboardPage.jsx`, `lib/contractor.js`
-  (`contractorDashboardSummary`, `contractorEmptyMessage`); `GET /projects` (`planned_progress`,
-  `latest_inspection_date`), `GET /me` (`contractor`), `GET /contractors/me/standing`.
-
-### My projects
-- **In the UI:** "My projects" (`/app/projects` for a contractor account), titled with the company name.
-- **What it does:** the project list with search, sorting and the filters (no contractor filter, no "Register
-  project"). Opens the project page.
-- **Project page tabs** (`lib/contractor.js` `projectPermissions`):
-  - **Overview:** read only.
-  - **Bidding** (032): the rounds and bids of the company's project (every bidder, amount, eligibility, rank and
-    the winner), read only.
-  - **Phases & progress:** view, and "Submit progress update" (per sub-activity where the phase has them, with the
-    description and 1–5 reference photos). No phase-plan or sub-activity editing. When every phase reaches
-    100 % the form says that DPWH Personnel confirm the completion date; it has no completion-date field (the API
-    answers 403 "Only DPWH Personnel can confirm a project's completion." to a contractor that sends one).
-  - **360° images:** view and "Upload 360° image" (with the same checks and offline queue as Personnel, and a
-    caption). No "Final as-built" checkbox, no "Mark as final", no delete.
-  - **Finance:** view the records and the liquidation, and (031) **upload receipts** for the project's
-    disbursements and expenses (with the privacy reminder), and delete its own receipts while they are not
-    accepted. No adding or deleting records, no Accept / Return.
-  - **Flag & audit:** the flag, its reasons, the completion verification, the auditor decisions, findings and
-    history, view only (no review, findings, verification or audit-report PDF).
-  - **Verified projects:** no progress report or photo upload (the lock message is shown instead).
-  - **Documents:** view and download only.
-- **Labels for staff:** progress reports and photos submitted by a contractor show "by <name> (Contractor)"
-  (`submitted_by_role`, `uploaded_by_role`).
-- **Touches:** `pages/dpwh/ProjectsPage.jsx`, `project/ProjectLayout.jsx` and its tabs; the project read routes,
-  `POST /projects/:id/progress`, `POST /projects/:id/images`, `POST /projects/:id/finance/:recordId/receipts` and
-  `DELETE /finance/receipts/:receiptId`.
-
-### My account (contractor)
-- Same as the staff [My account](#my-account), and it shows the company the account represents (changed by the
-  System Administrator only).
-
----
-
 ## PACC portal
 
 The PACC (Presidential Anti-Corruption Commission) portal receives projects with serious problems and anonymous
 citizen reports, and records PACC's cases. The name is kept as the course instructor recommended; the real PACC was
 abolished in 2022, so this is a modelled role.
 
-- **Who:** active, approved `pacc` accounts only. They sign in on the normal sign-in page and land on `/pacc`.
+- **Who:** active, approved `pacc` accounts only. They sign in on the normal sign-in page and land on the dashboard (`/pacc`).
   Opening `/app` sends them to `/pacc`, and staff opening `/pacc` are sent to `/app`.
 - **What PACC can read:** citizen reports and their proof, cases, case documents and the PACC activity log — and
   nobody else can, not the Admin, Auditors or DPWH Personnel, not even directly through Supabase with their own
@@ -821,22 +715,42 @@ abolished in 2022, so this is a modelled role.
 - **First account:** created once with `server/scripts/bootstrap-pacc.mjs` (see the root README). After that PACC
   adds its own members.
 
+### PACC dashboard
+- **In the UI:** "Dashboard" (`/pacc`, the PACC home page).
+- **What it does:** System Red, inbox, open cases and open citizen reports (with how many came in the last 7 days);
+  every project by its **system flag** (the flag the system computed, before any Auditor review); the latest **flag
+  alerts**; and the inbox projects that need attention first.
+- **Touches:** `pages/pacc/PaccDashboardPage.jsx`; `GET /pacc/dashboard`.
+
+### Flag alerts
+- **In the UI:** "Flag alerts" (`/pacc/alerts`).
+- **What it does:** each time a project's **system flag became Yellow or Red** (from the automatic flag history),
+  newest first, with the flag before, the reasons and the project's case. Filter: Yellow and Red, Red only, Yellow only.
+- **Touches:** `pages/pacc/PaccAlertsPage.jsx`, `components/pacc/FlagAlertList.jsx`; `GET /pacc/alerts`; `flag_history`.
+
 ### PACC inbox
-- **In the UI:** "Inbox" (`/pacc`).
-- **Why:** shows what needs PACC's attention.
-- **What it does:** lists the projects **referred** to PACC, with the reason: **Auditor-confirmed Red** (the flag an
-  auditor confirmed or overrode to is Red), **Citizen reports (10+)** (10 or more open reports) or **Open case**.
-  Each row shows the open report count, the last report date (a date, never a time) and the case status. Referral
-  is computed live: when PACC closes reports, the count drops at once. A row opens the investigation page.
+- **In the UI:** "Inbox" (`/pacc/inbox`).
+- **What it does:** lists the projects **referred** to PACC, with the reason: **System Red (automatic)** — the
+  system flag is Red, sent at once **without waiting for the Auditor**; **Auditor-confirmed Red**; **Citizen reports
+  (10+)**; or **Open case**. Each row shows the system flag, the reviewed flag, the open report count, the last
+  report date (a date, never a time) and the case status. Computed live. A row opens the investigation page.
 - **Touches:** `pages/pacc/PaccInboxPage.jsx`; `GET /pacc/inbox`; `citizen_reports`, `pacc_cases`, `projects`.
+
+### Projects, citizen reports and map (PACC)
+- **Projects** (`/pacc/projects`): every project with its system flag, reviewed flag, status, done / plan, paid, open
+  reports and case; filters for search, system flag, municipality, status and open case. `GET /pacc/projects`.
+- **Citizen reports** (`/pacc/reports`): every report, newest first, with status, outcome, category, photo count,
+  project and case; filters for status and category. Still anonymous. `GET /pacc/reports`.
+- **Project map** (`/pacc/map`): the staff map, coloured by the system flag; a marker opens the PACC project page.
+  `GET /map/projects` (staff and PACC).
 
 ### Investigation page
 - **In the UI:** a project from the inbox (`/pacc/projects/:id`).
 - **What it does:** project facts, the flag and its reasons, auditor decisions and findings, the citizen
   reports with their proof photos (expiring signed links), and, read-only, the bidding of the contract (032: every
   round with its ranked bids, eligibility and the award; no buttons), the construction phases, the 50 most
-  recent progress reports (with the work done and the reference photos, which open in a new tab), the sub-activities
-  of each phase, the financial records with a summary, the liquidation and receipts (031: the liquidation summary
+  recent progress reports (what changed in each phase, the note and that phase's photos, which open in a new tab), each phase's
+  points done, the financial records with a summary, the liquidation and receipts (031: the liquidation summary
   and every receipt of each disbursement and expense, in any status, with the uploader, the review note and an
   "Open" link in a new tab; no accept, return or delete), the 360° photos (each opens full size in a new
   tab) and the supporting documents. Opening it marks new reports "Under review". The
