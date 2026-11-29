@@ -39,7 +39,7 @@ export default function PaccProjectPage() {
   if (error) {
     return (
       <>
-        <Button to="/pacc" variant="ghost" size="sm" icon={ArrowLeft} className="mb-4">Back to the inbox</Button>
+        <Button to="/pacc/projects" variant="ghost" size="sm" icon={ArrowLeft} className="mb-4">All projects</Button>
         <ErrorState error={error} onRetry={reload} />
       </>
     );
@@ -71,7 +71,7 @@ export default function PaccProjectPage() {
 
   return (
     <>
-      <Button to="/pacc" variant="ghost" size="sm" icon={ArrowLeft} className="mb-4">Back to the inbox</Button>
+      <Button to="/pacc/projects" variant="ghost" size="sm" icon={ArrowLeft} className="mb-4">All projects</Button>
       <PageHeader
         eyebrow={<span className="font-mono">{p.project_code}</span>}
         title={p.name}
@@ -109,9 +109,16 @@ export default function PaccProjectPage() {
           <Card>
             <CardHeader title="Flag" description={p.auto_flag_evaluated_at ? `Checked automatically ${dateTime(p.auto_flag_evaluated_at)}` : 'Not evaluated yet'} />
             <CardBody className="space-y-4">
-              <div className="flex flex-wrap items-center gap-2">
-                <FlagBadge flag={p.current_flag} long />
-                <Pill>{REVIEW_STATUS[p.flag_review_status] || '—'}</Pill>
+              <div>
+                <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">System flag</p>
+                <FlagBadge flag={p.auto_flag} long />
+              </div>
+              <div>
+                <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Reviewed flag</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <FlagBadge flag={p.current_flag} long />
+                  <Pill>{REVIEW_STATUS[p.flag_review_status] || '—'}</Pill>
+                </div>
               </div>
               <p className="text-sm text-slate-600">Audit status: <strong className="text-slate-900">{AUDIT_STATUS[p.audit_status] || '—'}</strong></p>
               <div>

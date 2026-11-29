@@ -84,6 +84,10 @@ describe('helpers', () => {
     assert.deepEqual(referralReasons({ publicFlag: 'yellow', openReports: 9, hasOpenCase: false }), []);
     assert.deepEqual(referralReasons({ publicFlag: null, openReports: 0, hasOpenCase: true }), ['open_case']);
     assert.deepEqual(referralReasons({ publicFlag: 'red', openReports: 12, hasOpenCase: true }), ['auditor_red', 'citizen_reports', 'open_case']);
+    // a system Red goes to PACC at once, without the Auditor's confirmation
+    assert.deepEqual(referralReasons({ systemFlag: 'red', publicFlag: 'yellow', openReports: 0, hasOpenCase: false }), ['system_red']);
+    assert.deepEqual(referralReasons({ systemFlag: 'red', publicFlag: 'red', openReports: 0, hasOpenCase: false }), ['system_red', 'auditor_red']);
+    assert.deepEqual(referralReasons({ systemFlag: 'yellow', publicFlag: null, openReports: 0, hasOpenCase: false }), []);
   });
 
   it('case transitions', () => {

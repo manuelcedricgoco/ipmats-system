@@ -47,7 +47,11 @@ const AgenciesPage = lazy(() => import('./pages/dpwh/AgenciesPage.jsx'));
 const UsersPage = lazy(() => import('./pages/admin/UsersPage.jsx'));
 const AccountPage = lazy(() => import('./pages/shared/AccountPage.jsx'));
 // PACC portal (Presidential Anti-Corruption Commission)
+const PaccDashboardPage = lazy(() => import('./pages/pacc/PaccDashboardPage.jsx'));
+const PaccAlertsPage = lazy(() => import('./pages/pacc/PaccAlertsPage.jsx'));
 const PaccInboxPage = lazy(() => import('./pages/pacc/PaccInboxPage.jsx'));
+const PaccProjectsPage = lazy(() => import('./pages/pacc/PaccProjectsPage.jsx'));
+const PaccReportsPage = lazy(() => import('./pages/pacc/PaccReportsPage.jsx'));
 const PaccProjectPage = lazy(() => import('./pages/pacc/PaccProjectPage.jsx'));
 const PaccCasesPage = lazy(() => import('./pages/pacc/PaccCasesPage.jsx'));
 const PaccCasePage = lazy(() => import('./pages/pacc/PaccCasePage.jsx'));
@@ -121,14 +125,19 @@ export default function App() {
 
         <Route path="/pacc" element={<ProtectedRoute roles={['pacc']} />}>
           <Route element={<PaccLayout />}>
-            <Route index element={<PaccInboxPage />} />
+            <Route index element={<PaccDashboardPage />} />
+            <Route path="alerts" element={<PaccAlertsPage />} />
+            <Route path="inbox" element={<PaccInboxPage />} />
+            <Route path="projects" element={<PaccProjectsPage />} />
             <Route path="projects/:id" element={<PaccProjectPage />} />
+            <Route path="reports" element={<PaccReportsPage />} />
+            <Route path="map" element={<MapPage pacc />} />
             <Route path="cases" element={<PaccCasesPage />} />
             <Route path="cases/:caseId" element={<PaccCasePage />} />
             <Route path="members" element={<PaccMembersPage />} />
             <Route path="activity" element={<PaccActivityPage />} />
             <Route path="account" element={<AccountPage />} />
-            <Route path="*" element={<NotFoundPage homeTo="/pacc" homeLabel="Back to the inbox" />} />
+            <Route path="*" element={<NotFoundPage homeTo="/pacc" homeLabel="Back to the dashboard" />} />
           </Route>
         </Route>
 

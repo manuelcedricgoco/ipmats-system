@@ -10,7 +10,7 @@ import { applyProjectFilters } from './projectsController.js';
 import { BUCKET } from './imagesController.js';
 
 const MARKER_COLUMNS =
-  'id, project_code, name, project_type, latitude, longitude, current_flag, flag_review_status, status, overall_progress, planned_progress, ' +
+  'id, project_code, name, project_type, latitude, longitude, current_flag, auto_flag, flag_review_status, status, overall_progress, planned_progress, ' +
   'municipality_id, municipality_name, barangay_name, agency_name, contractor_id, contractor_name, contract_amount, target_completion_date, image_count, latest_inspection_date, completion_verified_at';
 
 /** Latest image (path) of each project, newest first. `publicOnly`: only photos approved for the public. */
@@ -28,6 +28,8 @@ export async function mapProjects(req, res) {
   let q = req.db.from('v_project_summary').select(MARKER_COLUMNS);
   q = applyProjectFilters(q, req.query);
   if (req.query.flag) q = q.eq('current_flag', req.query.flag);
+  // PACC: the system (automatic) flag
+  if (req.query.system_flag) q = q.eq('auto_flag', req.query.system_flag);
   const rows = unwrap(await q.order('project_code'));
   const latest = await latestImages(req.db, rows.map((r) => r.id));
   const urls = await signedUrls(BUCKET, Object.values(latest).map((l) => l.storage_path));

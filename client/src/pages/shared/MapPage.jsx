@@ -8,15 +8,17 @@ import { useApi } from '../../hooks/useApi.js';
 import { useReference } from '../../hooks/useReference.js';
 import { FLAG_META, STATUS_META } from '../../lib/constants.js';
 
-const KEYS = ['municipality_id', 'barangay_id', 'agency_id', 'contractor_id', 'status', 'flag'];
+const KEYS = ['municipality_id', 'barangay_id', 'agency_id', 'contractor_id', 'status', 'flag', 'system_flag'];
 
 /**
  * WEEK 3 — Project map (Jonalyn Pagilagan, front-end): OpenStreetMap with flag-coloured markers
  * and filters by municipality, barangay, implementing office, contractor, status and flag. Selecting a marker opens the
  * project details with its latest 360° image (Tracy Ann Milaflores).
- * Staff workspace only (/app/map). The public portal has its own map without flags (pages/public/PublicMapPage.jsx).
+ * Staff workspace (/app/map) and the PACC portal (/pacc/map, `pacc`): PACC's markers and flag filter use the system
+ * (automatic) flag, and a marker opens the PACC project page. The public portal has its own map (pages/public/PublicMapPage.jsx).
  */
-export default function MapPage() {
+export default function MapPage({ pacc = false }) {
+  const flagParam = pacc ? 'system_flag' : 'flag';
   const [params, setParams] = useSearchParams();
   const filters = Object.fromEntries(KEYS.map((k) => [k, params.get(k) || '']).filter(([, v]) => v));
   const selectedId = params.get('project');
@@ -37,10 +39,10 @@ export default function MapPage() {
     <div>
       <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-brand-600">Project map</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-brand-600">{pacc ? 'PACC · Project map' : 'Project map'}</p>
           <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-slate-900">Infrastructure projects in Occidental Mindoro</h1>
           <p className="mt-1 text-sm text-slate-600" aria-live="polite">
-            {loading ? 'Loading projects…' : `${count} project${count === 1 ? '' : 's'} shown · select a marker to open its 360° view`}
+            {loading ? 'Loading projects…' : `${count} project${count === 1 ? '' : 's'} shown${pacc ? ' · coloured by the system flag' : ''} · select a marker to open its 360° view`}
           </p>
         </div>
         <MapLegend />
@@ -66,8 +68,8 @@ export default function MapPage() {
           <option value="">Any status</option>
           {Object.entries(STATUS_META).map(([k, m]) => <option key={k} value={k}>{m.label}</option>)}
         </Select>
-        <Select aria-label="Flag" value={filters.flag || ''} onChange={set('flag')}>
-          <option value="">Any flag</option>
+        <Select aria-label={pacc ? 'System flag' : 'Flag'} value={filters[flagParam] || ''} onChange={set(flagParam)}>
+          <option value="">{pacc ? 'Any system flag' : 'Any flag'}</option>
           {Object.entries(FLAG_META).map(([k, m]) => <option key={k} value={k}>{m.label} – {m.long}</option>)}
         </Select>
         <button
@@ -81,7 +83,13 @@ export default function MapPage() {
       </div>
       <div className="relative flex h-[calc(100vh-17rem)] min-h-[28rem] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-card">
         <div className="relative min-w-0 flex-1">
-          <ProjectMap projects={projects || []} selectedId={selectedId} onSelect={(id) => update({ ...filters, project: id })} className="h-full w-full" />
+          <ProjectMap
+            projects={projects || []}
+            selectedId={selectedId}
+            onSelect={(id) => update({ ...filters, project: id })}
+            className="h-full w-full"
+            flagOf={pacc ? (p) => p.auto_flag : undefined}
+          />
           {loading && (
             <div className="absolute left-1/2 top-4 z-[400] flex -translate-x-1/2 items-center gap-2 rounded-full bg-white px-4 py-2 text-sm shadow-panel"><Spinner className="h-4 w-4" /> Loading projects</div>
           )}
@@ -90,7 +98,11 @@ export default function MapPage() {
         </div>
         {selectedId && (
           <div key={selectedId} className="absolute inset-x-0 bottom-0 z-[600] h-[80%] animate-slide-up overflow-hidden rounded-t-xl border-t border-slate-200 shadow-panel md:static md:h-auto md:w-[420px] md:animate-slide-in-right md:rounded-none md:border-l md:border-t-0 md:shadow-none">
-            <ProjectPanel projectId={selectedId} onClose={() => update({ ...filters })} />
+            <ProjectPanel
+              projectId={selectedId}
+              onClose={() => update({ ...filters })}
+              {...(pacc ? { flagKey: 'auto_flag', detailsTo: (pid) => `/pacc/projects/${pid}` } : {})}
+            />
           </div>
         )}
       </div>

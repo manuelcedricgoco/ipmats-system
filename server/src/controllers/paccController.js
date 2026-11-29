@@ -1,6 +1,7 @@
 /**
  * PACC portal API
- *   GET  /pacc/inbox                              projects that need PACC's attention, with the reasons
+ *   GET  /pacc/inbox                              projects that need PACC's attention, with the reasons (a system Red
+ *                                                 goes straight here, without the Auditor's confirmation)
  *   GET  /pacc/projects/:id                       investigation view (opening it marks new reports "under review"); also
  *                                                 the project's phases, recent progress, finance, 360° photos and
  *                                                 documents, read-only; finance liquidation (031): each
@@ -52,17 +53,21 @@ async function allRows(build) {
   }
 }
 
-export async function inbox(req, res) {
-  const db = adminClient ?? req.db;
-  const [reports, cases, red] = await Promise.all([
+/**
+ * The projects that need PACC's attention, with the reasons (services/citizenReports.js referralReasons): a system
+ * Red (the automatic flag, straight to PACC), an Auditor-confirmed Red, 10+ open citizen reports, or an open case.
+ */
+export async function loadInbox(db) {
+  const [reports, cases, systemRed, auditorRed] = await Promise.all([
     allRows(() => db.from('citizen_reports').select('id, project_id, submitted_on').neq('status', 'closed').not('project_id', 'is', null).order('id')),
     allRows(() => db.from('pacc_cases').select('id, project_id, status').in('status', OPEN_CASE).not('project_id', 'is', null).order('id')),
+    allRows(() => db.from('projects').select('id').eq('auto_flag', 'red').order('id')),
     allRows(() => db.from('projects').select('id').eq('public_flag', 'red').order('id')),
   ]);
 
   const byProject = new Map();
   const entry = (id) => {
-    if (!byProject.has(id)) byProject.set(id, { open_reports: 0, last_report_on: null, open_case: null, red: false });
+    if (!byProject.has(id)) byProject.set(id, { open_reports: 0, last_report_on: null, open_case: null, system_red: false, red: false });
     return byProject.get(id);
   };
   for (const rep of reports) {
@@ -71,11 +76,12 @@ export async function inbox(req, res) {
     if (!e.last_report_on || rep.submitted_on > e.last_report_on) e.last_report_on = rep.submitted_on;
   }
   for (const cs of cases) entry(cs.project_id).open_case = { id: cs.id, status: cs.status };
-  for (const p of red) entry(p.id).red = true;
+  for (const p of systemRed) entry(p.id).system_red = true;
+  for (const p of auditorRed) entry(p.id).red = true;
 
   const rows = [];
   for (const [id, e] of byProject) {
-    const reasons = referralReasons({ publicFlag: e.red ? 'red' : null, openReports: e.open_reports, hasOpenCase: Boolean(e.open_case) });
+    const reasons = referralReasons({ systemFlag: e.system_red ? 'red' : null, publicFlag: e.red ? 'red' : null, openReports: e.open_reports, hasOpenCase: Boolean(e.open_case) });
     if (reasons.length) rows.push({ id, e, reasons });
   }
   const ids = rows.map((x) => x.id);
@@ -85,15 +91,19 @@ export async function inbox(req, res) {
     const chunk = ids.slice(i, i + 100);
     const [part, flagRows] = await Promise.all([
       db.from('v_project_summary').select('id, project_code, name, municipality_name, contractor_name').in('id', chunk).then(unwrap),
-      db.from('projects').select('id, public_flag').in('id', chunk).then(unwrap),
+      db.from('projects').select('id, public_flag, auto_flag').in('id', chunk).then(unwrap),
     ]);
     for (const p of part) info.set(p.id, p);
-    for (const p of flagRows) flags.set(p.id, p.public_flag);
+    for (const p of flagRows) flags.set(p.id, p);
   }
-  res.json({ data: assembleInbox(rows, info, flags) });
+  return assembleInbox(rows, info, flags);
 }
 
-/** Pure step: join the candidate rows with project details and the reviewed flag, then sort. */
+export async function inbox(req, res) {
+  res.json({ data: await loadInbox(adminClient ?? req.db) });
+}
+
+/** Pure step: join the candidate rows with project details and both flags, then sort (most reasons first). */
 export function assembleInbox(rows, info, flags) {
   return rows
     .filter((x) => info.has(x.id))
@@ -103,7 +113,8 @@ export function assembleInbox(rows, info, flags) {
       name: info.get(id).name,
       municipality_name: info.get(id).municipality_name ?? null,
       contractor_name: info.get(id).contractor_name ?? null,
-      public_flag: flags.get(id) ?? null,
+      system_flag: flags.get(id)?.auto_flag ?? null,
+      public_flag: flags.get(id)?.public_flag ?? null,
       open_reports: e.open_reports,
       last_report_on: e.last_report_on,
       open_case: e.open_case,

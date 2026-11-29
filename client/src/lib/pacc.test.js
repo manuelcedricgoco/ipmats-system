@@ -25,8 +25,8 @@ describe('homePathForRole', () => {
 });
 
 describe('PACC labels', () => {
-  it('REFERRAL_LABELS has exactly the three referral reasons', () => {
-    expect(REFERRAL_LABELS).toEqual({ auditor_red: 'Auditor-confirmed Red', citizen_reports: 'Citizen reports (10+)', open_case: 'Open case' });
+  it('REFERRAL_LABELS has exactly the four referral reasons (a system Red needs no Auditor)', () => {
+    expect(REFERRAL_LABELS).toEqual({ system_red: 'System Red (automatic)', auditor_red: 'Auditor-confirmed Red', citizen_reports: 'Citizen reports (10+)', open_case: 'Open case' });
   });
   it('CASE_STATUS_META has exactly the four case statuses', () => {
     expect(Object.keys(CASE_STATUS_META)).toEqual(['under_investigation', 'case_filed', 'resolved', 'dismissed']);

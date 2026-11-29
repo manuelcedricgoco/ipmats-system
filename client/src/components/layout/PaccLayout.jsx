@@ -1,13 +1,23 @@
-import { FolderSearch, History, Inbox, Info, UserRound, Users } from 'lucide-react';
+import { Bell, FolderKanban, FolderSearch, History, Inbox, Info, LayoutDashboard, Map, MessageSquareWarning, UserRound, Users } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { ROLE_LABELS } from '../../lib/constants.js';
 import WorkspaceShell from './WorkspaceShell.jsx';
 
 const SECTIONS = [
   {
+    title: 'Overview',
+    items: [
+      { to: '/pacc', label: 'Dashboard', icon: LayoutDashboard, end: true },
+      { to: '/pacc/alerts', label: 'Flag alerts', icon: Bell },
+      { to: '/pacc/inbox', label: 'Inbox', icon: Inbox },
+    ],
+  },
+  {
     title: 'Investigation',
     items: [
-      { to: '/pacc', label: 'Inbox', icon: Inbox, end: true },
+      { to: '/pacc/projects', label: 'Projects', icon: FolderKanban },
+      { to: '/pacc/reports', label: 'Citizen reports', icon: MessageSquareWarning },
+      { to: '/pacc/map', label: 'Project map', icon: Map },
       { to: '/pacc/cases', label: 'Cases', icon: FolderSearch },
     ],
   },

@@ -45,11 +45,12 @@ describe('PACC API guards', () => {
 });
 
 describe('inbox assembly', () => {
-  it('shows the real reviewed flag, not only red', () => {
+  it('shows the system flag and the real reviewed flag, not only red', () => {
     const rows = [{ id: 'p1', e: { open_reports: 10, last_report_on: '2026-11-01', open_case: null }, reasons: ['citizen_reports'] }];
     const info = new Map([['p1', { project_code: 'X1', name: 'Road' }]]);
-    const [row] = assembleInbox(rows, info, new Map([['p1', 'yellow']]));
+    const [row] = assembleInbox(rows, info, new Map([['p1', { public_flag: 'yellow', auto_flag: 'red' }]]));
     assert.equal(row.public_flag, 'yellow');
+    assert.equal(row.system_flag, 'red');
     assert.deepEqual(row.reasons, ['citizen_reports']);
   });
 });
