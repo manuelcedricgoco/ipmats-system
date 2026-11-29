@@ -19,7 +19,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { adminClient } from '../config/supabase.js';
-import { round2, summarizeFinance } from '../services/completion.js';
+import { phasePoints, round2, summarizeFinance } from '../services/completion.js';
 import { detectDocumentFormat } from '../services/imageFormat.js';
 import {
   RECEIPT_BUCKET,
@@ -75,7 +75,7 @@ const loadRecords = async (db, id) => unwrap(await db.from('financial_records').
 
 /** Obligated / disbursed / expenses per construction phase (records without a phase are "Not assigned to a phase"). */
 export function financeByPhase(phases, records) {
-  const rows = phases.map((ph) => ({ phase_id: ph.id, sequence_no: ph.sequence_no, name: ph.name, weight: Number(ph.weight), accomplishment: Number(ph.accomplishment), obligated: 0, disbursed: 0, expenses: 0 }));
+  const rows = phases.map((ph) => ({ phase_id: ph.id, sequence_no: ph.sequence_no, name: ph.name, weight: Number(ph.weight), points: phasePoints(ph), accomplishment: Number(ph.accomplishment), obligated: 0, disbursed: 0, expenses: 0 }));
   const byId = Object.fromEntries(rows.map((r) => [r.phase_id, r]));
   const none = { phase_id: null, sequence_no: null, name: 'Not assigned to a phase', obligated: 0, disbursed: 0, expenses: 0 };
   const key = { obligation: 'obligated', disbursement: 'disbursed', expense: 'expenses' };
@@ -119,7 +119,7 @@ export async function receiptsForViewer(rows, user, project) {
 export async function listFinance(req, res) {
   const project = await loadProject(req.db, req.params.id);
   const records = await loadRecords(req.db, req.params.id);
-  const phases = unwrap(await req.db.from('project_phases').select('id, sequence_no, name, weight, accomplishment').eq('project_id', req.params.id).order('sequence_no'));
+  const phases = unwrap(await req.db.from('project_phases').select('id, sequence_no, name, weight, points, accomplishment').eq('project_id', req.params.id).order('sequence_no'));
   const receiptRows = await loadReceipts(req.db, req.params.id);
   const receipts = await receiptsForViewer(receiptRows, req.user, project);
   const phaseName = Object.fromEntries(phases.map((p) => [p.id, p.name]));

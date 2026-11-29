@@ -123,10 +123,10 @@ export function evaluateProject({
     );
   } else if (slippage > rules.slippage_yellow_max) {
     scheduledStatus = 'delayed';
-    add('schedule', 'red', 'SLIPPAGE_SEVERE', `Slippage of ${slippage}% (planned ${plannedProgress}%, actual ${overallProgress}%).`);
+    add('schedule', 'red', 'SLIPPAGE_SEVERE', `Slippage of ${slippage} points (planned ${plannedProgress}%, actual ${overallProgress}%).`);
   } else if (slippage > rules.slippage_green_max) {
     scheduledStatus = 'delayed';
-    add('schedule', 'yellow', 'SLIPPAGE_MINOR', `Slippage of ${slippage}% (planned ${plannedProgress}%, actual ${overallProgress}%).`);
+    add('schedule', 'yellow', 'SLIPPAGE_MINOR', `Slippage of ${slippage} points (planned ${plannedProgress}%, actual ${overallProgress}%).`);
   } else {
     scheduledStatus = 'ongoing';
   }
@@ -268,14 +268,14 @@ export function evaluateProject({
       'financial',
       'red',
       'FINANCIAL_AHEAD_SEVERE',
-      `Financial accomplishment (${financialProgress}%) is ${financialVariance}% ahead of physical accomplishment (${overallProgress}%).`,
+      `Financial accomplishment (${Math.round(financialProgress)}%) is ${Math.round(financialVariance)} points ahead of physical accomplishment (${overallProgress}%).`,
     );
   } else if (financialVariance > rules.financial_variance_yellow) {
     add(
       'financial',
       'yellow',
       'FINANCIAL_AHEAD_MINOR',
-      `Financial accomplishment (${financialProgress}%) is ${financialVariance}% ahead of physical accomplishment (${overallProgress}%).`,
+      `Financial accomplishment (${Math.round(financialProgress)}%) is ${Math.round(financialVariance)} points ahead of physical accomplishment (${overallProgress}%).`,
     );
   }
 

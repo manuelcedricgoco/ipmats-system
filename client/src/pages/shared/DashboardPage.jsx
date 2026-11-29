@@ -1,6 +1,6 @@
 import { ArrowRight, Banknote, ChevronRight, ClipboardCheck, Coins, FileBarChart, FolderKanban, Map, Plus, TrendingUp, Users, Wallet } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { FlagBadge, StatusBadge } from '../../components/common/Badges.jsx';
+import { FlagBadge } from '../../components/common/Badges.jsx';
 import DashboardCharts from './DashboardCharts.jsx';
 import AssignedFindings from '../../components/audit/AssignedFindings.jsx';
 import { Card, CardBody, CardHeader, PageHeader, StatCard } from '../../components/common/Card.jsx';
@@ -104,7 +104,7 @@ export default function DashboardPage() {
 
       <div className="stagger grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard label="Registered projects" value={s.total_projects} hint={`${s.by_status.ongoing || 0} on-going · ${s.by_status.completed || 0} completed`} icon={FolderKanban} />
-        <StatCard label="Average completion" value={`${s.average_progress.toFixed(1)}%`} hint={s.projects_without_phases ? `${s.projects_without_phases} project(s) without phases` : 'Across all projects'} icon={TrendingUp} tone="green" />
+        <StatCard label="Average completion" value={`${Math.round(s.average_progress)}%`} hint={s.projects_without_phases ? `${s.projects_without_phases} project(s) without phases` : 'Across all projects'} icon={TrendingUp} tone="green" />
         <StatCard label="Disbursed" value={pesoCompact(s.total_disbursed)} hint={`of ${pesoCompact(s.total_revised_contract)} contract amount`} icon={Banknote} tone="yellow" />
         <StatCard label="Remaining balance" value={pesoCompact(s.total_remaining_balance)} hint={`ABC ${pesoCompact(s.total_approved_budget)}`} icon={Wallet} tone="slate" />
       </div>
@@ -152,7 +152,7 @@ export default function DashboardPage() {
             <div>
               <p className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-500">Fund utilization</p>
               <UtilizationBar disbursed={s.total_disbursed} total={s.total_revised_contract} compact />
-              <p className="mt-1 text-xs tabular-nums text-slate-600">{s.total_revised_contract ? ((s.total_disbursed / s.total_revised_contract) * 100).toFixed(1) : 0}% of the contract amount disbursed</p>
+              <p className="mt-1 text-xs tabular-nums text-slate-600">{s.total_revised_contract ? Math.round((s.total_disbursed / s.total_revised_contract) * 100) : 0}% of the contract amount disbursed</p>
             </div>
             <Breakdown title="By status" rows={statusRows} labels={STATUS_META} />
             <Breakdown title="By type" rows={typeRows} labels={PROJECT_TYPES} />

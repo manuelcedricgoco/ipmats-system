@@ -130,7 +130,7 @@ export default function FinanceTab() {
             <div className="flex justify-between border-t border-slate-100 pt-3">
               <span className="text-slate-600">Difference</span>
               <span className={`font-bold tabular-nums ${gap > 20 ? 'text-red-700' : gap > 10 ? 'text-amber-700' : 'text-emerald-700'}`}>
-                {gap > 0 ? '+' : ''}{gap.toFixed(2)} pts
+                {gap > 0 ? '+' : ''}{Math.round(gap)} pts
               </span>
             </div>
             <p className="text-xs text-slate-500">
@@ -276,8 +276,8 @@ export default function FinanceTab() {
                 {data.by_phase.map((ph) => (
                   <tr key={ph.phase_id || 'none'} className={ph.phase_id ? '' : 'bg-slate-50 text-slate-500'}>
                     <td className="px-4 py-2.5 font-medium">{ph.sequence_no ? `${ph.sequence_no}. ` : ''}{ph.name}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums">{ph.weight != null ? pct(ph.weight, 0) : '—'}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums">{ph.accomplishment != null ? pct(ph.accomplishment, 1) : '—'}</td>
+                    <td className="px-4 py-2.5 text-right tabular-nums">{ph.weight != null ? ph.weight : '—'}</td>
+                    <td className="px-4 py-2.5 text-right tabular-nums">{ph.weight != null ? `${ph.points ?? 0} / ${ph.weight}` : '—'}</td>
                     <td className="whitespace-nowrap px-4 py-2.5 text-right tabular-nums">{peso(ph.obligated)}</td>
                     <td className="whitespace-nowrap px-4 py-2.5 text-right font-semibold tabular-nums">{peso(ph.disbursed)}</td>
                     <td className="whitespace-nowrap px-4 py-2.5 text-right tabular-nums">{peso(ph.expenses)}</td>
@@ -338,7 +338,7 @@ function Meter({ label, value, cls }) {
   const v = Math.max(0, Math.min(100, Number(value) || 0));
   return (
     <div>
-      <div className="flex justify-between"><span className="text-slate-600">{label}</span><span className="font-semibold tabular-nums">{pct(value, 2)}</span></div>
+      <div className="flex justify-between"><span className="text-slate-600">{label}</span><span className="font-semibold tabular-nums">{pct(value)}</span></div>
       <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-slate-200"><div className={`h-full rounded-full transition-[width] duration-500 ${cls}`} style={{ width: `${v}%` }} /></div>
     </div>
   );

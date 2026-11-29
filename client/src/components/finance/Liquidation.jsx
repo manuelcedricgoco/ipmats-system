@@ -7,7 +7,7 @@ import { isPdf, liquidationNote, liquidationStatusMeta, receiptStatusMeta, recei
 export function LiquidationBar({ value, className = '' }) {
   const v = Math.max(0, Math.min(100, Number(value) || 0));
   return (
-    <div className={`h-2.5 overflow-hidden rounded-full bg-slate-200 ${className}`} role="img" aria-label={`${v.toFixed(1)}% liquidated`}>
+    <div className={`h-2.5 overflow-hidden rounded-full bg-slate-200 ${className}`} role="img" aria-label={`${Math.round(v)}% liquidated`}>
       <div className="h-full rounded-full bg-emerald-600 transition-[width] duration-500" style={{ width: `${v}%` }} />
     </div>
   );
@@ -33,7 +33,7 @@ export function LiquidationSummary({ liquidation: l }) {
       <div>
         <div className="flex items-baseline justify-between gap-3">
           <span className="text-slate-600">Liquidated</span>
-          <span className="text-lg font-bold tabular-nums text-slate-900">{pct(l.liquidated_pct, 1)}</span>
+          <span className="text-lg font-bold tabular-nums text-slate-900">{pct(l.liquidated_pct)}</span>
         </div>
         <LiquidationBar value={l.liquidated_pct} className="mt-1.5" />
         {note && <p className="mt-1.5 text-xs font-semibold text-red-700">{note}</p>}
@@ -65,7 +65,7 @@ export function RecordLiquidationCell({ liquidation: l }) {
   return (
     <div className="space-y-0.5">
       <Pill className={meta.cls}>{meta.label}</Pill>
-      <p className="whitespace-nowrap text-[11px] tabular-nums text-slate-500">{pct(l.liquidated_pct, 0)} · {peso(l.liquidated_amount)}</p>
+      <p className="whitespace-nowrap text-[11px] tabular-nums text-slate-500">{pct(l.liquidated_pct)} · {peso(l.liquidated_amount)}</p>
       {note && <p className="whitespace-nowrap text-[11px] font-semibold text-red-700">{note}</p>}
     </div>
   );

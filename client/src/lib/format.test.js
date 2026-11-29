@@ -6,7 +6,8 @@ describe('format', () => {
   it('formats pesos and percentages', () => {
     expect(peso(1234.5)).toMatch(/1,234\.50/);
     expect(peso(null)).toBe('—');
-    expect(pct(12.345)).toBe('12.3%');
+    expect(pct(12.345)).toBe('12%');
+    expect(pct(100)).toBe('100%'); // whole numbers (035)
   });
   it('title-cases enum values', () => {
     expect(titleCase('for_investigation')).toBe('For Investigation');

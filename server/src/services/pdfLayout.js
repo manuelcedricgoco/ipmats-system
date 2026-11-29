@@ -65,7 +65,8 @@ export const fmt = {
   peso: (n) => (n == null || n === '' ? '—' : `PHP ${Number(n).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`),
   /** Amount without the currency (tables headed "in PHP"). */
   amount: (n) => (n == null || n === '' ? '—' : Number(n).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })),
-  pct: (n, digits = 1) => (n == null || n === '' ? '—' : `${Number(n).toFixed(digits)}%`),
+  // Whole numbers everywhere (035): 100%, never 100.00%.
+  pct: (n) => (n == null || n === '' ? '—' : `${Math.round(Number(n))}%`),
   date: (d) => (d ? new Date(d).toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric', timeZone: TZ }) : '—'),
   dateTime: (d) => (d ? new Date(d).toLocaleString('en-PH', { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: TZ }) : '—'),
   label: (s) => (s ? String(s).replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : '—'),
@@ -607,47 +608,6 @@ export class Report {
         if (len > 0) this.doc.roundedRect(tx, by, len, barH, Math.min(1.5, len / 2)).fill(row.color ?? series[k].color);
         this.font('Body', 5.6, COLORS.muted).text(format(v), tx + len + 3, by + barH / 2 - 3, { lineBreak: false });
       });
-    });
-  }
-
-  static progressBarsHeight(rows) {
-    return 26 + Math.max(1, rows) * 22;
-  }
-
-  /** Planned vs actual % per row: rows [{ label, actual, planned (null = no planned dates) }], on a 0–100 % track. */
-  progressBars(box, { rows, emptyText = 'No construction phases have been set up for this project.' }) {
-    const legendH = this.legend(box.x, box.y, [
-      { label: 'Actual accomplishment', color: SERIES.contract },
-      { label: 'Planned as of today', color: SERIES.disbursed },
-    ], box.w);
-    const top = box.y + legendH + 12;
-    if (!rows.length) {
-      this.font('Body', 8, COLORS.muted).text(emptyText, box.x, top, { lineBreak: false });
-      return;
-    }
-    const labelW = Math.min(170, box.w * 0.32);
-    const tx = box.x + labelW;
-    const textW = 118;
-    const track = box.w - labelW - textW;
-    for (const t of [0, 25, 50, 75, 100]) {
-      const gx = tx + barLength(t, 100, track);
-      this.doc.moveTo(gx, top - 2).lineTo(gx, top + rows.length * 22 - 6).lineWidth(0.4).stroke(GRID);
-      this.font('Body', 6.4, COLORS.muted).text(`${t}%`, gx - 15, top - 11, { width: 30, align: 'center', lineBreak: false });
-    }
-    rows.forEach((row, i) => {
-      const y = top + i * 22;
-      this.font('Body', 7.6, COLORS.text);
-      this.doc.text(this.fit(row.label, labelW - 8), box.x, y + 2, { lineBreak: false });
-      this.doc.rect(tx, y, track, 8).fill(TRACK);
-      const a = barLength(Math.min(100, Number(row.actual) || 0), 100, track);
-      if (a > 0) this.doc.roundedRect(tx, y, a, 8, Math.min(2, a / 2)).fill(SERIES.contract);
-      if (row.planned != null) {
-        const p = barLength(Math.min(100, Number(row.planned) || 0), 100, track);
-        if (p > 0) this.doc.roundedRect(tx, y + 10, p, 3.5, Math.min(1.5, p / 2)).fill(SERIES.disbursed);
-      }
-      const planned = row.planned == null ? 'no planned dates' : `planned ${fmt.pct(row.planned)}`;
-      this.font('Semibold', 7.4, COLORS.text).text(fmt.pct(row.actual), tx + track + 8, y, { lineBreak: false });
-      this.font('Body', 7, COLORS.muted).text(planned, tx + track + 8, y + 9, { width: textW - 10, height: 9, ellipsis: true, lineBreak: false });
     });
   }
 

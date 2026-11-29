@@ -66,35 +66,50 @@ export const uploadProof = multer({
 }).array('proof', 3);
 
 // ---------------------------------------------------------------------------
-// Progress rules (030): a progress report is multipart/form-data
+// Progress report (030, 035): multipart/form-data with 1–3 photos per changed phase
 // ---------------------------------------------------------------------------
-export const PROGRESS_PHOTOS_MESSAGE = 'Attach 1 to 5 reference photos.';
-export const MAX_PROGRESS_PHOTOS = 5;
+/** A report's photos come in "photos_<phase_id>", one field per phase whose points change. */
+export const PHASE_PHOTO_FIELD = /^photos_([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+export const MAX_REPORT_PHOTOS = 15;
+export const REPORT_PHOTOS_LIMIT_MESSAGE = `At most ${MAX_REPORT_PHOTOS} photos per report: report fewer phases at a time.`;
+const PHOTO_FIELD_MESSAGE = 'Send each photo in the field of its phase ("photos_<phase id>").';
 
 const progressPhotos = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 10 * MB, files: MAX_PROGRESS_PHOTOS },
+  limits: { fileSize: 10 * MB, files: MAX_REPORT_PHOTOS },
   fileFilter: (_req, file, cb) => {
+    if (!PHASE_PHOTO_FIELD.test(file.fieldname)) return cb(badRequest(PHOTO_FIELD_MESSAGE, [{ field: 'photos', message: PHOTO_FIELD_MESSAGE }]));
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) return cb(badRequest('The file is not a JPEG, PNG or WebP image.'));
     return cb(null, true);
   },
-}).array('photos', MAX_PROGRESS_PHOTOS);
+}).any();
 
 /**
- * Progress report reference photos: 1–5 JPEG / PNG / WebP up to 10 MB each (field "photos").
- * More than 5 files answers 400 "Attach 1 to 5 reference photos."; too few is checked by the
- * controller (after the fields are validated).
+ * Progress report photos: JPEG / PNG / WebP up to 10 MB each, at most 15 per report, in the
+ * field of their phase. 1–3 per changed phase is checked with the report (services/validationRules.js).
  */
 export function uploadProgressPhotos(req, res, next) {
   progressPhotos(req, res, (err) => {
-    if (err instanceof multer.MulterError && ['LIMIT_FILE_COUNT', 'LIMIT_UNEXPECTED_FILE'].includes(err.code)) {
-      return next(badRequest(PROGRESS_PHOTOS_MESSAGE, [{ field: 'photos', message: PROGRESS_PHOTOS_MESSAGE }]));
+    if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_COUNT') {
+      return next(badRequest(REPORT_PHOTOS_LIMIT_MESSAGE, [{ field: 'photos', message: REPORT_PHOTOS_LIMIT_MESSAGE }]));
     }
     if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
-      return next(badRequest('Each reference photo can be at most 10 MB.', [{ field: 'photos', message: 'Each reference photo can be at most 10 MB.' }]));
+      return next(badRequest('Each photo can be at most 10 MB.', [{ field: 'photos', message: 'Each photo can be at most 10 MB.' }]));
     }
     return next(err);
   });
+}
+
+/** The uploaded photos per phase: Map(phase_id (lower case) → files). */
+export function photosByPhase(files = []) {
+  const out = new Map();
+  for (const f of files) {
+    const m = PHASE_PHOTO_FIELD.exec(f.fieldname || '');
+    if (!m) continue;
+    const id = m[1].toLowerCase();
+    out.set(id, [...(out.get(id) ?? []), f]);
+  }
+  return out;
 }
 
 /**

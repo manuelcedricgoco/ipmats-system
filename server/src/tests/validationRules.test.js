@@ -13,47 +13,50 @@ describe('checkPhasePlan', () => {
     { sequence_no: 2, name: 'Concreting', weight: 60, planned_start: '2026-05-02', planned_end: '2026-12-31' },
   ];
   it('accepts a valid plan', () => assert.deepEqual(checkPhasePlan({ project, phases: plan }), []));
-  it('rejects weights that do not total 100%', () => {
-    assert.match(messages(checkPhasePlan({ project, phases: [{ ...plan[0], weight: 30 }, plan[1]] })), /total 100%/);
+  it('rejects weights that do not total 100 points', () => {
+    assert.match(messages(checkPhasePlan({ project, phases: [{ ...plan[0], weight: 30 }, plan[1]] })), /total 100 points/);
   });
   it('rejects dates outside NTP → target completion', () => {
     assert.match(messages(checkPhasePlan({ project, phases: [{ ...plan[0], planned_start: '2026-02-01' }, plan[1]] })), /Notice to Proceed/);
     assert.match(messages(checkPhasePlan({ project, phases: [plan[0], { ...plan[1], planned_end: '2027-02-01' }] })), /target completion/);
   });
   it('rejects removing a phase that already has progress', () => {
-    const existing = [{ id: 'a', name: 'Old phase', accomplishment: 30 }];
-    assert.match(messages(checkPhasePlan({ project, phases: plan, existing })), /cannot be removed/);
+    const existing = [{ id: 'a', name: 'Old phase', weight: 40, points: 12 }];
+    assert.match(messages(checkPhasePlan({ project, phases: plan, existing })), /"Old phase" already has 12 points done and cannot be removed/);
   });
 });
 
 describe('checkProgressUpdate', () => {
   const phases = [
-    { id: 'a', name: 'Site Preparation', weight: 40, accomplishment: 100, actual_start: '2026-03-02' },
-    { id: 'b', name: 'Concreting', weight: 60, accomplishment: 50, actual_start: '2026-05-02' },
+    { id: 'a', name: 'Site Preparation', weight: 40, points: 40, actual_start: '2026-03-02' },
+    { id: 'b', name: 'Concreting', weight: 60, points: 30, actual_start: '2026-05-02' },
   ];
-  const base = { report_date: '2026-11-15', phases: [{ phase_id: 'b', accomplishment: 60 }] };
-  it('accepts a normal update', () => assert.deepEqual(checkProgressUpdate({ project, phases, update: base, now: NOW }), []));
+  const photoCounts = new Map([['b', 2]]);
+  const note = 'Poured the slab of the second span.';
+  const base = { report_date: '2026-11-15', phases: [{ phase_id: 'b', points: 36, note }] };
+  const check = (update, extra = {}) => checkProgressUpdate({ project, phases, update, photoCounts, now: NOW, ...extra });
+  it('accepts a normal update', () => assert.deepEqual(check(base), []));
   it('rejects a future report date and one earlier than the last report', () => {
-    assert.match(messages(checkProgressUpdate({ project, phases, update: { ...base, report_date: '2026-12-01' }, now: NOW })), /future/);
-    assert.match(messages(checkProgressUpdate({ project, phases, lastReportDate: '2026-11-16', update: base, now: NOW })), /date order/);
+    assert.match(messages(check({ ...base, report_date: '2026-12-01' })), /future/);
+    assert.match(messages(check(base, { lastReportDate: '2026-11-16' })), /date order/);
   });
-  it('requires remarks when accomplishment goes down', () => {
-    const lower = { ...base, phases: [{ phase_id: 'b', accomplishment: 40 }] };
-    assert.match(messages(checkProgressUpdate({ project, phases, update: lower, now: NOW })), /lower than the last report/);
-    assert.deepEqual(checkProgressUpdate({ project, phases, update: { ...lower, remarks: 'Corrected after site measurement' }, now: NOW }), []);
+  it('requires remarks when the points go down', () => {
+    const lower = { ...base, phases: [{ phase_id: 'b', points: 24, note }] };
+    assert.match(messages(check(lower)), /lower than the last report \(30 \/ 60\)/);
+    assert.deepEqual(check({ ...lower, remarks: 'Corrected after site measurement' }), []);
   });
-  it('only allows an actual end date at 100%', () => {
-    const early = { ...base, phases: [{ phase_id: 'b', accomplishment: 90, actual_end: '2026-11-10' }] };
-    assert.match(messages(checkProgressUpdate({ project, phases, update: early, now: NOW })), /100% complete/);
+  it('only allows an actual end date when all the points are done', () => {
+    const early = { ...base, phases: [{ phase_id: 'b', points: 54, note, actual_end: '2026-11-10' }] };
+    assert.match(messages(check(early)), /when all its points are done/);
   });
-  it('only allows the project completion date when every phase is 100%', () => {
+  it('only allows the project completion date when every phase is done', () => {
     const done = { ...base, actual_completion_date: '2026-11-15' };
-    assert.match(messages(checkProgressUpdate({ project, phases, update: done, now: NOW })), /every phase is 100%/);
-    const all = { ...done, phases: [{ phase_id: 'b', accomplishment: 100 }] };
-    assert.deepEqual(checkProgressUpdate({ project, phases, update: all, now: NOW }), []);
+    assert.match(messages(check(done)), /every phase has all its points done/);
+    const all = { ...done, phases: [{ phase_id: 'b', points: 60, note }] };
+    assert.deepEqual(check(all), []);
   });
   it('rejects a phase from another project', () => {
-    assert.match(messages(checkProgressUpdate({ project, phases, update: { ...base, phases: [{ phase_id: 'x', accomplishment: 10 }] }, now: NOW })), /does not belong/);
+    assert.match(messages(check({ ...base, phases: [{ phase_id: 'x', points: 10 }] })), /does not belong/);
   });
 });
 
@@ -85,9 +88,9 @@ describe('checkFinancialRecord', () => {
 });
 
 describe('checkStatusChange / checkContractAmountChange', () => {
-  it('blocks "Completed" while a phase is below 100%', () => {
-    assert.match(messages(checkStatusChange({ status: 'completed', phases: [{ name: 'Concreting', accomplishment: 80 }] })), /cannot be marked Completed/);
-    assert.deepEqual(checkStatusChange({ status: 'completed', phases: [{ name: 'Concreting', accomplishment: 100 }] }), []);
+  it('blocks "Completed" while a phase has points to do', () => {
+    assert.match(messages(checkStatusChange({ status: 'completed', phases: [{ name: 'Concreting', weight: 60, points: 48 }] })), /cannot be marked Completed/);
+    assert.deepEqual(checkStatusChange({ status: 'completed', phases: [{ name: 'Concreting', weight: 60, points: 60 }] }), []);
   });
   it('blocks lowering the contract below what is already disbursed', () => {
     const records = [{ record_type: 'disbursement', amount: 500 }];
