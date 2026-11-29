@@ -646,8 +646,9 @@ Sidebar items appear only for the roles that can use them. "All staff" = Admin, 
     readable only by PACC; Admin account-management actions are recorded in the separate staff Activity Logs.
   - **Identity verification:** DPWH Personnel, Auditor and PACC registration requires a government ID image.
     Images are stored in the private `identity-verifications` bucket, with short-lived links shown only to Admins
-    reviewing pending applications. The registration default office for Auditor and PACC is National Government
-    Offices. PaddleOCR.js browser inference uses the uploaded image in memory; only Paddle's model/runtime assets
+    reviewing pending applications. Registration fixes DPWH applicants to Engineer and limits their office list to
+    DPWH District Engineering and Field Offices; Auditor is fixed to Commission on Audit / Auditor; PACC is fixed
+    to National Government Offices / Investigator. PaddleOCR.js browser inference uses the uploaded image in memory; only Paddle's model/runtime assets
     are downloaded from its host.
 - **Touches:** `pages/admin/UsersPage.jsx`; `GET/POST /users`, `PATCH/DELETE /users/:userId`,
   `POST /users/:userId/approve|reject|suspend|unsuspend`; `profiles`, Supabase Auth users.

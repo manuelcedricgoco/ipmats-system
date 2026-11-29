@@ -139,7 +139,9 @@ Other limits enforced by the API:
 
 **Who can register:** anyone can open the Register page and request access as **DPWH Personnel**, **Auditor**, or
 **PACC Investigator**. Nobody can register as an Admin. Browsing the portal and reporting a problem needs no account.
-Auditor and PACC requests default to **National Government Offices**. All three request types require a government ID image.
+DPWH applicants choose an active DPWH District Engineering or Field Office and have the fixed position **Engineer**.
+Auditors have the fixed office **Commission on Audit** and position **Auditor**. PACC applicants have the fixed office
+**National Government Offices** and position **Investigator**. All three request types require a government ID image.
 
 **What happens on sign-up** (database trigger `handle_new_user`):
 - The account is created with **no role**.

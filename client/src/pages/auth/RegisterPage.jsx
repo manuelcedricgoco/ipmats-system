@@ -13,6 +13,12 @@ import { api } from '../../lib/api.js';
 import { removePendingVerification, savePendingVerification } from '../../lib/pendingVerification.js';
 
 const ID_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const FIXED_ROLE_DETAILS = {
+  auditor: { officeCode: 'COMMISSION-ON-AUDIT', position: 'Auditor' },
+  pacc: { officeCode: 'NATIONAL-GOVERNMENT-OFFICES', position: 'Investigator' },
+  dpwh_personnel: { position: 'Engineer' },
+};
+const isDpwhOffice = (agency) => agency?.is_active && ['district_engineering_office', 'field_office'].includes(agency.office_type);
 
 async function createVerificationUploadCapability() {
   const bytes = new Uint8Array(32);
@@ -93,12 +99,32 @@ export default function RegisterPage() {
   };
 
   useEffect(() => {
-    if (!ref?.agencies?.length || form.agency_id) return;
-    const nationalOffice = ref.agencies.find((agency) => agency.code === 'NATIONAL-GOVERNMENT-OFFICES');
-    if (nationalOffice && ['auditor', 'pacc'].includes(form.requested_role)) {
-      setForm((current) => current.agency_id ? current : { ...current, agency_id: String(nationalOffice.id) });
-    }
-  }, [ref, form.agency_id, form.requested_role]);
+    if (!ref?.agencies?.length) return;
+    const role = form.requested_role;
+    const fixed = FIXED_ROLE_DETAILS[role];
+    const office = fixed?.officeCode ? ref.agencies.find((agency) => agency.code === fixed.officeCode && agency.is_active) : null;
+    setForm((current) => {
+      if (role === 'dpwh_personnel') {
+        const currentOffice = ref.agencies.find((agency) => String(agency.id) === current.agency_id && isDpwhOffice(agency));
+        const nextAgencyId = currentOffice ? current.agency_id : '';
+        return current.position === 'Engineer' && current.agency_id === nextAgencyId
+          ? current
+          : { ...current, agency_id: nextAgencyId, position: 'Engineer' };
+      }
+      const nextAgencyId = office ? String(office.id) : '';
+      return current.position === fixed.position && current.agency_id === nextAgencyId
+        ? current
+        : { ...current, agency_id: nextAgencyId, position: fixed.position };
+    });
+  }, [ref?.agencies, form.requested_role]);
+
+  const officeChoices = (ref?.agencies || []).filter((agency) => {
+    if (!agency.is_active) return false;
+    if (form.requested_role === 'dpwh_personnel') return isDpwhOffice(agency);
+    const fixedOfficeCode = FIXED_ROLE_DETAILS[form.requested_role]?.officeCode;
+    return agency.code === fixedOfficeCode;
+  });
+  const officeLocked = form.requested_role !== 'dpwh_personnel';
 
   if (isAuthenticated) return <Navigate to="/login" replace />;
 
@@ -200,7 +226,17 @@ export default function RegisterPage() {
                 {ACCESS.map(({ value, label, icon: Icon, hint }) => {
                   const active = form.requested_role === value;
                   return <label key={value} className={`flex cursor-pointer flex-col gap-1 rounded-lg border p-3 text-sm transition-all ${active ? 'border-brand-600 bg-brand-50 ring-1 ring-brand-600' : 'border-slate-200 hover:border-brand-300 hover:bg-slate-50'}`}>
-                    <input type="radio" name="requested_role" value={value} checked={active} onChange={set('requested_role')} required className="sr-only" />
+                    <input type="radio" name="requested_role" value={value} checked={active} onChange={(event) => {
+                      const requested_role = event.target.value;
+                      const details = FIXED_ROLE_DETAILS[requested_role];
+                      const fixedOffice = details.officeCode && ref?.agencies?.find((agency) => agency.code === details.officeCode && agency.is_active);
+                      setForm((current) => ({
+                        ...current,
+                        requested_role,
+                        agency_id: requested_role === 'dpwh_personnel' ? '' : fixedOffice ? String(fixedOffice.id) : '',
+                        position: details.position,
+                      }));
+                    }} required className="sr-only" />
                     <span className="flex items-center gap-2 font-semibold text-slate-900"><Icon className={`h-4 w-4 ${active ? 'text-brand-700' : 'text-slate-400'}`} aria-hidden />{label}</span>
                     <span className="text-xs text-slate-500">{hint}</span>
                   </label>;
@@ -211,8 +247,11 @@ export default function RegisterPage() {
           {step === 2 && <>
             <Field label="Email" required className="sm:col-span-2">{(a) => <Input {...a} type="email" value={form.email} onChange={set('email')} required autoComplete="email" />}</Field>
             <Field label="Full name" required className="sm:col-span-2">{(a) => <Input {...a} value={form.full_name} onChange={set('full_name')} required minLength={2} autoComplete="name" />}</Field>
-            <Field label="Office" required className="sm:col-span-2">{(a) => <Select {...a} value={form.agency_id} onChange={set('agency_id')} required><option value="">Select your office</option>{ref?.agencies.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select>}</Field>
-            <Field label="Position / designation" className="sm:col-span-2">{(a) => <Input {...a} value={form.position} onChange={set('position')} placeholder="e.g. Project Engineer II" maxLength={120} />}</Field>
+            <Field label="Office" required className="sm:col-span-2">{(a) => <Select {...a} value={form.agency_id} onChange={set('agency_id')} required disabled={officeLocked && officeChoices.length > 0}>
+              <option value="">{officeLocked ? 'Loading required office…' : 'Select your DPWH office'}</option>
+              {officeChoices.map((agency) => <option key={agency.id} value={agency.id}>{agency.name}</option>)}
+            </Select>}</Field>
+            <Field label="Position / designation" required className="sm:col-span-2">{(a) => <Input {...a} value={form.position} disabled readOnly required maxLength={120} />}</Field>
           </>}
           {step === 3 && <>
             <div className="sm:col-span-2 rounded-lg border border-slate-200 bg-slate-50/60 p-4">
