@@ -18,15 +18,22 @@ import { useRowBusy } from '../../hooks/useRowBusy.js';
 import { api } from '../../lib/api.js';
 import { notifyAccessRequestsChanged } from '../../lib/accessRequestEvents.js';
 import { ROLE_LABELS } from '../../lib/constants.js';
-import { ASSIGNABLE_ROLES, userAccountPayload } from '../../lib/permissions.js';
+import { userAccountPayload } from '../../lib/permissions.js';
 import { date, dateTime } from '../../lib/format.js';
+
+const USER_ROLE_TABS = [
+  { role: 'dpwh_personnel', label: 'Personnel' },
+  { role: 'admin', label: 'Admin' },
+  { role: 'pacc', label: 'PACC' },
+  { role: 'auditor', label: 'Auditor' },
+];
 
 /**
  * WEEK 1 — User accounts and role-based access (admin). Approves sign-ups from the Register page.
  */
 export default function UsersPage() {
   const { profile } = useAuth();
-  const [role, setRole] = useState('');
+  const [role, setRole] = useState('dpwh_personnel');
   const [status, setStatus] = useState(''); // '' = all accounts, 'suspended' = suspended only
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -102,7 +109,7 @@ export default function UsersPage() {
                       {ROLE_LABELS[u.requested_role] || '—'}
                     </td>
                     <td className="px-4 py-3 text-xs">
-                      <span className="block text-slate-700">{u.agency?.name || 'No office'}</span>
+                      {u.requested_role === 'dpwh_personnel' && <span className="block text-slate-700">{u.agency?.name || 'No office selected'}</span>}
                       <span className="block text-slate-500">{u.position || 'No designation provided'}</span>
                       {['dpwh_personnel', 'auditor', 'pacc'].includes(u.requested_role) && (
                         <>
@@ -127,15 +134,25 @@ export default function UsersPage() {
           </div>
         </Card>
       )}
+      <div role="tablist" aria-label="Accounts by role" className="mb-4 flex gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1">
+        {USER_ROLE_TABS.map(({ role: tabRole, label }) => (
+          <button
+            key={tabRole}
+            type="button"
+            role="tab"
+            aria-selected={role === tabRole}
+            onClick={() => { setRole(tabRole); setPage(1); }}
+            className={`min-h-10 flex-1 whitespace-nowrap rounded-lg px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${role === tabRole ? 'bg-white text-brand-800 shadow-sm' : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
       <Card className="mb-4 flex flex-col gap-3 p-4 sm:flex-row">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
           <Input type="search" aria-label="Search users" placeholder="Search by name or email" className="pl-9" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
         </div>
-        <Select aria-label="Role" className="sm:w-56" value={role} onChange={(e) => { setRole(e.target.value); setPage(1); }}>
-          <option value="">All roles</option>
-          {ASSIGNABLE_ROLES.map((k) => <option key={k} value={k}>{ROLE_LABELS[k]}</option>)}
-        </Select>
         <button
           type="button"
           aria-pressed={status === 'suspended'}
@@ -167,7 +184,7 @@ export default function UsersPage() {
                   <span className="text-slate-700">{ROLE_LABELS[u.role] || 'No role'}{u.position ? ` · ${u.position}` : ''}</span>
                 </div>
                 <SuspensionNote user={u} />
-                <p className="mt-1 text-xs text-slate-500">{u.agency?.name || 'No office'} · Created {date(u.created_at)}</p>
+                <p className="mt-1 text-xs text-slate-500">{role === 'dpwh_personnel' && <>{u.agency?.name || 'No office'} · </>}Created {date(u.created_at)}</p>
               </li>
             ))}
           </ul>
@@ -177,7 +194,7 @@ export default function UsersPage() {
                 <tr>
                   <th scope="col" className="px-4 py-3">Name</th>
                   <th scope="col" className="px-4 py-3">Role</th>
-                  <th scope="col" className="px-4 py-3">Office</th>
+                  {role === 'dpwh_personnel' && <th scope="col" className="px-4 py-3">Office</th>}
                   <th scope="col" className="px-4 py-3">Status</th>
                   <th scope="col" className="px-4 py-3">Created</th>
                   <th scope="col" className="w-px whitespace-nowrap px-4 py-3 text-right">Actions</th>
@@ -186,7 +203,7 @@ export default function UsersPage() {
               <tbody className="divide-y divide-slate-100">
                 {data.data.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="px-4 py-10 text-center text-sm text-slate-500">No accounts found.</td>
+                    <td colSpan={role === 'dpwh_personnel' ? 6 : 5} className="px-4 py-10 text-center text-sm text-slate-500">No accounts found.</td>
                   </tr>
                 )}
                 {data.data.map((u) => (
@@ -196,7 +213,7 @@ export default function UsersPage() {
                       {ROLE_LABELS[u.role] || 'No role'}
                       <span className="block text-xs text-slate-500">{u.position}</span>
                     </td>
-                    <td className="px-4 py-3 text-xs">{u.agency?.name || '—'}</td>
+                    {role === 'dpwh_personnel' && <td className="px-4 py-3 text-xs">{u.agency?.name || '—'}</td>}
                     <td className="px-4 py-3"><AccountStatus user={u} /><SuspensionNote user={u} /></td>
                     <td className="whitespace-nowrap px-4 py-3 text-xs">{date(u.created_at)}</td>
                     <td className="whitespace-nowrap px-4 py-3 text-right">{rowActions(u)}</td>
