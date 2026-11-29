@@ -17,6 +17,7 @@ import { api } from '../../lib/api.js';
 import { pesoCompact } from '../../lib/format.js';
 import { OFFICE_TYPES } from '../../lib/constants.js';
 
+const RETIRED_ROLE_OFFICE_CODES = new Set(['COMMISSION-ON-AUDIT', 'NATIONAL-GOVERNMENT-OFFICES']);
 
 /** Implementing offices / agencies: view all, add and edit (System Administrator). */
 /** WEEK 1 — Office / agency management: add, edit and view (Jonalyn Pagilagan, front-end). */
@@ -26,6 +27,7 @@ export default function AgenciesPage() {
   const toast = useToast();
   const ref = useApi('/reference', undefined, { select: (r) => r.data.agencies });
   const projects = useApi('/projects', { pageSize: 100 }, { select: (r) => r.data });
+  const visibleAgencies = ref.data?.filter((agency) => !RETIRED_ROLE_OFFICE_CODES.has(agency.code));
   const [editing, setEditing] = useState(null);
   const [deleting, setDeleting] = useState(null);
   const rows = useRowBusy();
@@ -61,12 +63,12 @@ export default function AgenciesPage() {
       />
       {ref.loading && !ref.data && <PageLoader withHeader={false} />}
       {ref.error && <ErrorState error={ref.error} onRetry={ref.reload} />}
-      {ref.data && ref.data.length === 0 && <EmptyState icon={Landmark} title="No offices yet" action={canEdit && <Button icon={Plus} onClick={() => setEditing({})}>Add office</Button>} />}
-      {ref.data && ref.data.length > 0 && (
+      {visibleAgencies && visibleAgencies.length === 0 && <EmptyState icon={Landmark} title="No offices yet" action={canEdit && <Button icon={Plus} onClick={() => setEditing({})}>Add office</Button>} />}
+      {visibleAgencies && visibleAgencies.length > 0 && (
         <Card className="overflow-hidden">
           {/* Phones: one card per office. */}
           <ul className="divide-y divide-slate-100 md:hidden">
-            {ref.data.map((a) => {
+            {visibleAgencies.map((a) => {
               const s = stats.get(a.id) || { count: 0, total: 0 };
               return (
                 <li key={a.id} className="px-4 py-4">
@@ -98,7 +100,7 @@ export default function AgenciesPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {ref.data.map((a) => {
+                {visibleAgencies.map((a) => {
                   const s = stats.get(a.id) || { count: 0, total: 0 };
                   return (
                     <tr key={a.id} className={`hover:bg-brand-50/40 ${isActive(a) ? '' : 'bg-slate-50 text-slate-500'}`}>

@@ -14,8 +14,8 @@ import { removePendingVerification, savePendingVerification } from '../../lib/pe
 
 const ID_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const FIXED_ROLE_DETAILS = {
-  auditor: { officeCode: 'COMMISSION-ON-AUDIT', position: 'Auditor' },
-  pacc: { officeCode: 'NATIONAL-GOVERNMENT-OFFICES', position: 'Investigator' },
+  auditor: { position: 'Auditor' },
+  pacc: { position: 'Investigator' },
   dpwh_personnel: { position: 'Engineer' },
 };
 const isDpwhOffice = (agency) => agency?.is_active && ['district_engineering_office', 'field_office'].includes(agency.office_type);
@@ -99,32 +99,28 @@ export default function RegisterPage() {
   };
 
   useEffect(() => {
-    if (!ref?.agencies?.length) return;
     const role = form.requested_role;
     const fixed = FIXED_ROLE_DETAILS[role];
-    const office = fixed?.officeCode ? ref.agencies.find((agency) => agency.code === fixed.officeCode && agency.is_active) : null;
-    setForm((current) => {
-      if (role === 'dpwh_personnel') {
-        const currentOffice = ref.agencies.find((agency) => String(agency.id) === current.agency_id && isDpwhOffice(agency));
-        const nextAgencyId = currentOffice ? current.agency_id : '';
-        return current.position === 'Engineer' && current.agency_id === nextAgencyId
-          ? current
-          : { ...current, agency_id: nextAgencyId, position: 'Engineer' };
-      }
-      const nextAgencyId = office ? String(office.id) : '';
-      return current.position === fixed.position && current.agency_id === nextAgencyId
+    if (role !== 'dpwh_personnel') {
+      setForm((current) => current.agency_id === '' && current.position === fixed.position
         ? current
-        : { ...current, agency_id: nextAgencyId, position: fixed.position };
+        : { ...current, agency_id: '', position: fixed.position });
+      return;
+    }
+    if (!ref?.agencies?.length) return;
+    setForm((current) => {
+      const currentOffice = ref.agencies.find((agency) => String(agency.id) === current.agency_id && isDpwhOffice(agency));
+      const nextAgencyId = currentOffice ? current.agency_id : '';
+      return current.position === 'Engineer' && current.agency_id === nextAgencyId
+        ? current
+        : { ...current, agency_id: nextAgencyId, position: 'Engineer' };
     });
   }, [ref?.agencies, form.requested_role]);
 
   const officeChoices = (ref?.agencies || []).filter((agency) => {
     if (!agency.is_active) return false;
-    if (form.requested_role === 'dpwh_personnel') return isDpwhOffice(agency);
-    const fixedOfficeCode = FIXED_ROLE_DETAILS[form.requested_role]?.officeCode;
-    return agency.code === fixedOfficeCode;
+    return form.requested_role === 'dpwh_personnel' && isDpwhOffice(agency);
   });
-  const officeLocked = form.requested_role !== 'dpwh_personnel';
 
   if (isAuthenticated) return <Navigate to="/login" replace />;
 
@@ -229,11 +225,10 @@ export default function RegisterPage() {
                     <input type="radio" name="requested_role" value={value} checked={active} onChange={(event) => {
                       const requested_role = event.target.value;
                       const details = FIXED_ROLE_DETAILS[requested_role];
-                      const fixedOffice = details.officeCode && ref?.agencies?.find((agency) => agency.code === details.officeCode && agency.is_active);
                       setForm((current) => ({
                         ...current,
                         requested_role,
-                        agency_id: requested_role === 'dpwh_personnel' ? '' : fixedOffice ? String(fixedOffice.id) : '',
+                        agency_id: '',
                         position: details.position,
                       }));
                     }} required className="sr-only" />
@@ -247,10 +242,10 @@ export default function RegisterPage() {
           {step === 2 && <>
             <Field label="Email" required className="sm:col-span-2">{(a) => <Input {...a} type="email" value={form.email} onChange={set('email')} required autoComplete="email" />}</Field>
             <Field label="Full name" required className="sm:col-span-2">{(a) => <Input {...a} value={form.full_name} onChange={set('full_name')} required minLength={2} autoComplete="name" />}</Field>
-            <Field label="Office" required className="sm:col-span-2">{(a) => <Select {...a} value={form.agency_id} onChange={set('agency_id')} required disabled={officeLocked && officeChoices.length > 0}>
-              <option value="">{officeLocked ? 'Loading required office…' : 'Select your DPWH office'}</option>
+            {form.requested_role === 'dpwh_personnel' && <Field label="Office" required className="sm:col-span-2">{(a) => <Select {...a} value={form.agency_id} onChange={set('agency_id')} required>
+              <option value="">Select your DPWH office</option>
               {officeChoices.map((agency) => <option key={agency.id} value={agency.id}>{agency.name}</option>)}
-            </Select>}</Field>
+            </Select>}</Field>}
             <Field label="Position / designation" required className="sm:col-span-2">{(a) => <Input {...a} value={form.position} disabled readOnly required maxLength={120} />}</Field>
           </>}
           {step === 3 && <>
