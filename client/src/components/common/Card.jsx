@@ -40,8 +40,8 @@ export function StatCard({ label, value, hint, icon: Icon, tone = 'brand' }) {
           {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
         </div>
         {Icon && (
-          <span className={`hidden rounded-md p-2 transition-transform duration-200 group-hover:scale-110 sm:inline-flex ${tones[tone]}`}>
-            <Icon className="h-5 w-5" aria-hidden />
+          <span className={`inline-flex shrink-0 rounded-md p-1.5 transition-transform duration-200 group-hover:scale-110 sm:p-2 ${tones[tone]}`}>
+            <Icon className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden />
           </span>
         )}
       </div>
