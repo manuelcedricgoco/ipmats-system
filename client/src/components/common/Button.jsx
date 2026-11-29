@@ -10,6 +10,7 @@ const VARIANTS = {
   'danger-outline': 'bg-white text-red-700 ring-1 ring-inset ring-red-200 hover:bg-red-50 hover:ring-red-300 focus-visible:outline-red-700 disabled:text-red-300',
   warning: 'bg-amber-500 text-amber-950 shadow-sm hover:bg-amber-400 hover:shadow-md focus-visible:outline-amber-600 disabled:bg-amber-500/50',
   'warning-outline': 'bg-white text-amber-800 ring-1 ring-inset ring-amber-300 hover:bg-amber-50 hover:ring-amber-400 focus-visible:outline-amber-600 disabled:text-amber-300',
+  success: 'bg-emerald-600 text-white shadow-sm hover:bg-emerald-700 hover:shadow-md focus-visible:outline-emerald-700 disabled:bg-emerald-600/50',
   accent: 'bg-accent-400 text-brand-950 shadow-sm hover:bg-accent-300 hover:shadow-md focus-visible:outline-accent-600 disabled:bg-accent-400/50',
 };
 const SIZES = {

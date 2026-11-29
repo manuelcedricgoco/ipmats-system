@@ -1,13 +1,13 @@
 import { Link } from 'react-router-dom';
 
 /** InfraWatch PH logo + product name. `light` = for dark (navy) backgrounds. */
-export default function Logo({ to = '/', light = false, subtitle = true, size = 'md', compact = false }) {
+export default function Logo({ to = '/', light = false, subtitle = true, size = 'md', compact = false, className = '' }) {
   const img = compact ? 'h-8 w-8' : size === 'lg' ? 'h-14 w-14' : 'h-10 w-10';
   return (
     <Link
       to={to}
       aria-label={compact ? 'InfraWatch PH' : undefined}
-      className={`group flex items-center rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-400 ${compact ? 'self-center justify-center' : 'gap-2.5'}`}
+      className={`group flex items-center rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-400 ${compact ? 'self-center justify-center' : 'gap-2.5'} ${className}`}
     >
       <img
         src="/infrawatch-logo.png"

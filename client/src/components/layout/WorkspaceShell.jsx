@@ -158,7 +158,7 @@ function SidebarPanel({ homeTo, tag, sections, footerLinks, onNavigate, onClose,
   );
 }
 
-export default function WorkspaceShell({ homeTo, tag, sections, footerLinks, headerLeft, headerExtra, contentBefore, pageFooter }) {
+export default function WorkspaceShell({ homeTo, tag, sections, footerLinks, headerLeft, headerExtra, contentBefore, pageFooter, topNavigation }) {
   const { pathname } = useLocation();
   const [drawer, setDrawer] = useState('closed'); // closed | open | closing
   const [sidebarCollapsed, setSidebarCollapsed] = useState(readSidebarPreference);
@@ -195,13 +195,13 @@ export default function WorkspaceShell({ homeTo, tag, sections, footerLinks, hea
   const closing = drawer === 'closing';
 
   return (
-    <div className="min-h-screen bg-slate-100/70">
+    <div className={`min-h-screen ${topNavigation ? 'bg-slate-50' : 'bg-slate-100/70'}`}>
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-[3000] focus:rounded focus:bg-white focus:px-3 focus:py-2">
         Skip to content
       </a>
 
       {/* desktop: full-height sidebar on the left edge, right corners rounded */}
-      <aside className={`fixed inset-y-0 left-0 z-[1000] hidden animate-slide-in-left transition-[width] duration-200 lg:block ${sidebarCollapsed ? 'w-[4.5rem]' : 'w-64'}`}>{panel(undefined)}</aside>
+      {!topNavigation && <aside className={`fixed inset-y-0 left-0 z-[1000] hidden animate-slide-in-left transition-[width] duration-200 lg:block ${sidebarCollapsed ? 'w-[4.5rem]' : 'w-64'}`}>{panel(undefined)}</aside>}
 
       {/* phones / tablets: the same sidebar as a drawer that slides in and out */}
       {drawer !== 'closed' && (
@@ -213,25 +213,65 @@ export default function WorkspaceShell({ homeTo, tag, sections, footerLinks, hea
         </div>
       )}
 
-      <div className={`transition-[padding] duration-200 ${sidebarCollapsed ? 'lg:pl-[4.5rem]' : 'lg:pl-64'}`}>
+      <div className={`${topNavigation ? '' : `transition-[padding] duration-200 ${sidebarCollapsed ? 'lg:pl-[4.5rem]' : 'lg:pl-64'}`}`}>
         {/* top bar: a normal flat bar across the page (no rounded corners) */}
         <header className="sticky top-0 z-[900]">
-          <div className="flex h-16 items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-4 backdrop-blur-md sm:px-6">
-            <div className="flex min-w-0 items-center gap-3">
-              <button
-                type="button"
-                className="rounded-lg p-2 text-slate-600 transition-all duration-200 hover:bg-slate-100 active:scale-95 lg:hidden"
-                onClick={() => setDrawer('open')}
-                aria-label="Open navigation"
-                aria-expanded={drawer === 'open'}
-              >
-                <Menu className="h-5 w-5" />
-              </button>
-              <div className="min-w-0 text-sm">{headerLeft}</div>
+          {topNavigation && (
+            <div className="border-b border-brand-800 bg-brand-950 text-brand-100">
+              <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-1.5 text-[11px] font-medium tracking-wide sm:px-6">
+                <span>Occidental Mindoro · MIMAROPA</span>
+                <span className="hidden sm:inline">Public Infrastructure Project Portal</span>
+              </div>
             </div>
-            <div className="flex items-center gap-2">
-              {headerExtra}
-              <UserMenu />
+          )}
+          <div className={topNavigation ? 'border-b border-slate-200 bg-white shadow-sm' : ''}>
+            <div className={`${topNavigation ? 'mx-auto grid h-16 max-w-7xl grid-cols-[1fr_auto] items-center gap-3 bg-white/95 px-4 backdrop-blur-md sm:px-6 lg:grid-cols-[1fr_auto_1fr]' : 'flex h-16 items-center justify-between gap-3 bg-white/95 px-4 backdrop-blur-md sm:px-6'}`}>
+              {topNavigation ? (
+                <>
+                  <Logo to={homeTo} className="shrink-0 lg:hidden" />
+                  <Logo to={homeTo} className="hidden shrink-0 lg:block" />
+                  <nav aria-label="Public portal" className="hidden items-center justify-self-center gap-1 lg:col-start-2 lg:row-start-1 lg:flex">
+                    {topNavigation.map(({ to, label, end }) => (
+                      <NavLink
+                        key={to}
+                        to={to}
+                        end={end}
+                        className={({ isActive }) => `rounded-lg px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-600 ${isActive ? 'bg-brand-50 text-brand-800' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}`}
+                      >
+                        {label}
+                      </NavLink>
+                    ))}
+                  </nav>
+                  <div className="col-start-2 row-start-1 flex shrink-0 items-center justify-self-end gap-2 lg:col-start-3">
+                    <button
+                      type="button"
+                      className="rounded-lg p-2 text-slate-600 transition-all duration-200 hover:bg-slate-100 active:scale-95 lg:hidden"
+                      onClick={() => setDrawer('open')}
+                      aria-label="Open navigation"
+                      aria-expanded={drawer === 'open'}
+                    ><Menu className="h-5 w-5" /></button>
+                    {headerExtra}
+                    <UserMenu />
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="flex min-w-0 items-center gap-3">
+                    <button
+                      type="button"
+                      className="rounded-lg p-2 text-slate-600 transition-all duration-200 hover:bg-slate-100 active:scale-95 lg:hidden"
+                      onClick={() => setDrawer('open')}
+                      aria-label="Open navigation"
+                      aria-expanded={drawer === 'open'}
+                    ><Menu className="h-5 w-5" /></button>
+                    <div className="min-w-0 text-sm">{headerLeft}</div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {headerExtra}
+                    <UserMenu />
+                  </div>
+                </>
+              )}
             </div>
           </div>
         </header>
@@ -248,7 +288,14 @@ export default function WorkspaceShell({ homeTo, tag, sections, footerLinks, hea
             </div>
           </ErrorBoundary>
         </main>
-        {pageFooter && <footer className="mx-auto max-w-7xl px-4 pb-8 sm:px-6">{pageFooter}</footer>}
+        {pageFooter && (topNavigation ? (
+          <footer className="mt-12 border-t-4 border-accent-400 bg-brand-950 text-brand-100">
+            <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">{pageFooter}</div>
+            <div className="border-t border-white/10">
+              <p className="mx-auto max-w-7xl px-4 py-3 text-xs text-brand-200 sm:px-6">InfraWatch PH · Infrastructure Project Monitoring and Transparency System (IPMATS) · Occidental Mindoro</p>
+            </div>
+          </footer>
+        ) : <footer className="mx-auto max-w-7xl px-4 pb-8 sm:px-6">{pageFooter}</footer>)}
       </div>
     </div>
   );

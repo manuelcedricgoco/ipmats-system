@@ -1,17 +1,25 @@
-import { CheckCircle2, AlertTriangle, X } from 'lucide-react';
+import { Check, CheckCircle2, AlertTriangle, X } from 'lucide-react';
 import { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import Button from '../components/common/Button.jsx';
+import Modal from '../components/common/Modal.jsx';
 
 const ToastContext = createContext(null);
 let nextId = 1;
 
 export function ToastProvider({ children }) {
   const [toasts, setToasts] = useState([]);
+  const [success, setSuccess] = useState(null);
+  const closeSuccess = useCallback(() => setSuccess(null), []);
   const dismiss = useCallback((id) => setToasts((t) => t.filter((x) => x.id !== id)), []);
   const push = useCallback(
     (type, message) => {
       const id = nextId++;
+      if (type === 'success') {
+        setSuccess({ id, message });
+        return;
+      }
       setToasts((t) => [...t.slice(-3), { id, type, message }]);
-      setTimeout(() => dismiss(id), type === 'error' ? 7000 : 4500);
+      setTimeout(() => dismiss(id), 7000);
     },
     [dismiss],
   );
@@ -20,6 +28,17 @@ export function ToastProvider({ children }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
+      <Modal
+        open={Boolean(success)}
+        onClose={closeSuccess}
+        title="Success"
+        description={success?.message}
+        titleIcon={<span className="grid h-[60px] w-[60px] place-items-center rounded-full bg-emerald-600 text-white shadow-sm"><Check className="h-8 w-8" strokeWidth={2.5} aria-hidden /></span>}
+        size="sm"
+        centered
+        variant="success"
+        footer={<Button onClick={closeSuccess} variant="success" size="lg" className="w-full">OK</Button>}
+      />
       <div className="pointer-events-none fixed inset-x-0 bottom-4 z-[2000] flex flex-col items-center gap-2 px-4 sm:items-end sm:pr-6" aria-live="polite">
         {toasts.map((t) => (
           <div

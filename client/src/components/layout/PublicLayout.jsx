@@ -16,6 +16,14 @@ const SECTIONS = [
   },
 ];
 
+const DESKTOP_LINKS = [
+  { to: '/', label: 'Dashboard', end: true },
+  { to: '/projects', label: 'Projects' },
+  { to: '/map', label: 'Project Map' },
+  { to: '/report-status', label: 'Check a report' },
+  { to: '/about', label: 'About' },
+];
+
 /** Accounts waiting for approval (or declined) see the portal like any visitor, with this notice. */
 function ApprovalBanner() {
   const { isAuthenticated, isPending, profile } = useAuth();
@@ -42,7 +50,7 @@ export default function PublicLayout() {
       homeTo="/"
       tag="Public"
       sections={SECTIONS}
-      headerLeft={<p className="truncate font-semibold text-slate-800">Public project information</p>}
+      topNavigation={DESKTOP_LINKS}
       headerExtra={!isAuthenticated && (
         <Link to="/login" className="inline-flex items-center gap-1.5 rounded-lg bg-brand-800 px-3 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700">
           <LogIn className="h-4 w-4" aria-hidden /> <span className="hidden sm:inline">Sign in</span>
@@ -50,9 +58,24 @@ export default function PublicLayout() {
       )}
       contentBefore={<ApprovalBanner />}
       pageFooter={
-        <div className="flex flex-col gap-1 border-t border-slate-200 pt-4 text-xs text-slate-500 sm:flex-row sm:justify-between">
-          <p>InfraWatch PH · Infrastructure Project Monitoring and Transparency System (IPMATS) · Occidental Mindoro (Region IV-B MIMAROPA)</p>
-          <p>Figures are reported by DPWH personnel. They are for transparency and do not replace an official audit.</p>
+        <div className="grid gap-7 sm:grid-cols-[1.2fr_1fr_1.3fr]">
+          <div>
+            <h2 className="text-base font-bold text-white">InfraWatch PH</h2>
+            <p className="mt-2 text-sm leading-relaxed text-brand-200">Public Infrastructure Project Monitoring and Transparency System for Occidental Mindoro, MIMAROPA.</p>
+          </div>
+          <nav aria-label="Footer" className="text-sm">
+            <h2 className="font-semibold text-white">Explore</h2>
+            <ul className="mt-2 space-y-1.5">
+              <li><Link to="/projects" className="text-brand-200 hover:text-accent-300">Projects</Link></li>
+              <li><Link to="/map" className="text-brand-200 hover:text-accent-300">Project map</Link></li>
+              <li><Link to="/about" className="text-brand-200 hover:text-accent-300">About this system</Link></li>
+              <li><Link to="/report-status" className="text-brand-200 hover:text-accent-300">Check a report</Link></li>
+            </ul>
+          </nav>
+          <div>
+            <h2 className="font-semibold text-white">Transparency notice</h2>
+            <p className="mt-2 text-sm leading-relaxed text-brand-200">Figures are reported by DPWH personnel. The information is provided for transparency and does not replace an official audit.</p>
+          </div>
         </div>
       }
     />
