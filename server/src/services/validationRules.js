@@ -11,7 +11,7 @@
  * These rules check it against the PROJECT'S CURRENT DATA (dates, totals, history).
  */
 import { badRequest } from '../utils/httpError.js';
-import { isoDate, phaseDone, phasePoints } from './completion.js';
+import { isoDate, phasePoints } from './completion.js';
 
 const today = (t) => isoDate(t || new Date());
 const peso = (n) => `₱${Number(n).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -240,18 +240,7 @@ export function checkFinancialRecord({ project, records = [], record, now }) {
 }
 
 // ---------------------------------------------------------------------------
-// 4. Project status (PATCH /projects/:id) — "Completed" must match the phases
-// ---------------------------------------------------------------------------
-export function checkStatusChange({ status, phases = [] }) {
-  if (status !== 'completed' || !phases.length) return [];
-  const open = phases.filter((p) => !phaseDone(p));
-  return open.length
-    ? [{ field: 'status', message: `The project cannot be marked Completed: ${open.length} phase(s) still have points to do (${open.map((p) => p.name).join(', ')}).` }]
-    : [];
-}
-
-// ---------------------------------------------------------------------------
-// 5. Contract amount edit (PATCH /projects/:id) — cannot drop below what is already paid
+// 4. Contract amount edit (PATCH /projects/:id) — cannot drop below what is already paid
 // ---------------------------------------------------------------------------
 export function checkContractAmountChange({ contractAmount, records = [] }) {
   if (contractAmount === undefined) return [];

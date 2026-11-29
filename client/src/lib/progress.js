@@ -10,9 +10,6 @@ export function pointsBehind(actual, planned, status = null) {
   return Math.round(Number(planned) - Number(actual || 0));
 }
 
-/** Points behind schedule of a stored project row (overall_progress, planned_progress, status). */
-export const rowPointsBehind = (row) => pointsBehind(row?.overall_progress, row?.planned_progress, row?.status);
-
 // ---------------------------------------------------------------------------
 // Progress rules (030, 035): phase progress in whole points, 1–3 photos and a note per changed
 // phase, verified 100%. The server is the authority (server/src/services/completion.js,

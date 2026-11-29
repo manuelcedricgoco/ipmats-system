@@ -30,7 +30,6 @@ import {
   statusLabel,
   verificationCard,
   pointsBehind,
-  rowPointsBehind,
 } from './progress.js';
 
 describe('pointsBehind (030)', () => {
@@ -41,11 +40,9 @@ describe('pointsBehind (030)', () => {
   });
   it('0 for a Completed project (99% awaiting verification vs a plan of 100%)', () => {
     expect(pointsBehind(99, 100, 'completed')).toBe(0);
-    expect(rowPointsBehind({ overall_progress: 99, planned_progress: 100, status: 'completed' })).toBe(0);
   });
   it('0 without a plan', () => {
     expect(pointsBehind(20, null)).toBe(0);
-    expect(rowPointsBehind(null)).toBe(0);
   });
 });
 

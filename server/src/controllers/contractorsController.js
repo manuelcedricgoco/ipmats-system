@@ -33,10 +33,6 @@ function staffStandings(projects, ids) {
   return groupStandings(projects.map((p) => ({ contractor_id: p.contractor_id, flag: p.current_flag ?? null, case_status: p.pacc_case_status ?? null })), ids);
 }
 
-export async function myStanding(req, res) {
-  res.json({ data: await ownStanding(req.db, req.user.profile?.contractor_id ?? null) });
-}
-
 export async function getContractor(req, res) {
   const c = unwrap(await req.db.from('contractors').select('*').eq('id', req.params.contractorId).maybeSingle());
   if (!c) throw notFound('Contractor not found');

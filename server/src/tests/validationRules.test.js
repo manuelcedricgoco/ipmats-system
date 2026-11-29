@@ -1,7 +1,7 @@
 // WEEK 2 — server-side checks for phase progress and financial records (services/validationRules.js)
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { checkContractAmountChange, checkFinancialRecord, checkPhasePlan, checkProgressUpdate, checkStatusChange, isLocationChange } from '../services/validationRules.js';
+import { checkContractAmountChange, checkFinancialRecord, checkPhasePlan, checkProgressUpdate, isLocationChange } from '../services/validationRules.js';
 
 const project = { id: 'p', notice_to_proceed: '2026-03-01', target_completion_date: '2026-12-31', contract_amount: 1000000, approved_budget: 1100000 };
 const NOW = '2026-11-18';
@@ -87,11 +87,7 @@ describe('checkFinancialRecord', () => {
   });
 });
 
-describe('checkStatusChange / checkContractAmountChange', () => {
-  it('blocks "Completed" while a phase has points to do', () => {
-    assert.match(messages(checkStatusChange({ status: 'completed', phases: [{ name: 'Concreting', weight: 60, points: 48 }] })), /cannot be marked Completed/);
-    assert.deepEqual(checkStatusChange({ status: 'completed', phases: [{ name: 'Concreting', weight: 60, points: 60 }] }), []);
-  });
+describe('checkContractAmountChange', () => {
   it('blocks lowering the contract below what is already disbursed', () => {
     const records = [{ record_type: 'disbursement', amount: 500 }];
     assert.match(messages(checkContractAmountChange({ contractAmount: 400, records })), /already disbursed/);

@@ -1,7 +1,8 @@
-import { lazy, Suspense } from 'react';
-import { Navigate, Route, Routes, useParams } from 'react-router-dom';
+import { lazy, Suspense, useEffect } from 'react';
+import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { PageLoader } from './components/common/Feedback.jsx';
 import { WORKSPACE_ROLES } from './lib/constants.js';
+import { titleFor } from './lib/pageTitle.js';
 import AppLayout from './components/layout/AppLayout.jsx';
 import PaccLayout from './components/layout/PaccLayout.jsx';
 import PublicLayout from './components/layout/PublicLayout.jsx';
@@ -64,6 +65,7 @@ const EDITORS = ['dpwh_personnel'];
 export default function App() {
   return (
     <Suspense fallback={<PageLoader />}>
+      <PageTitle />
       <Routes>
         {/* Public portal: open to everyone, no account (top navigation, no sidebar) */}
         <Route element={<PublicLayout />}>
@@ -145,6 +147,15 @@ export default function App() {
       </Routes>
     </Suspense>
   );
+}
+
+/** Keeps the browser tab title in step with the address (lib/pageTitle.js). */
+function PageTitle() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    document.title = titleFor(pathname);
+  }, [pathname]);
+  return null;
 }
 
 /** Old project addresses (/projects/:id, /portal/projects/:id) → the project's drawer on the map */
