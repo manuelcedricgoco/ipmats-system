@@ -12,8 +12,8 @@ uuidParams(r, 'id');
 const staff = requireRole(STAFF);
 // Contractor accounts open their own company's projects (RLS, 029); pacc_case_status is stripped for them.
 const viewers = requireRole(PROJECT_VIEWERS);
-// Only DPWH Personnel create or edit project data (027). The Admin keeps the delete; Personnel
-// delete only with an approved deletion request (checked in deleteProject).
+// Only DPWH Personnel create or edit project data (027). Projects are never deleted: their records
+// stay for audits and PACC investigations (the database refuses a delete as well).
 const editors = requireRole(ROLES.PERSONNEL);
 
 // Every project endpoint needs a signed-in staff account (admin, DPWH personnel, auditor);
@@ -25,6 +25,5 @@ r.get('/stats', staff, h(c.projectStats));
 r.get('/:id', viewers, h(c.getProject));
 r.post('/', editors, requireWriteAccess, validate(s.projectCreate), h(c.createProject));
 r.patch('/:id', editors, requireWriteAccess, validate(s.projectUpdate), h(c.updateProject));
-r.delete('/:id', requireRole(ROLES.ADMIN, ROLES.PERSONNEL), requireWriteAccess, h(c.deleteProject));
 
 export default r;

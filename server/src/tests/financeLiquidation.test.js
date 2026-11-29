@@ -637,21 +637,15 @@ describe('dates and descriptions', () => {
   });
 });
 
-describe('receipt files are removed with their record or project', () => {
-  it('deleting a project reads its receipt files before the delete and removes them after', () => {
-    const src = readFileSync(new URL('../controllers/projectsController.js', import.meta.url), 'utf8');
-    const fn = src.slice(src.indexOf('export async function deleteProject'));
-    const read = fn.indexOf(".from('finance_receipts').select('id, storage_path').eq('project_id', project.id)");
-    const markUsed = fn.indexOf(".update({ status: 'used'");
-    const del = fn.indexOf(".from('projects').delete()");
-    const remove = fn.indexOf('await removeReceiptFiles(receiptFiles);');
-    assert.ok(read > 0 && markUsed > 0 && read < markUsed, 'the files are read before the approval is marked used (a failed read keeps the approval)');
-    assert.ok(read < del && del < remove, `${read} ${del} ${remove}`);
+describe('receipt files are removed with their record', () => {
+  it('deleting a financial record removes its receipt files; projects are never deleted', () => {
     const fin = readFileSync(new URL('../controllers/financeController.js', import.meta.url), 'utf8');
     assert.match(fin.slice(fin.indexOf('export async function deleteFinancialRecord')), /await removeReceiptFiles\(receiptFiles\);/);
+    const proj = readFileSync(new URL('../controllers/projectsController.js', import.meta.url), 'utf8');
+    assert.doesNotMatch(proj, /export async function deleteProject/);
   });
   it('removeReceiptFiles removes in batches of 1000 and never throws', async () => {
-    const { removeReceiptFiles } = await import('../controllers/projectsController.js');
+    const { removeReceiptFiles } = await import('../controllers/financeController.js');
     const batches = [];
     const storage = { from: (bucket) => ({ remove: async (paths) => { batches.push([bucket, paths.length]); return { error: batches.length === 2 ? { message: 'boom' } : null }; } }) };
     const errors = console.error;

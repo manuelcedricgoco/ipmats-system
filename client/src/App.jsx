@@ -47,7 +47,6 @@ const ReportsPage = lazy(() => import('./pages/auditor/ReportsPage.jsx'));
 const ContractorsPage = lazy(() => import('./pages/dpwh/ContractorsPage.jsx'));
 const AgenciesPage = lazy(() => import('./pages/dpwh/AgenciesPage.jsx'));
 const UsersPage = lazy(() => import('./pages/admin/UsersPage.jsx'));
-const DeletionRequestsPage = lazy(() => import('./pages/admin/DeletionRequestsPage.jsx'));
 const AccountPage = lazy(() => import('./pages/shared/AccountPage.jsx'));
 // Contractor accounts (029): own company's projects only
 const ContractorDashboardPage = lazy(() => import('./pages/contractor/ContractorDashboardPage.jsx'));
@@ -122,7 +121,6 @@ export default function App() {
               </Route>
               <Route element={<ProtectedRoute roles={['admin']} />}>
                 <Route path="users" element={<UsersPage />} />
-                <Route path="deletion-requests" element={<DeletionRequestsPage />} />
                 <Route path="settings" element={<SettingsPage />} />
               </Route>
             </Route>

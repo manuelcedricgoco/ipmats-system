@@ -7,13 +7,11 @@
  */
 import { adminClient } from '../config/supabase.js';
 import { addDays } from '../services/completion.js';
-import { canUseApproval } from './deletionRequestsController.js';
-import { pagination, readAllPages } from '../utils/pagination.js';
+import { pagination } from '../utils/pagination.js';
 import { changedFields, logActivity } from '../services/activityLog.js';
 import { withoutPaccFields } from '../services/contractorAccess.js';
 import { AWARD_LOCK_MESSAGE, assertAwardLock } from '../services/bidding.js';
 import { assertCompletionDateEditable } from '../services/completionVerification.js';
-import { RECEIPT_BUCKET } from '../services/liquidation.js';
 import { reevaluate } from '../services/projectEvaluation.js';
 import { assertValid, checkContractAmountChange, isLocationChange } from '../services/validationRules.js';
 import { OUTSIDE_PROVINCE_MESSAGE, isWithinOccidentalMindoro } from '../utils/geo.js';
@@ -107,9 +105,6 @@ function assertInsideProvince(latitude, longitude) {
 }
 
 export const LOCATION_LOCKED_MESSAGE = 'The project location cannot be changed once 360° photos are on file.';
-export const DELETE_NEEDS_APPROVAL_MESSAGE = 'Ask a System Administrator to approve deleting this project first.';
-const ROLE_LABELS = { admin: 'System Administrator', dpwh_personnel: 'DPWH Personnel', auditor: 'Auditor' };
-const OPEN_CASE_STATUSES = ['under_investigation', 'case_filed'];
 
 /** Once 360° photos are on file, nobody may move the project site (027: the Admin included). */
 export function assertLocationEditable({ locationChanged, photoCount }) {
@@ -125,41 +120,6 @@ export function locationMoveDetails(current, patch) {
       to: { latitude: patch.latitude ?? current.latitude, longitude: patch.longitude ?? current.longitude },
     },
   };
-}
-
-/** The pacc_activity row written (by "System") when a project with a non-closed PACC case is deleted. */
-export function paccDeletionEntry(project, user, openCase, now = new Date()) {
-  const who = user?.profile?.full_name || user?.email || 'Unknown user';
-  const role = ROLE_LABELS[user?.role] || user?.role || 'unknown role';
-  return {
-    actor_id: null,
-    actor_name: 'System',
-    action: 'project.deleted',
-    entity_type: 'project',
-    entity_id: String(project.id),
-    project_id: project.id,
-    summary: `Project ${project.project_code} — ${project.name} was deleted by ${who} (${role}) while a PACC case was open.`.slice(0, 500),
-    details: {
-      case_id: openCase.id,
-      case_status: openCase.status,
-      deleted_by: { id: user?.id ?? null, name: who, role: user?.role ?? null },
-      deleted_at: now.toISOString(),
-    },
-  };
-}
-
-const ADMIN_DELETED_NOTE = 'The System Administrator deleted the project.';
-
-/**
- * How an open deletion request is closed when the Admin deletes the project directly. A pending
- * request gets the Admin as decider and a note; an approved one keeps its decision (who approved,
- * when, and their note) and gets the note only if it has none.
- */
-export function adminDeleteCancelPatch(request, adminId, now = new Date()) {
-  if (request.status === 'pending') {
-    return { status: 'cancelled', decided_by: adminId, decided_at: now.toISOString(), decision_note: ADMIN_DELETED_NOTE };
-  }
-  return { status: 'cancelled', ...(!request.decision_note && { decision_note: ADMIN_DELETED_NOTE }) };
 }
 
 async function getProjectOrThrow(id, columns = '*') {
@@ -251,101 +211,4 @@ export async function updateProject(req, res) {
     details: { changed, ...locationMoveDetails(current, body) },
   });
   res.json({ data: { id, evaluation } });
-}
-
-/** Remove finance-receipt files (best effort: a failure is logged, the delete already happened). */
-export async function removeReceiptFiles(paths, storage = adminClient?.storage) {
-  for (let i = 0; i < paths.length; i += 1000) {
-    try {
-      const { error } = await storage.from(RECEIPT_BUCKET).remove(paths.slice(i, i + 1000));
-      if (error) console.error('[finance-receipts] could not remove files', error.message);
-    } catch (e) {
-      console.error('[finance-receipts] could not remove files', e.message);
-    }
-  }
-}
-
-/**
- * The Admin deletes directly. DPWH Personnel need their own approved, unexpired, unused deletion
- * request for the project (027); it is marked used right before the delete. Every phase, report,
- * finance record, photo and document of the project goes with it; PACC cases survive (024).
- */
-export async function deleteProject(req, res) {
-  const project = await getProjectOrThrow(req.params.id, 'id, project_code, name');
-  const now = new Date();
-
-  let approval = null;
-  if (req.user.role !== 'admin') {
-    const approvals = unwrap(
-      await adminClient
-        .from('project_deletion_requests')
-        .select('id, requested_by, status, approval_expires_at, used_at')
-        .eq('project_id', project.id)
-        .eq('requested_by', req.user.id)
-        .eq('status', 'approved'),
-    );
-    approval = approvals.find((r) => canUseApproval(r, req.user.id, now));
-    if (!approval) throw forbidden(DELETE_NEEDS_APPROVAL_MESSAGE);
-  }
-
-  const openCase = unwrap(
-    await adminClient.from('pacc_cases').select('id, status').eq('project_id', project.id).in('status', OPEN_CASE_STATUSES).limit(1).maybeSingle(),
-  );
-
-  // 031: the project's finance receipts go with it (cascade); their files are removed after the delete (best effort).
-  // Read before the approval is marked used, so a failed read never uses up the approval.
-  const receiptFiles = (await readAllPages(() => adminClient.from('finance_receipts').select('id, storage_path').eq('project_id', project.id))).map((r) => r.storage_path);
-
-  let openRequests = [];
-  if (approval) {
-    // Single use: the status guard lets only one of two simultaneous deletes through.
-    const used = unwrap(
-      await adminClient
-        .from('project_deletion_requests')
-        .update({ status: 'used', used_at: now.toISOString() })
-        .eq('id', approval.id)
-        .eq('status', 'approved')
-        .select('id')
-        .maybeSingle(),
-    );
-    if (!used) throw forbidden(DELETE_NEEDS_APPROVAL_MESSAGE);
-  } else {
-    // The Admin deletes directly: open requests on the project are closed once the delete succeeds.
-    openRequests = unwrap(
-      await adminClient.from('project_deletion_requests').select('id, status, decision_note').eq('project_id', project.id).in('status', ['pending', 'approved']),
-    );
-  }
-
-  try {
-    // PACC keeps its case (project_id becomes NULL); tell PACC who deleted the project, before it goes.
-    if (openCase) unwrap(await adminClient.from('pacc_activity').insert(paccDeletionEntry(project, req.user, openCase, now)));
-    unwrap(await adminClient.from('projects').delete().eq('id', project.id));
-  } catch (err) {
-    // Nothing was deleted: give the approval back so it can be used again.
-    if (approval) {
-      await adminClient.from('project_deletion_requests').update({ status: 'approved', used_at: null }).eq('id', approval.id).eq('status', 'used');
-    }
-    throw err;
-  }
-
-  await removeReceiptFiles(receiptFiles);
-
-  // project_id is now NULL on these rows, so they are updated by id.
-  for (const r of openRequests) {
-    const patch = adminDeleteCancelPatch(r, req.user.id, now);
-    const { error } = await adminClient.from('project_deletion_requests').update(patch).eq('id', r.id).eq('status', r.status);
-    if (error) console.error('[deletion-requests] could not close request', r.id, error.message);
-  }
-
-  await logActivity(req, {
-    action: 'project.delete',
-    entityType: 'project',
-    entityId: project.id,
-    summary: `Deleted project ${project.project_code} — ${project.name}`,
-    details: {
-      ...(approval && { deletion_request_id: approval.id }),
-      ...(openRequests.length > 0 && { cancelled_deletion_request_ids: openRequests.map((r) => r.id) }),
-    },
-  });
-  res.status(204).end();
 }

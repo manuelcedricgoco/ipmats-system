@@ -1,4 +1,4 @@
-import { Building2, ClipboardCheck, Coins, FileBarChart, FolderKanban, History, Info, Landmark, LayoutDashboard, Map, SlidersHorizontal, Trash2, TrendingUp, UserRound, Users } from 'lucide-react';
+import { Building2, ClipboardCheck, Coins, FileBarChart, FolderKanban, History, Info, Landmark, LayoutDashboard, Map, SlidersHorizontal, TrendingUp, UserRound, Users } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useApi } from '../../hooks/useApi.js';
@@ -28,7 +28,6 @@ const SECTIONS = [
     title: 'Administration',
     items: [
       { to: '/app/users', label: 'User Management', icon: Users, roles: ['admin'] },
-      { to: '/app/deletion-requests', label: 'Deletion requests', icon: Trash2, roles: ['admin'] }, // 027
       { to: '/app/activity', label: 'Activity Logs', icon: History, roles: ['admin', 'auditor'] }, // gap fix
       { to: '/app/settings', label: 'System Settings', icon: SlidersHorizontal, roles: ['admin'] }, // gap fix
     ],
@@ -48,9 +47,7 @@ export default function AppLayout() {
   const { pathname } = useLocation();
   // Admins see how many staff access requests are waiting (refreshes on navigation).
   const pendingUsers = useApi('/users', { approval_status: 'pending', pageSize: 1, _: pathname }, { enabled: role === 'admin', select: (r) => r.total });
-  // …and how many project deletion requests wait for a decision (027).
-  const pendingDeletions = useApi('/deletion-requests', { status: 'pending', pageSize: 1, _: pathname }, { enabled: role === 'admin', select: (r) => r.total });
-  const badges = { '/app/users': pendingUsers.data || 0, '/app/deletion-requests': pendingDeletions.data || 0 };
+  const badges = { '/app/users': pendingUsers.data || 0 };
   const contractor = isContractor(role);
   const sections = contractor
     ? CONTRACTOR_SECTIONS

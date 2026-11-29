@@ -42,7 +42,20 @@ import { assertValid, checkFinancialRecord } from '../services/validationRules.j
 import { logActivity, projectCode } from '../services/activityLog.js';
 import { badRequest, conflict, notFound, unwrap } from '../utils/httpError.js';
 import { readAllPages } from '../utils/pagination.js';
-import { applyProjectFilters, removeReceiptFiles } from './projectsController.js';
+import { applyProjectFilters } from './projectsController.js';
+
+/** Remove finance-receipt files (best effort: a failure is logged, the delete already happened). */
+export async function removeReceiptFiles(paths, storage = adminClient?.storage) {
+  for (let i = 0; i < paths.length; i += 1000) {
+    try {
+      const { error } = await storage.from(RECEIPT_BUCKET).remove(paths.slice(i, i + 1000));
+      if (error) console.error('[finance-receipts] could not remove files', error.message);
+    } catch (e) {
+      console.error('[finance-receipts] could not remove files', e.message);
+    }
+  }
+}
+
 
 // contractor_id and contractor.is_active (031): whether a contractor viewer may upload receipts here.
 const PROJECT_COLS = 'id, approved_budget, contract_amount, notice_to_proceed, overall_progress, contractor_id, contractor:contractors(is_active)';
