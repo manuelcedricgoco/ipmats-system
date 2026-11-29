@@ -387,14 +387,14 @@ describe('verification routes', () => {
     handlers[1]({ user: user(r) }, {}, (e) => { out = e ?? null; });
     return out?.status === 403;
   };
-  it('the Auditor verifies a project; nobody else on that route (contractors, Personnel, Admin, PACC)', () => {
+  it('the Auditor verifies a project; nobody else on that route (Personnel, Admin, PACC)', () => {
     const h = guardOf(routers.audit, 'post', '/projects/:id/completion-verification');
     assert.equal(refusedAs(h, 'auditor'), false);
-    for (const r of ['contractor', 'dpwh_personnel', 'admin', 'pacc']) assert.equal(refusedAs(h, r), true, r);
+    for (const r of ['dpwh_personnel', 'admin', 'pacc']) assert.equal(refusedAs(h, r), true, r);
   });
-  it('staff and contractors read the state', () => {
+  it('staff read the state', () => {
     const h = guardOf(routers.audit, 'get', '/projects/:id/completion-verification');
-    for (const r of ['auditor', 'dpwh_personnel', 'admin', 'contractor']) assert.equal(refusedAs(h, r), false, r);
+    for (const r of ['auditor', 'dpwh_personnel', 'admin']) assert.equal(refusedAs(h, r), false, r);
     assert.equal(refusedAs(h, 'pacc'), true);
   });
   it('PACC verifies under /pacc (every /pacc route needs the PACC role)', () => {
@@ -584,14 +584,12 @@ describe('the multipart contract', () => {
     assert.match(bad.body.error.message, /not valid JSON/);
     assert.equal((await request(app()).post('/r').field('payload', '[1,2]')).status, 400);
   });
-  it('the route order: company, lock, upload, payload, validation, completion check, controller', () => {
+  it('the route order: lock, upload, payload, validation, controller', () => {
     const layer = routers.progress.stack.find((l) => l.route?.path === '/projects/:id/progress' && l.route.methods.post);
     const names = layer.route.stack.map((s) => s.handle);
     const at = (fn) => names.indexOf(fn);
-    assert.ok(at(role.requireOwnProject) < at(role.requireUnlockedProject));
     assert.ok(at(role.requireUnlockedProject) < at(uploadProgressPhotos));
     assert.equal(names[at(uploadProgressPhotos) + 1], parseJsonPayload);
-    assert.equal(names.at(-2), role.refuseContractorCompletion);
   });
 });
 
@@ -801,40 +799,5 @@ describe('the week 2 seed', () => {
     for (const code of ['25OM0101', '25OM0214', '25OM0405']) assert.deepEqual(values.find(([c]) => c === code), [code, 99]);
     const reports = [...sql.matchAll(/^\('(\w+)','\d{4}-\d{2}-\d{2}',([\d.]+),'\{/gm)].map((m) => Number(m[2]));
     assert.ok(reports.length > 20 && reports.every((v) => v <= 99));
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Whole-branch review: a contractor never learns of a PACC case from the verification state
-// ---------------------------------------------------------------------------
-describe('completion verification for a contractor', () => {
-  const PROJECT = { id: ID, project_code: '26OM0001', status: 'completed', completed_at: '2026-11-20T00:00:00Z', completion_verified_at: null };
-  const BOTH = [
-    { id: 'a', verifier_role: 'auditor', decision: 'verified', verifier_name: 'Ana', created_at: '2026-11-21T00:00:00Z' },
-    { id: 'p', verifier_role: 'pacc', decision: 'verified', verified_by: null, verifier_name: 'PACC', created_at: '2026-11-22T00:00:00Z' },
-  ];
-  let stateForViewer;
-  let getCompletionVerification;
-  before(async () => {
-    ({ stateForViewer } = await import('../services/completionVerification.js'));
-    ({ getCompletionVerification } = await import('../controllers/completionController.js'));
-  });
-
-  it('strips every PACC-case field for a contractor; staff and PACC get them unchanged', () => {
-    const state = verificationState(PROJECT, BOTH, { pacc_case_open: true, awaiting_pacc_case: true, message: 'Recorded. The project becomes verified once its PACC case is closed.' });
-    const out = stateForViewer(state, 'contractor');
-    for (const key of ['pacc_case_open', 'awaiting_pacc_case', 'message']) assert.equal(key in out, false, key);
-    assert.match(JSON.stringify(out), /^(?!.*PACC case).*$/s);
-    assert.equal(out.label, COMPLETED_AWAITING_LABEL);
-    for (const role of ['auditor', 'dpwh_personnel', 'admin', 'pacc']) assert.equal(stateForViewer(state, role), state);
-  });
-
-  it('GET /projects/:id/completion-verification answers a contractor with no PACC-case field', async () => {
-    const db = fakeDb((table) => (table === 'projects' ? [PROJECT] : table === 'completion_verifications' ? BOTH : []));
-    let body;
-    await getCompletionVerification({ params: { id: ID }, db, user: { id: 'c1', role: 'contractor' } }, { json: (b) => (body = b) });
-    for (const key of ['pacc_case_open', 'awaiting_pacc_case', 'message']) assert.equal(key in body.data, false, key);
-    assert.equal(db.calls.some((c) => c.table === 'pacc_cases'), false); // it never even looks at the cases
-    assert.equal(body.data.is_verified, false);
   });
 });

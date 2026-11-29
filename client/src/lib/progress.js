@@ -171,7 +171,7 @@ export const DECISION_TEXT = { verified: 'Verified', not_yet: 'Not yet' };
  * What the completion verification card shows and allows.
  * `actor`: 'auditor' on the staff Flag & audit tab for an Auditor, 'pacc' on the PACC project page; anyone else
  * reads only. phase: 'not_completed' | 'awaiting' | 'awaiting_case' (both verified, a PACC case is open) | 'verified'.
- * `showPacc`: staff and PACC only. Anyone else (a contractor, possibly the investigated party) never learns that a
+ * `showPacc`: staff and PACC only. Anyone else never learns that a
  * PACC case is open: 'awaiting_case' becomes the neutral 'finalizing'.
  */
 export const FINALIZING_TEXT = 'Both sides verified; the verification is being finalised.';

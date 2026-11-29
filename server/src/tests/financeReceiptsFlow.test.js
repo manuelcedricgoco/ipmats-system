@@ -22,8 +22,8 @@ const people = {
   auditor: { id: 'aud-id', role: 'auditor', profile: { approval_status: 'approved', full_name: 'Ana Auditor' } },
   admin: { id: 'adm-id', role: 'admin', profile: { approval_status: 'approved', full_name: 'Al Admin' } },
   pacc: { id: 'pacc-id', role: 'pacc', profile: { approval_status: 'approved', full_name: 'Paz PACC' } },
-  alpha: { id: 'rep-a', role: 'contractor', profile: { approval_status: 'approved', full_name: 'Rep Alpha', contractor_id: ALPHA, is_active: true } },
-  bravo: { id: 'rep-b', role: 'contractor', profile: { approval_status: 'approved', full_name: 'Rep Bravo', contractor_id: BRAVO, is_active: true } },
+  alpha: { id: 'rep-a', role: 'dpwh_personnel', profile: { approval_status: 'approved', full_name: 'Rep Alpha', is_active: true } },
+  bravo: { id: 'rep-b', role: 'dpwh_personnel', profile: { approval_status: 'approved', full_name: 'Rep Bravo', is_active: true } },
 };
 
 /** A tiny query builder over arrays: eq / neq / in filters, insert, update, delete, select, maybeSingle, single. */
@@ -114,14 +114,8 @@ before(async () => {
   app.use(express.json());
   app.use((req, _res, next) => {
     req.user = people[req.get('x-as')] ?? null;
-    // Reads as the caller: the staff see everything, a contractor only its own company's projects (RLS).
-    const own = (rows, key = 'project_id') => (req.user?.role === 'contractor' ? rows.filter((r) => store.projects.find((p) => p.id === r[key])?.contractor_id === req.user.profile.contractor_id) : rows);
-    req.db = {
-      from: (table) => {
-        const view = { ...store, [table]: table === 'projects' ? own(store.projects, 'id') : Array.isArray(store[table]) && store[table][0]?.project_id !== undefined ? own(store[table]) : store[table] };
-        return new Query(view, table);
-      },
-    };
+    // Reads as the caller: staff see every project (RLS).
+    req.db = { from: (table) => new Query(store, table) };
     next();
   });
   app.use('/api', api);
@@ -156,15 +150,6 @@ describe('uploading a receipt', () => {
     assert.equal(files.uploaded[0].contentType, 'application/pdf');
     assert.equal(store.activity_logs.at(-1).action, 'finance.receipt_upload');
     assert.equal(store.activity_logs.at(-1).actor_role, 'dpwh_personnel');
-  });
-  it('a contractor uploads on its own company\'s project only (logged as contractor)', async () => {
-    const ok = await as('alpha').upload(P1, D1);
-    assert.equal(ok.status, 201);
-    assert.equal(store.activity_logs.at(-1).actor_role, 'contractor');
-    const other = await as('alpha').upload(P2, D2);
-    assert.equal(other.status, 403);
-    assert.equal(other.body.error.message, "You can only update your company's projects.");
-    assert.equal(files.uploaded.length, 1, 'the refused file is never stored');
   });
   it('only on disbursements and expenses, and only a record of that project', async () => {
     const res = await as('personnel').upload(P1, O1);
@@ -267,7 +252,7 @@ describe('what each side reads', () => {
     await as('bravo').upload(P2, D2, { amount: '10' });
     return { acc, sub, ret };
   }
-  it('the finance tab: receipts per record, liquidation, a contractor only its own project', async () => {
+  it('the finance tab: receipts per record and the liquidation', async () => {
     await scenario();
     const res = await as('alpha').list(P1);
     assert.equal(res.status, 200);
@@ -280,8 +265,6 @@ describe('what each side reads', () => {
     assert.equal(res.body.data.liquidation.liquidated_pct, 75);
     assert.equal(res.body.data.liquidation.submitted_count, 1);
     assert.equal(res.body.data.liquidation.returned_count, 1);
-    const other = await as('alpha').list(P2);
-    assert.equal(other.status, 404, 'another company\'s project is not found');
   });
   it('the public: the summary and accepted receipts only, nothing that names a person or a file', async () => {
     const { acc } = await scenario();

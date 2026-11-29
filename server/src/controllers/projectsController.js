@@ -9,7 +9,6 @@ import { adminClient } from '../config/supabase.js';
 import { addDays } from '../services/completion.js';
 import { pagination } from '../utils/pagination.js';
 import { changedFields, logActivity } from '../services/activityLog.js';
-import { withoutPaccFields } from '../services/contractorAccess.js';
 import { AWARD_LOCK_MESSAGE, assertAwardLock } from '../services/bidding.js';
 import { assertCompletionDateEditable } from '../services/completionVerification.js';
 import { reevaluate } from '../services/projectEvaluation.js';
@@ -25,7 +24,7 @@ const LIST_COLUMNS =
   'overall_progress, phase_count, revised_contract_amount, total_disbursed, remaining_balance, ' +
   // Week 3
   'current_flag, flag_review_status, planned_progress, image_count, latest_inspection_date, ' +
-  // 027: status of a non-closed PACC case (staff only; never the case itself, and stripped for contractors)
+  // 027: status of a non-closed PACC case (staff only; never the case itself)
   'pacc_case_status, ' +
   // 030: Completed – awaiting verification (99%) / Completed – verified (100%)
   'completed_at, completion_verified_at';
@@ -58,13 +57,13 @@ export async function listProjects(req, res) {
   q = applyProjectFilters(q, req.query).order(sort, { ascending }).range(from, to);
   const { data, count, error } = await q;
   unwrap({ data, error });
-  res.json({ data: data.map((row) => withoutPaccFields(row, req.user)), page, pageSize, total: count ?? 0 });
+  res.json({ data, page, pageSize, total: count ?? 0 });
 }
 
 export async function getProject(req, res) {
   const project = unwrap(await req.db.from('v_project_summary').select('*').eq('id', req.params.id).maybeSingle());
   if (!project) throw notFound('Project not found');
-  res.json({ data: withoutPaccFields(project, req.user) });
+  res.json({ data: project });
 }
 
 /** Dashboard numbers (counts and totals of the projects the user can see). */

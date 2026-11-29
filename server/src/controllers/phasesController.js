@@ -179,7 +179,6 @@ export async function listProgress(req, res) {
     submitted_by_role: submitter?.role ?? null,
     photos: photos.get(r.id) ?? [],
   }));
-  // A contractor account cannot read other profiles (RLS): its names come from the service role.
   res.json({ data: await fillMissingNames(named, [{ id: 'submitted_by', name: 'submitted_by_name', role: 'submitted_by_role' }]) });
 }
 

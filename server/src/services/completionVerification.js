@@ -66,27 +66,12 @@ export const PACC_VERIFIER_NAME = 'PACC';
 
 /**
  * Who a new verification row names. An Auditor row names the auditor. A PACC row names no member
- * (verified_by NULL, verifier_name 'PACC'; CHECK completion_verifications_pacc_anonymous): the
- * project's contractor, possibly the investigated party, reads the history. The PACC member is
- * recorded in pacc_activity only (logPacc).
+ * (verified_by NULL, verifier_name 'PACC'; CHECK completion_verifications_pacc_anonymous). The PACC
+ * member is recorded in pacc_activity only (logPacc).
  */
 export function verifierIdentity(role, user) {
   if (role === 'pacc') return { verified_by: null, verifier_name: PACC_VERIFIER_NAME };
   return { verified_by: user?.id ?? null, verifier_name: user?.profile?.full_name || user?.email || null };
-}
-
-/** Fields that say something about a PACC case; a contractor (possibly the investigated party) never gets them. */
-export const PACC_CASE_FIELDS = Object.freeze(['pacc_case_open', 'awaiting_pacc_case', 'message']);
-
-/**
- * The verification state for the caller: a contractor gets it without any field that reveals a PACC case
- * (staff and PACC get it unchanged). The client also shows a contractor neutral text while the project waits.
- */
-export function stateForViewer(state, role) {
-  if (role !== 'contractor') return state;
-  const out = { ...state };
-  for (const key of PACC_CASE_FIELDS) delete out[key];
-  return out;
 }
 
 /** One verification as the API returns it (PACC rows already name no member). */

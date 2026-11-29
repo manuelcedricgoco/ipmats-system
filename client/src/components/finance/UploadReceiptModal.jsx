@@ -12,8 +12,7 @@ import { DESCRIPTION_PUBLIC_HINT, PRIVACY_REMINDER, RECEIPT_ACCEPT, checkReceipt
 const EMPTY = { amount: '', receipt_date: '', description: '' };
 
 /**
- * Finance liquidation (031): upload a receipt for one disbursement or expense (DPWH Personnel; a contractor on its
- * own company's projects). The receipt waits for the Auditor (Submitted); only accepted receipts count as liquidated
+ * Finance liquidation (031): upload a receipt for one disbursement or expense (DPWH Personnel). The receipt waits for the Auditor (Submitted); only accepted receipts count as liquidated
  * and are shown to the public, hence the privacy reminder. The API checks the file's bytes, the amount and the date
  * again; its message is shown as it comes.
  */

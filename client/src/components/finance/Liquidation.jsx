@@ -78,7 +78,7 @@ export function ReceiptFileIcon({ mime }) {
 
 /**
  * A record's receipts for signed-in viewers. Without `onAccept` / `onReturn` / `onDelete` it is read-only
- * (PACC, a contractor's accepted receipts…): the file opens in a new tab through a plain link.
+ * (PACC, accepted receipts…): the file opens in a new tab through a plain link.
  * `canReview` shows Accept / Return on submitted receipts; Delete follows each receipt's `can_delete`.
  */
 export function ReceiptList({ receipts = [], canReview = false, onAccept, onReturn, onDelete, busyId, emptyText = 'No receipts yet.' }) {

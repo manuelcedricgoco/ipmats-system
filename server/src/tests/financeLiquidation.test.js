@@ -28,10 +28,8 @@ import {
   projectLiquidation,
   publicLiquidationSummary,
   recordLiquidation,
-  toPublicReceipt,
 } from '../services/liquidation.js';
 import { detectDocumentFormat } from '../services/imageFormat.js';
-import { CONTRACTOR_PROJECT_MESSAGE } from '../services/contractorAccess.js';
 import { receiptUpload } from '../routes/schemas.js';
 import { uploadReceipt } from '../middleware/upload.js';
 import { errorHandler } from '../middleware/errorHandler.js';
@@ -43,7 +41,8 @@ const PDF = Buffer.from('%PDF-1.7\n receipt');
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1]);
 
 const user = (role, over = {}) => ({ id: `${role}-id`, role, profile: { approval_status: 'approved', full_name: `${role} name`, ...over } });
-const contractor = (company = COMPANY) => ({ id: 'rep-id', role: 'contractor', profile: { approval_status: 'approved', full_name: 'Rep A', contractor_id: company, is_active: true } });
+// A second DPWH Personnel account: the uploader of the sample receipts.
+const uploader = () => ({ id: 'rep-id', role: 'dpwh_personnel', profile: { approval_status: 'approved', full_name: 'Rep A', is_active: true } });
 const ownProject = { id: ID, contractor_id: COMPANY, contractor: { is_active: true } };
 const otherProject = { id: ID, contractor_id: OTHER, contractor: { is_active: true } };
 const rec = (id, record_type, amount, project_id = 'p1') => ({ id, record_type, amount, project_id });
@@ -162,11 +161,9 @@ describe('liquidation of a project', () => {
 // ---------------------------------------------------------------------------
 describe('who may upload', () => {
   const d = rec('d1', 'disbursement', 10);
-  it('DPWH Personnel on any project; a contractor on its own company only', () => {
+  it('DPWH Personnel on any project', () => {
     assert.doesNotThrow(() => assertCanUploadReceipt({ user: user('dpwh_personnel'), project: otherProject, record: d }));
-    assert.doesNotThrow(() => assertCanUploadReceipt({ user: contractor(), project: ownProject, record: d }));
-    throwsWith(() => assertCanUploadReceipt({ user: contractor(), project: otherProject, record: d }), 403, CONTRACTOR_PROJECT_MESSAGE);
-    throwsWith(() => assertCanUploadReceipt({ user: contractor(), project: { ...ownProject, contractor: { is_active: false } }, record: d }), 403, CONTRACTOR_PROJECT_MESSAGE);
+    assert.doesNotThrow(() => assertCanUploadReceipt({ user: uploader(), project: ownProject, record: d }));
   });
   it('nobody else', () => {
     for (const r of ['admin', 'auditor', 'pacc', null]) throwsWith(() => assertCanUploadReceipt({ user: user(r), project: ownProject, record: d }), 403);
@@ -177,8 +174,7 @@ describe('who may upload', () => {
     throwsWith(() => assertCanUploadReceipt({ user: user('dpwh_personnel'), project: ownProject, record: null }), 404);
   });
   it('canUploadReceipt answers the same without throwing', () => {
-    assert.equal(canUploadReceipt({ user: contractor(), project: ownProject }), true);
-    assert.equal(canUploadReceipt({ user: contractor(), project: otherProject }), false);
+    assert.equal(canUploadReceipt({ user: uploader(), project: ownProject }), true);
     assert.equal(canUploadReceipt({ user: user('auditor'), project: ownProject }), false);
   });
 });
@@ -186,7 +182,7 @@ describe('who may upload', () => {
 describe('who may review, and the status rules', () => {
   it('the Auditor only (not the Admin)', () => {
     assert.doesNotThrow(() => assertCanReviewReceipt(user('auditor')));
-    for (const r of ['admin', 'dpwh_personnel', 'pacc', 'contractor']) throwsWith(() => assertCanReviewReceipt(user(r)), 403, REVIEW_BY_AUDITOR_MESSAGE);
+    for (const r of ['admin', 'dpwh_personnel', 'pacc']) throwsWith(() => assertCanReviewReceipt(user(r)), 403, REVIEW_BY_AUDITOR_MESSAGE);
   });
   it('submitted → accepted | returned only; accepted is final', () => {
     assert.equal(nextReceiptStatus({ status: 'submitted' }, 'accept'), 'accepted');
@@ -207,7 +203,7 @@ describe('who may review, and the status rules', () => {
 describe('who may delete', () => {
   const mine = (status, uploader = 'dpwh_personnel-id') => ({ status, uploaded_by: uploader });
   it('an accepted receipt never, whoever asks', () => {
-    for (const u of [user('admin'), user('dpwh_personnel'), contractor()]) throwsWith(() => assertCanDeleteReceipt({ user: u, receipt: mine('accepted', u.id), project: ownProject }), 409, ACCEPTED_DELETE_MESSAGE);
+    for (const u of [user('admin'), user('dpwh_personnel'), uploader()]) throwsWith(() => assertCanDeleteReceipt({ user: u, receipt: mine('accepted', u.id), project: ownProject }), 409, ACCEPTED_DELETE_MESSAGE);
   });
   it('the Admin any receipt that is not accepted', () => {
     for (const s of ['submitted', 'returned']) assert.doesNotThrow(() => assertCanDeleteReceipt({ user: user('admin'), receipt: mine(s, 'someone'), project: otherProject }));
@@ -215,13 +211,12 @@ describe('who may delete', () => {
   it('the uploader while submitted or returned', () => {
     for (const s of ['submitted', 'returned']) {
       assert.doesNotThrow(() => assertCanDeleteReceipt({ user: user('dpwh_personnel'), receipt: mine(s), project: otherProject }));
-      assert.doesNotThrow(() => assertCanDeleteReceipt({ user: contractor(), receipt: mine(s, 'rep-id'), project: ownProject }));
+      assert.doesNotThrow(() => assertCanDeleteReceipt({ user: uploader(), receipt: mine(s, 'rep-id'), project: ownProject }));
     }
   });
-  it('not someone else\'s receipt, nor a contractor whose company no longer has the project', () => {
+  it('not someone else\'s receipt', () => {
     throwsWith(() => assertCanDeleteReceipt({ user: user('dpwh_personnel'), receipt: mine('submitted', 'other-id'), project: ownProject }), 403, DELETE_OWN_MESSAGE);
     throwsWith(() => assertCanDeleteReceipt({ user: user('auditor'), receipt: mine('submitted', 'auditor-id'), project: ownProject }), 403, DELETE_OWN_MESSAGE);
-    throwsWith(() => assertCanDeleteReceipt({ user: contractor(), receipt: mine('submitted', 'rep-id'), project: otherProject }), 403, CONTRACTOR_PROJECT_MESSAGE);
     throwsWith(() => assertCanDeleteReceipt({ user: { role: 'dpwh_personnel' }, receipt: mine('submitted', undefined), project: ownProject }), 403);
     assert.equal(canDeleteReceipt({ user: user('admin'), receipt: mine('accepted'), project: ownProject }), false);
   });
@@ -298,17 +293,16 @@ describe('routes', () => {
     return null;
   }
 
-  it('upload: Personnel and contractors; the company is checked before the file is read', () => {
+  it('upload: Personnel; write access is checked before the file is read', () => {
     const hs = handles(routers.finance, 'post', '/projects/:id/finance/:recordId/receipts');
     const at = (fn) => hs.indexOf(fn);
     assert.ok(at(role.requireWriteAccess) > 0);
-    assert.ok(at(role.requireOwnProject) > at(role.requireWriteAccess));
-    assert.ok(at(uploadReceipt) > at(role.requireOwnProject));
+    assert.ok(at(uploadReceipt) > at(role.requireWriteAccess));
     assert.equal(hs.includes(role.requireUnlockedProject), false, 'finance is not locked by completion verification');
   });
-  it('upload role check: Personnel and contractors pass; Admin, Auditor and PACC are refused', async () => {
+  it('upload role check: Personnel pass; Admin, Auditor and PACC are refused', async () => {
     const path = '/projects/:id/finance/:recordId/receipts';
-    for (const u of [user('dpwh_personnel'), contractor()]) {
+    for (const u of [user('dpwh_personnel'), uploader()]) {
       const err = await guardsAs(routers.finance, 'post', path, u, role.requireWriteAccess);
       assert.equal(err, null, u.role);
     }
@@ -317,7 +311,7 @@ describe('routes', () => {
   it('accept and return: the Auditor only, with the exact message for everyone else', async () => {
     for (const path of ['/finance/receipts/:receiptId/accept', '/finance/receipts/:receiptId/return']) {
       assert.equal(await guardsAs(routers.finance, 'post', path, user('auditor'), role.requireWriteAccess), null, path);
-      for (const u of [user('admin'), user('dpwh_personnel'), user('pacc'), contractor()]) {
+      for (const u of [user('admin'), user('dpwh_personnel'), user('pacc'), uploader()]) {
         const err = await guardsAs(routers.finance, 'post', path, u, role.requireWriteAccess);
         assert.equal(err?.status, 403, `${u.role} ${path}`);
         assert.equal(err.message, REVIEW_BY_AUDITOR_MESSAGE);
@@ -326,9 +320,9 @@ describe('routes', () => {
       assert.equal(pending?.status, 403);
     }
   });
-  it('delete: the Admin, Personnel and contractors reach the controller rules; the Auditor and PACC do not', async () => {
+  it('delete: the Admin and Personnel reach the controller rules; the Auditor and PACC do not', async () => {
     const path = '/finance/receipts/:receiptId';
-    for (const u of [user('admin'), user('dpwh_personnel'), contractor()]) assert.equal(await guardsAs(routers.finance, 'delete', path, u, role.requireWriteAccess), null, u.role);
+    for (const u of [user('admin'), user('dpwh_personnel'), uploader()]) assert.equal(await guardsAs(routers.finance, 'delete', path, u, role.requireWriteAccess), null, u.role);
     for (const r of ['auditor', 'pacc']) assert.equal((await guardsAs(routers.finance, 'delete', path, user(r), role.requireWriteAccess))?.status, 403, r);
   });
   it('existing finance routes are unchanged', () => {
@@ -395,7 +389,7 @@ describe('GET /projects/:id/finance adds receipts and liquidation', () => {
   it('reads receipts through the caller (RLS), never sends storage paths, and adds the per-record and project liquidation', async () => {
     const db = fakeDb(FIN_TABLES());
     const res = fakeRes();
-    await finance.listFinance({ db, params: { id: ID }, user: contractor() }, res);
+    await finance.listFinance({ db, params: { id: ID }, user: uploader() }, res);
     const { records, summary, liquidation, permissions } = res.body.data;
     assert.ok(summary && Array.isArray(res.body.data.by_phase), 'existing fields stay');
     assert.ok(ops(db, 'finance_receipts').some((o) => o[0] === 'eq' && o[1] === 'project_id' && o[2] === ID));
@@ -418,7 +412,7 @@ describe('GET /projects/:id/finance adds receipts and liquidation', () => {
   });
   it('the uploader may delete own non-accepted receipts; the Auditor may review', async () => {
     const res = fakeRes();
-    await finance.listFinance({ db: fakeDb(FIN_TABLES()), params: { id: ID }, user: contractor() }, res);
+    await finance.listFinance({ db: fakeDb(FIN_TABLES()), params: { id: ID }, user: uploader() }, res);
     const all = res.body.data.records.flatMap((r) => r.receipts);
     assert.equal(all.find((r) => r.id === 'r1').can_delete, false, 'accepted');
     assert.equal(all.find((r) => r.id === 'r2').can_delete, true);

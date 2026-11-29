@@ -9,7 +9,7 @@
  * construction phase it belongs to; the response includes the totals per phase.
  *
  * Finance liquidation (migration 031) — receipts of disbursements and expenses:
- *   POST   /projects/:id/finance/:recordId/receipts   DPWH Personnel; contractors on own company's projects
+ *   POST   /projects/:id/finance/:recordId/receipts   DPWH Personnel
  *   POST   /finance/receipts/:receiptId/accept        the Auditor
  *   POST   /finance/receipts/:receiptId/return        the Auditor, { note } (5–500 characters)
  *   DELETE /finance/receipts/:receiptId               the uploader while not accepted; the Admin any not accepted

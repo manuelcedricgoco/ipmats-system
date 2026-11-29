@@ -91,7 +91,7 @@ export function nextCaseStatuses(status) {
 
 export const isClosedCaseStatus = (status) => status === 'resolved' || status === 'dismissed';
 
-/** Where a signed-in account belongs: PACC → /pacc, staff and contractors → /app, anyone else → the public portal. */
+/** Where a signed-in account belongs: PACC → /pacc, staff → /app, anyone else → the public portal. */
 export function homePathForRole(role) {
   if (role === 'pacc') return '/pacc';
   if (WORKSPACE_ROLES.includes(role)) return '/app';

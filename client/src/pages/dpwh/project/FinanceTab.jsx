@@ -26,7 +26,7 @@ import { acceptsReceipts, checkReturnNote, receiptsToggleLabel } from '../../../
  *
  * Finance liquidation (031): the liquidation summary, and for each disbursement / expense its liquidation status
  * and receipts. Upload (with the privacy reminder) follows the API's `permissions.can_upload_receipts` (DPWH
- * Personnel; a contractor on its own company's projects); Accept / Return `permissions.can_review_receipts`
+ * Personnel); Accept / Return `permissions.can_review_receipts`
  * (the Auditor); delete each receipt's `can_delete`. Only accepted receipts count as liquidated.
  */
 export default function FinanceTab() {

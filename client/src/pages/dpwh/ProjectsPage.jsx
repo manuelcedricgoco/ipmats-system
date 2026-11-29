@@ -15,7 +15,7 @@ import { useApi } from '../../hooks/useApi.js';
 import { useDebounce } from '../../hooks/useDebounce.js';
 import { useReference } from '../../hooks/useReference.js';
 import { PROJECT_TYPES } from '../../lib/constants.js';
-import { CONTRACTOR_NO_PROJECTS, projectPermissions } from '../../lib/contractor.js';
+import { projectPermissions } from '../../lib/permissions.js';
 import { date, pesoCompact } from '../../lib/format.js';
 
 const KEYS = ['municipality_id', 'barangay_id', 'agency_id', 'contractor_id', 'status', 'type'];
@@ -24,11 +24,10 @@ const KEYS = ['municipality_id', 'barangay_id', 'agency_id', 'contractor_id', 's
  * WEEK 1 — Project list (Tracy Ann Milaflores, front-end).
  * Shows each project's budget, contract amount, implementing office, contractor
  * and duration, with search, filters, sorting and pagination (GET /api/projects).
- * 029: a contractor account sees "My projects", its own company's projects only (RLS), without the PACC chip.
  */
 export default function ProjectsPage() {
-  const { role, profile } = useAuth();
-  const { canEdit, showPacc, isContractor: contractor } = projectPermissions(role); // only DPWH Personnel register projects (027)
+  const { role } = useAuth();
+  const { canEdit, showPacc } = projectPermissions(role); // only DPWH Personnel register projects (027)
   const [params, setParams] = useSearchParams();
   const { ref } = useReference();
   const [search, setSearch] = useState(params.get('search') || '');
@@ -49,13 +48,9 @@ export default function ProjectsPage() {
   return (
     <>
       <PageHeader
-        eyebrow={contractor ? 'My projects' : 'Project Management'}
-        title={contractor ? profile?.contractor?.name || 'Your company’s projects' : 'Infrastructure projects'}
-        description={
-          contractor
-            ? 'Your company’s projects. Open one to submit a progress report or upload 360° photos.'
-            : 'Registered projects with their implementing office, contractor, approved budget, contract amount and duration.'
-        }
+        eyebrow="Project Management"
+        title="Infrastructure projects"
+        description="Registered projects with their implementing office, contractor, approved budget, contract amount and duration."
         actions={canEdit && <Button icon={Plus} to="/app/projects/new">Register project</Button>}
       />
       <div className="space-y-4">
@@ -96,7 +91,7 @@ export default function ProjectsPage() {
             {showFilters ? 'Hide filters' : `Filters${Object.keys(filters).length ? ` (${Object.keys(filters).length})` : ''}`}
           </button>
           <div className={`mt-4 border-t border-slate-100 pt-4 ${showFilters ? '' : 'hidden md:block'}`}>
-            <ProjectFilters reference={ref} filters={filters} onChange={(f) => setQuery({ ...f, search, sort })} showContractor={!contractor} />
+            <ProjectFilters reference={ref} filters={filters} onChange={(f) => setQuery({ ...f, search, sort })} />
           </div>
         </Card>
 
@@ -105,11 +100,7 @@ export default function ProjectsPage() {
         {data && data.data.length === 0 && (
           <EmptyState
             title="No projects found"
-            description={
-              contractor && !Object.keys(filters).length && !debounced
-                ? CONTRACTOR_NO_PROJECTS
-                : 'Try a different search or clear the filters.'
-            }
+            description="Try a different search or clear the filters."
             action={canEdit ? <Button icon={Plus} to="/app/projects/new">Register a project</Button> : null}
           />
         )}

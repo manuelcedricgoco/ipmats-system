@@ -1,8 +1,7 @@
 /**
  * Bidding of project contracts (migration 032; rules in services/bidding.js)
  *   GET    /projects/:id/bidding                 rounds with ranked bids, the round buttons and permissions
- *                                                (staff; contractor accounts on their own company's projects, RLS;
- *                                                PACC gets the same data inside GET /pacc/projects/:id)
+ *                                                (staff; PACC gets the same data inside GET /pacc/projects/:id)
  *   POST   /projects/:id/bidding/rounds          DPWH Personnel: open a round { opening_date, notes? }
  *   PATCH  /bidding/rounds/:roundId              open round only: { opening_date?, notes? }
  *   POST   /bidding/rounds/:roundId/bids         open round only: { contractor_id, amount }
@@ -54,7 +53,7 @@ function checked(result, opts) {
   return unwrap(result, opts);
 }
 
-/** Contractor names and whether each is active (service role: a contractor viewer reads only its own company). */
+/** Contractor names and whether each is active (service role, so the public abstract has them too). */
 async function contractorInfo(ids, db = adminClient) {
   const out = new Map();
   const unique = [...new Set(ids.filter(Boolean))];
@@ -84,7 +83,7 @@ function assembleRounds(rounds, bids, contractors) {
 
 /**
  * A project's bidding rounds with ranked bids. Rows are read through `db` (a signed-in caller's
- * client: RLS lets staff, PACC and the project's contractor read them; or the service role for the
+ * client: RLS lets staff and PACC read them; or the service role for the
  * public abstract); contractor names come from `names` (the service role when there is one).
  * `people` adds awarded_by_name (never for the public).
  */
@@ -110,9 +109,6 @@ export async function biddingForViewer(db, project, user) {
   const loaded = await loadBidding(db, project.id);
   // Good standing of each bidder (checklist #12), judged on what this viewer may see (staff/PACC: all; others: public).
   const standings = await tryStandingsFor(audienceFor(user), loaded.flatMap((r) => r.bids.map((b) => b.contractor_id)));
-  // A contractor account sees its OWN company as on its dashboard: its current flags (public cases only).
-  const own = user?.role === 'contractor' ? user.profile?.contractor_id : null;
-  if (own && standings.has(own)) standings.set(own, (await tryStandingsFor('contractor', [own])).get(own));
   const rounds = loaded.map((r) => ({ ...r, bids: r.bids.map((b) => ({ ...b, contractor_standing: standings.get(b.contractor_id) ?? null })) }));
   const canManage = user?.role === 'dpwh_personnel';
   const awarded = rounds.some((r) => r.status === 'awarded');

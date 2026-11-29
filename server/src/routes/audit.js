@@ -1,13 +1,13 @@
 /**
- * WEEK 3 — Flags and audit findings (Objective 5). View: staff (a project's flags and findings also contractor accounts, own company's projects) · Review / findings: Auditor, Admin · Corrective action: assigned DPWH personnel
- * 030 — Completion verification: view staff and contractor accounts (own projects) · verify / "Not yet": Auditor only (PACC verifies under /pacc)
+ * WEEK 3 — Flags and audit findings (Objective 5). View: staff · Review / findings: Auditor, Admin · Corrective action: assigned DPWH personnel
+ * 030 — Completion verification: view staff · verify / "Not yet": Auditor only (PACC verifies under /pacc)
  */
 import { Router } from 'express';
 import * as f from '../controllers/flagsController.js';
 import * as a from '../controllers/findingsController.js';
 import * as cv from '../controllers/completionController.js';
 import { requireAuth } from '../middleware/auth.js';
-import { PROJECT_VIEWERS, requireRole, requireWriteAccess, ROLES, STAFF } from '../middleware/role.js';
+import { requireRole, requireWriteAccess, ROLES, STAFF } from '../middleware/role.js';
 import { uploadLimiter } from '../middleware/rateLimits.js';
 import { uploadEvidence } from '../middleware/upload.js';
 import { validate } from '../middleware/validate.js';
@@ -18,7 +18,7 @@ import * as s from './schemas.js';
 const r = Router();
 uuidParams(r, 'id', 'findingId');
 const staff = requireRole(STAFF);
-const viewers = requireRole(PROJECT_VIEWERS);
+const viewers = requireRole(STAFF);
 const auditors = requireRole(ROLES.AUDITOR, ROLES.ADMIN);
 
 r.get('/flags', requireAuth, staff, h(f.flagQueue));

@@ -4,7 +4,7 @@
  * count as liquidated and only they reach the public. These helpers are display and form checks only; the API
  * checks everything again (services/liquidation.js) and its messages are shown as they come.
  */
-import { byLabel } from './contractor.js';
+import { byLabel } from './permissions.js';
 import { peso } from './format.js';
 
 /** Shown in the upload dialog (exact text). */
@@ -69,7 +69,7 @@ export function receiptsToggleLabel(receipts = []) {
   return `Receipts (${receipts.length})${waiting ? ` · ${waiting} awaiting review` : ''}`;
 }
 
-/** "Juan Dela Cruz (Contractor)" when a contractor uploaded the receipt. */
+/** "Juan Dela Cruz (Contractor)" when a contractor account (before 034) uploaded the receipt. */
 export const receiptUploader = (r) => byLabel(r?.uploaded_by_name, r?.uploaded_by_role);
 
 /**

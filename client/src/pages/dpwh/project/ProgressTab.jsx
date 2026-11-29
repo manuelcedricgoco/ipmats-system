@@ -13,7 +13,7 @@ import ReportPhotos, { SnapshotBreakdown } from '../../../components/progress/Re
 import { useToast } from '../../../context/ToastContext.jsx';
 import { useApi } from '../../../hooks/useApi.js';
 import { api } from '../../../lib/api.js';
-import { byLabel } from '../../../lib/contractor.js';
+import { byLabel } from '../../../lib/permissions.js';
 import { date, pct, todayIso } from '../../../lib/format.js';
 import {
   ACTIVITY_WEIGHTS_MESSAGE,
@@ -53,7 +53,7 @@ function ServerError({ err, title }) {
  * Progress rules (030): a verified project is locked (no reports, no plan changes).
  */
 export default function ProgressTab() {
-  // canEdit: the phase plan (DPWH Personnel); canReport: progress reports (Personnel and the project's contractor, 029).
+  // canEdit: the phase plan (DPWH Personnel); canReport: progress reports (Personnel).
   const { project, reloadProject, canEdit: canEditPlan, canReport: canReportAny, canConfirmCompletion, locked: projectLocked } = useOutletContext();
   const toast = useToast();
   const phases = useApi(`/projects/${project.id}/phases`, undefined, { select: (r) => r.data });
@@ -293,8 +293,7 @@ function PercentInput({ id, label, value, previous, onChange }) {
 }
 
 /**
- * WEEK 2 — Progress update form for DPWH personnel (Tracy Ann Milaflores), also used by the project's contractor (029).
- * Only DPWH Personnel confirm completion (canConfirmCompletion), so a contractor never sends an actual completion date.
+ * WEEK 2 — Progress update form for DPWH personnel (Tracy Ann Milaflores).
  * 030: a phase with sub-activities is reported per sub-activity (its % is computed and shown read-only); every report
  * has a description of the work done and 1–5 reference photos (multipart: the fields as JSON in "payload").
  */

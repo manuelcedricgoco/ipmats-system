@@ -10,8 +10,6 @@ import * as s from './schemas.js';
 const r = Router();
 uuidParams(r, 'contractorId');
 const editors = requireRole(ROLES.PERSONNEL, ROLES.ADMIN);
-// Contractor account: its own company's good standing (checklist #12). Before the staff-only guard.
-r.get('/me/standing', requireAuth, requireRole(ROLES.CONTRACTOR), h(c.myStanding));
 r.use(requireAuth, requireRole(STAFF));
 
 r.get('/', h(c.listContractors));

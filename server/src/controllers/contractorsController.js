@@ -1,6 +1,6 @@
 import { adminClient } from '../config/supabase.js';
 import { logActivity } from '../services/activityLog.js';
-import { groupStandings, ownStanding } from '../services/contractorStanding.js';
+import { groupStandings } from '../services/contractorStanding.js';
 import { conflict, notFound, unwrap } from '../utils/httpError.js';
 import { readAllPages } from '../utils/pagination.js';
 
@@ -33,7 +33,6 @@ function staffStandings(projects, ids) {
   return groupStandings(projects.map((p) => ({ contractor_id: p.contractor_id, flag: p.current_flag ?? null, case_status: p.pacc_case_status ?? null })), ids);
 }
 
-/** A contractor account's own company standing (contractor dashboard): current flags, public PACC cases only. */
 export async function myStanding(req, res) {
   res.json({ data: await ownStanding(req.db, req.user.profile?.contractor_id ?? null) });
 }
@@ -83,12 +82,6 @@ export async function deleteContractor(req, res) {
   if (count) {
     const codes = used.map((p) => p.project_code).join(', ') + (count > used.length ? ', …' : '');
     throw conflict(`This contractor is assigned to ${count} project(s) (${codes}). Reassign them, or edit the contractor and untick "Active" instead.`);
-  }
-  // 029: contractor accounts keep their company (profiles.contractor_id is ON DELETE RESTRICT).
-  const { count: accounts, error: aErr } = await adminClient.from('profiles').select('id', { count: 'exact', head: true }).eq('contractor_id', contractorId);
-  unwrap({ data: null, error: aErr });
-  if (accounts) {
-    throw conflict(`This contractor has ${accounts} user account(s). Delete them or give them another company first, or edit the contractor and untick "Active" instead.`);
   }
   // 032: bids keep their contractor (bids.contractor_id is ON DELETE RESTRICT): the abstract of bids stays complete.
   const { count: bids, error: bErr } = await adminClient.from('bids').select('id', { count: 'exact', head: true }).eq('contractor_id', contractorId);

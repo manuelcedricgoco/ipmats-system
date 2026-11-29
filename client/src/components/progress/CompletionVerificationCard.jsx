@@ -17,7 +17,7 @@ const ROLE_TITLE = { auditor: 'Auditor', pacc: 'PACC' };
  * awaiting verification") until both the Auditor and PACC verify it; then 100% ("Completed – verified") and its
  * progress and photos are locked. `actor`: 'auditor' (Flag & audit tab, Auditor) or 'pacc' (PACC project page)
  * may decide; everyone else reads. `onDecide(decision, note)` posts and returns the new state.
- * `showPacc`: staff and PACC; a contractor never sees that a PACC case is open (neutral text instead).
+ * `showPacc`: staff and PACC; anyone else never sees that a PACC case is open (neutral text instead).
  */
 export default function CompletionVerificationCard({ state, actor = null, showPacc = false, onDecide }) {
   const card = verificationCard(state, actor, { showPacc });

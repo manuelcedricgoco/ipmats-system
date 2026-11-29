@@ -18,7 +18,7 @@ export default function UserMenu({ dark = false }) {
     home === '/pacc'
       ? { label: 'PACC portal', Icon: ShieldAlert }
       : home === '/app'
-        ? { label: profile.role === 'contractor' ? 'Contractor workspace' : 'Staff workspace', Icon: LayoutDashboard }
+        ? { label: 'Staff workspace', Icon: LayoutDashboard }
         : null;
   const roleLabel = isPending ? (profile.approval_status === 'rejected' ? 'Access declined' : 'Awaiting approval') : ROLE_LABELS[profile.role];
 
