@@ -28,8 +28,10 @@ const createStatusField = z.preprocess(
 );
 
 export const uuidParam = z.string().uuid();
-/** Roles the System Administrator may give. Not 'pacc' (PACC manages its own accounts). */
+/** Staff roles that can be granted to applicants. */
 export const ROLES = ['admin', 'dpwh_personnel', 'auditor'];
+/** Roles available when the System Administrator creates or edits a managed account. */
+export const ADMIN_ACCOUNT_ROLES = [...ROLES, 'pacc'];
 export const PROJECT_TYPES = ['road', 'bridge', 'flood_control', 'building', 'water_supply', 'other'];
 // Updates recalculate status automatically; registration accepts an initial Not started or Ongoing value.
 export const MANUAL_STATUSES = [];
@@ -100,14 +102,14 @@ export const userCreate = z.object({
     email: z.string().trim().toLowerCase().email().max(200),
     password: z.string().min(8, 'At least 8 characters').max(72),
     full_name: text(120).min(2),
-    role: z.enum(ROLES),
+    role: z.enum(ADMIN_ACCOUNT_ROLES),
     agency_id: nullable(z.coerce.number().int().positive()),
     position: nullable(text(120)),
   });
 export const userUpdate = z
   .object({
     full_name: text(120).min(2).optional(),
-    role: z.enum(ROLES).optional(),
+    role: z.enum(ADMIN_ACCOUNT_ROLES).optional(),
     agency_id: nullable(z.coerce.number().int().positive()),
     position: nullable(text(120)),
     is_active: z.boolean().optional(),
@@ -115,9 +117,11 @@ export const userUpdate = z
   .refine((o) => Object.keys(o).length > 0, 'Nothing to update');
 
 export const userApprove = z.object({
-  role: z.enum(ROLES),
+  role: z.enum(ADMIN_ACCOUNT_ROLES),
   agency_id: nullable(z.coerce.number().int().positive()),
   position: nullable(text(120)),
+  verification_override: z.boolean().optional(),
+  identity_screening: z.enum(['name_match', 'name_mismatch', 'needs_review', 'not_run']).optional(),
 });
 export const userReject = z.object({ note: nullable(text(500)) });
 /** Suspending an account always needs a reason (kept on the profile and in the activity log). */

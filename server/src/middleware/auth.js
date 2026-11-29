@@ -35,7 +35,7 @@ export async function authenticate(req, _res, next) {
 
     const { data: profile, error: pErr } = await db
       .from('profiles')
-      .select('id, email, full_name, role, agency_id, position, is_active, approval_status, requested_role, requested_at, review_note, avatar_path, suspended_at')
+      .select('id, email, full_name, role, agency_id, position, is_active, approval_status, requested_role, requested_at, review_note, avatar_path, suspended_at, verification_document_uploaded_at')
       .eq('id', data.user.id)
       .single();
     if (pErr || !profile) throw unauthorized('No profile found for this account.');

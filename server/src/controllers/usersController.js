@@ -1,15 +1,12 @@
 import { adminClient } from '../config/supabase.js';
 import { logActivity } from '../services/activityLog.js';
 import { logPacc } from '../services/paccActivity.js';
-import { HttpError, badRequest, conflict, forbidden, notFound, unwrap } from '../utils/httpError.js';
+import { HttpError, badRequest, conflict, notFound, unwrap } from '../utils/httpError.js';
 import { avatarUrl, removeAvatarFile, setAvatar, uploadAvatar } from '../services/avatars.js';
 import { pagination } from '../utils/pagination.js';
 import { suspendAccount, unsuspendAccount } from '../services/accountSuspension.js';
-
-/** PACC accounts are managed by PACC itself; the System Administrator may not act on them. */
-export function assertNotPaccAccount(target) {
-  if (target?.role === 'pacc') throw forbidden('PACC accounts are managed by PACC.');
-}
+import { identityDocumentExists, identityDocumentUrl, removeIdentityDocument, saveIdentityDocumentPath, storeIdentityDocument } from '../services/identityVerification.js';
+import { env } from '../config/env.js';
 
 export async function me(req, res) {
   const { avatar_path, ...profile } = req.user.profile;
@@ -50,7 +47,6 @@ export async function listUsers(req, res) {
   let q = adminClient
     .from('profiles')
     .select('*, agency:agencies(code, name)', { count: 'exact' })
-    .or('role.is.null,role.neq.pacc') // PACC accounts are not the Administrator's to list (further .or() filters are ANDed)
     .order('created_at', { ascending: false });
   if (req.query.role) q = q.eq('role', req.query.role);
   if (req.query.status === 'suspended') q = q.or('suspended_at.not.is.null,is_active.eq.false');
@@ -67,11 +63,34 @@ export async function listUsers(req, res) {
   const suspenders = suspenderIds.length
     ? new Map(unwrap(await adminClient.from('profiles').select('id, full_name, email').in('id', suspenderIds)).map((p) => [p.id, p]))
     : new Map();
-  const rows = data.map((u) => {
+  const rows = await Promise.all(data.map(async (u) => {
     const s = suspenders.get(u.suspended_by);
-    return { ...u, suspender: s ? { full_name: s.full_name, email: s.email } : null };
-  });
+    const { verification_document_path, ...visible } = u;
+    const canReviewDocument = u.approval_status === 'pending' && ['dpwh_personnel', 'auditor', 'pacc'].includes(u.requested_role);
+    return {
+      ...visible,
+      verification_document_url: canReviewDocument ? await identityDocumentUrl(verification_document_path) : null,
+      suspender: s ? { full_name: s.full_name, email: s.email } : null,
+    };
+  }));
   res.json({ data: rows, page, pageSize, total: count ?? 0 });
+}
+
+/** A pending DPWH, Auditor or PACC applicant uploads their own private ID image after signing in. */
+export async function uploadMyVerificationDocument(req, res) {
+  const profile = req.user.profile;
+  if (!['dpwh_personnel', 'auditor', 'pacc'].includes(profile.requested_role) || !['pending', 'rejected'].includes(profile.approval_status)) {
+    throw badRequest('Identity documents can only be uploaded for a pending access request.');
+  }
+  if (!req.file) throw badRequest('Choose a clear image of your government ID.');
+  const path = await storeIdentityDocument(req.user.id, req.file.buffer);
+  try {
+    await saveIdentityDocumentPath(req.user.id, path);
+  } catch (err) {
+    await removeIdentityDocument(path);
+    throw err;
+  }
+  res.json({ data: { uploaded: true, uploaded_at: new Date().toISOString() } });
 }
 
 export async function createUser(req, res) {
@@ -112,11 +131,13 @@ export async function updateUser(req, res) {
     await adminClient.from('profiles').select('id, role, is_active, email').eq('id', userId).maybeSingle(),
   );
   if (!target) throw notFound('User not found');
-  assertNotPaccAccount(target);
   if (userId === req.user.id && (req.body.role && req.body.role !== 'admin')) throw badRequest('You cannot remove your own administrator role.');
   if (userId === req.user.id && req.body.is_active === false) throw badRequest('You cannot deactivate your own account.');
 
   const patch = { ...req.body };
+  if (target.role === 'pacc' && ((patch.role && patch.role !== 'pacc') || patch.is_active === false)) {
+    await assertNotLastActivePacc(target, patch.is_active === false ? 'deactivate' : 'change the role of');
+  }
   // Granting a staff role resolves any pending access request.
   if (patch.role) Object.assign(patch, { approval_status: 'approved', reviewed_by: req.user.id, reviewed_at: new Date().toISOString() });
   // Reactivating an account also clears a suspension (normally done with POST /users/:id/unsuspend).
@@ -146,11 +167,25 @@ export async function updateUser(req, res) {
 export async function approveUser(req, res) {
   const { userId } = req.params;
   const target = unwrap(
-    await adminClient.from('profiles').select('id, email, role, approval_status, requested_role').eq('id', userId).maybeSingle(),
+    await adminClient.from('profiles').select('id, email, role, approval_status, requested_role, verification_document_path').eq('id', userId).maybeSingle(),
   );
   if (!target) throw notFound('User not found');
-  assertNotPaccAccount(target);
+  if (target.role === 'pacc') throw badRequest('PACC accounts are managed from User Management, not staff access requests.');
   if (target.approval_status === 'approved') throw badRequest('This account is already approved.');
+  if (['dpwh_personnel', 'auditor', 'pacc'].includes(target.requested_role) && !(await identityDocumentExists(target.verification_document_path))) {
+    throw badRequest('This applicant must upload an ID image before the access request can be approved.');
+  }
+  const verificationOverride = ['dpwh_personnel', 'auditor', 'pacc'].includes(target.requested_role)
+    && req.body.identity_screening !== 'name_match';
+  if (verificationOverride && env.nodeEnv === 'production') {
+    throw badRequest('The ID name-match check needs manual review. Development override is disabled in production.');
+  }
+  if (verificationOverride && req.body.verification_override !== true) {
+    throw badRequest('Review the ID and confirm the development override before approving this request.');
+  }
+  if (target.requested_role === 'pacc' && req.body.role !== 'pacc') {
+    throw badRequest('A PACC access request can only be approved as a PACC account.');
+  }
   const row = unwrap(
     await adminClient
       .from('profiles')
@@ -172,7 +207,8 @@ export async function approveUser(req, res) {
     action: 'user.approve',
     entityType: 'user',
     entityId: userId,
-    summary: `Approved staff access for ${target.email} as ${req.body.role}`,
+    summary: `Approved staff access for ${target.email} as ${req.body.role}${verificationOverride ? ' (development ID-review override)' : ''}`,
+    details: verificationOverride ? { development_override: true, identity_screening: req.body.identity_screening || 'not_run' } : undefined,
   });
   res.json({ data: row });
 }
@@ -183,7 +219,7 @@ export async function rejectUser(req, res) {
   if (userId === req.user.id) throw badRequest('You cannot decline your own account.');
   const target = unwrap(await adminClient.from('profiles').select('id, email, role, approval_status, requested_role').eq('id', userId).maybeSingle());
   if (!target) throw notFound('User not found');
-  assertNotPaccAccount(target);
+  if (target.role === 'pacc') throw badRequest('PACC accounts are managed from User Management, not staff access requests.');
   if (target.approval_status !== 'pending') throw badRequest('Only pending requests can be declined.');
   const row = unwrap(
     await adminClient
@@ -203,10 +239,9 @@ export async function rejectUser(req, res) {
 
 async function loadTarget(userId) {
   const target = unwrap(
-    await adminClient.from('profiles').select('id, email, full_name, role, is_active, avatar_path, suspended_at').eq('id', userId).maybeSingle(),
+    await adminClient.from('profiles').select('id, email, full_name, role, is_active, avatar_path, verification_document_path, suspended_at').eq('id', userId).maybeSingle(),
   );
   if (!target) throw notFound('User not found');
-  assertNotPaccAccount(target);
   return target;
 }
 
@@ -216,6 +251,14 @@ async function assertNotLastActiveAdmin(target, verb) {
   const { count, error } = await adminClient.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'admin').eq('is_active', true);
   unwrap({ data: null, error });
   if ((count ?? 0) <= 1) throw badRequest(`You cannot ${verb} the last active System Administrator. Give another account the Administrator role first.`);
+}
+
+/** Keep at least one active PACC account so the PACC portal cannot be orphaned. */
+async function assertNotLastActivePacc(target, verb) {
+  if (target.role !== 'pacc' || !target.is_active) return;
+  const { count, error } = await adminClient.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'pacc').eq('is_active', true);
+  unwrap({ data: null, error });
+  if ((count ?? 0) <= 1) throw badRequest(`You cannot ${verb} the last active PACC account.`);
 }
 
 /** Records that tie an account to the project history (any of them blocks deletion). */
@@ -247,13 +290,32 @@ async function countUserRecords(userId) {
   return results.filter(([, n]) => n > 0);
 }
 
+/** PACC case authorship blocks deletion; this intentionally never queries pacc_activity. */
+async function countPaccCaseRecords(userId) {
+  const records = [
+    ['PACC case notes', 'pacc_case_notes', 'author_id'],
+    ['PACC cases', 'pacc_cases', 'opened_by'],
+    ['PACC case documents', 'pacc_case_documents', 'uploaded_by'],
+  ];
+  const counts = await Promise.all(records.map(async ([label, table, column]) => {
+    const { count, error } = await adminClient.from(table).select('*', { count: 'exact', head: true }).eq(column, userId);
+    unwrap({ data: null, error });
+    return [label, count ?? 0];
+  }));
+  return counts.filter(([, count]) => count > 0);
+}
+
 export async function deleteUser(req, res) {
   const { userId } = req.params;
   if (userId === req.user.id) throw badRequest('You cannot delete your own account.');
   const target = await loadTarget(userId);
   await assertNotLastActiveAdmin(target, 'delete');
+  await assertNotLastActivePacc(target, 'delete');
 
-  const records = await countUserRecords(userId);
+  const records = [
+    ...await countUserRecords(userId),
+    ...(target.role === 'pacc' ? await countPaccCaseRecords(userId) : []),
+  ];
   if (records.length) {
     const list = records.map(([label, n]) => `${n} ${label}`).join(', ');
     throw conflict(`This account has records in the system (${list}). Suspend it instead so the history stays intact.`);
@@ -267,6 +329,11 @@ export async function deleteUser(req, res) {
     await removeAvatarFile(target.avatar_path);
   } catch (e) {
     console.error('[users] avatar cleanup failed', e.message);
+  }
+  try {
+    await removeIdentityDocument(target.verification_document_path);
+  } catch (e) {
+    console.error('[users] identity document cleanup failed', e.message);
   }
 
   await logActivity(req, {
@@ -285,6 +352,7 @@ export async function suspendUser(req, res) {
   const target = await loadTarget(userId);
   if (target.suspended_at) throw badRequest('This account is already suspended.');
   await assertNotLastActiveAdmin(target, 'suspend');
+  await assertNotLastActivePacc(target, 'suspend');
   const { reason } = req.body;
 
   const row = await suspendAccount(userId, req.user.id, reason);

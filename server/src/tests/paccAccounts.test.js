@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { before, describe, it } from 'node:test';
 import request from 'supertest';
 import { canReadContractors } from '../controllers/referenceController.js';
-import { assertNotPaccAccount, logOwnAccountUpdate } from '../controllers/usersController.js';
+import { logOwnAccountUpdate } from '../controllers/usersController.js';
 import { suspendedMessage } from '../middleware/auth.js';
 import { paccMemberCreate, userApprove, userCreate, userUpdate } from '../routes/schemas.js';
 
@@ -17,19 +17,13 @@ before(async () => {
   app = createApp();
 });
 
-describe('the administrator cannot act on PACC accounts', () => {
-  it('the admin schemas refuse the PACC role', () => {
+describe('the administrator manages PACC accounts without seeing their activity log', () => {
+  it('admin account schemas accept PACC roles and PACC registration approvals', () => {
     const base = { email: 'a@b.ph', password: 'password1', full_name: 'Ana Cruz' };
-    assert.equal(userCreate.safeParse({ ...base, role: 'pacc' }).success, false);
+    assert.equal(userCreate.safeParse({ ...base, role: 'pacc' }).success, true);
     assert.equal(userCreate.safeParse({ ...base, role: 'auditor' }).success, true);
-    assert.equal(userUpdate.safeParse({ role: 'pacc' }).success, false);
-    assert.equal(userApprove.safeParse({ role: 'pacc' }).success, false);
-  });
-
-  it('assertNotPaccAccount refuses PACC targets', () => {
-    assert.throws(() => assertNotPaccAccount({ role: 'pacc' }), (e) => e.status === 403 && e.message === 'PACC accounts are managed by PACC.');
-    assert.doesNotThrow(() => assertNotPaccAccount({ role: 'auditor' }));
-    assert.doesNotThrow(() => assertNotPaccAccount({ role: null }));
+    assert.equal(userUpdate.safeParse({ role: 'pacc' }).success, true);
+    assert.equal(userApprove.safeParse({ role: 'pacc', agency_id: null, position: null }).success, true);
   });
 });
 

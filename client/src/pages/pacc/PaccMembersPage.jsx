@@ -35,7 +35,7 @@ export default function PaccMembersPage() {
     <PageHeader
       eyebrow="PACC"
       title="Members"
-      description="PACC accounts. The System Administrator can't see or manage PACC accounts: PACC members add, suspend and remove each other here."
+      description="PACC members can add, suspend and remove one another here. The System Administrator can manage account access in User Management, but cannot view the PACC activity log."
       actions={<Button icon={UserPlus} onClick={() => setAdding(true)}>Add member</Button>}
     />
   );

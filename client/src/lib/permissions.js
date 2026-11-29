@@ -5,8 +5,8 @@
  */
 import { STAFF_ROLES } from './constants.js';
 
-/** Roles the System Administrator can grant on User Management (PACC manages its own accounts). */
-export const ASSIGNABLE_ROLES = [...STAFF_ROLES];
+/** Roles the System Administrator can assign from User Management. PACC remains outside the staff workspace. */
+export const ASSIGNABLE_ROLES = [...STAFF_ROLES, 'pacc'];
 
 /**
  * What a role may do on a project page.
@@ -38,8 +38,9 @@ export function byLabel(name, role) {
   return role === 'contractor' ? `${who} (Contractor)` : who;
 }
 
-const SIGN_UP_ROLES = ['dpwh_personnel', 'auditor'];
+const SIGN_UP_ROLES = ['dpwh_personnel', 'auditor', 'pacc'];
 const orNull = (v) => {
+  if (typeof v === 'number' && Number.isFinite(v)) return v;
   const t = v == null ? '' : String(v).trim();
   return t === '' ? null : t;
 };

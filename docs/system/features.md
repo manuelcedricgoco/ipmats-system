@@ -187,19 +187,15 @@ Anyone can also report a problem on a project to PACC, anonymously and with phot
 - **In the UI:** "Sign in" (top right), the Register page (`/register`), the Awaiting approval page
   (`/account-pending`).
 - **Why:** staff need accounts. Objective 1 asks for secure login and registration.
-- **Who:** DPWH personnel, auditors and (029) contractor representatives register. Anyone with an account signs in.
+- **Who:** DPWH personnel, auditors and PACC Investigators register. Anyone with an account signs in.
 - **What it does:**
-  - **Register:** asks for name, email, password, the account type (DPWH Personnel, Auditor or Contractor
-    representative), position, and an optional photo. Staff choose their office. A contractor representative
-    chooses the company instead (from the active companies, `GET /reference/contractors`, names only) and types
-    the company's PCAB licence number; the System Administrator compares it with the company's record. Every
-    registration creates a request, not an account with access (see
+  - **Register:** a four-step form asks for account type, name/email/office/position, optional profile photo and
+    required government ID image, then password and confirmation. Auditor and PACC requests default to National
+    Government Offices. Every registration creates a request, not an account with access (see
     [registration and approval](roles-and-permissions.md#registration-and-approval)).
-    - The request is sent as sign-up metadata that the `handle_new_user` trigger reads: `requested_role`, and for
-      a contractor `requested_contractor_id` and `requested_contractor_license` (no office). A company that does
-      not exist makes the request invalid (declined with a note to choose the company again).
-    - The photo is kept on the device (IndexedDB) and uploaded at the first sign-in **after the account is
-      approved**. Pending and declined accounts cannot upload a profile photo.
+    - The request is sent as sign-up metadata that the `handle_new_user` trigger reads: `requested_role`,
+      `agency_id` and `position`. The profile photo is optional and kept on the device until the account is
+      approved. The government ID image is required for all three request types and stored privately for review.
   - **Sign in:** shows a 5-second entry screen, then opens the staff dashboard (the PACC dashboard for a PACC account). Accounts without a role go to the public portal instead. Suspended accounts see a
     suspension message.
   - **Awaiting approval:** shows the status of the request or the
@@ -631,20 +627,25 @@ Sidebar items appear only for the roles that can use them. "All staff" = Admin, 
 - **Why:** only approved people may work on the records.
 - **Who:** Admin only.
 - **What it does:**
-  - **Requests:** approve an access request (choosing the role, office and position) or decline it with a note.
-    - **Contractor requests (029):** the list shows the requested company and warns when the licence does not
-      match. The approve dialog shows the requested company, the licence typed at sign-up, the licence on file
-      and whether they match (`requested_contractor_license_matches`), and asks the Admin to confirm the company
-      or choose another. The Contractor role always needs a company.
+  - **Requests:** review the applicant's name, email, requested role, office, position and submitted private ID
+    image before approval or rejection. The Admin can run PaddleOCR locally in the browser to compare the ID text
+    with the applicant's name. The OCR result is advisory and not saved; inspect the image because a name match
+    cannot prove that an ID is authentic. Approval requires a stored ID and a name match in production. A
+    development build offers a logged manual override. PACC applications can only be approved as PACC.
   - **Accounts:** create an account directly, or edit its name, role, office and position. The role list has
-    the staff roles only (contractor accounts were removed in 034).
+    the staff roles and PACC (contractor accounts were removed in 034). Admins can list and manage PACC account
+    profiles and access here; PACC's operational activity log is not shown to Admins.
   - **Suspend:** with a reason; it blocks sign-in and every API call. Lift the suspension later.
   - **Delete:** only accounts with no records in the system.
-  - **Find accounts:** search, and filter by role (Contractor included), status and approval.
-  - **PACC accounts are not here:** the list does not show them, and the API refuses to create an account with the PACC
-    role, or to approve, decline, edit, suspend, reactivate or delete a PACC account ("PACC accounts are managed by
-    PACC."). PACC manages its own
-    accounts (see [PACC Members](#pacc-members)).
+  - **Find accounts:** search, and filter by role (PACC and legacy Contractor included), status and approval.
+  - **PACC account boundary:** PACC accounts appear in the account list and can be managed by an Admin. PACC members
+    can also manage one another from [PACC Members](#pacc-members). The PACC operational activity log remains
+    readable only by PACC; Admin account-management actions are recorded in the separate staff Activity Logs.
+  - **Identity verification:** DPWH Personnel, Auditor and PACC registration requires a government ID image.
+    Images are stored in the private `identity-verifications` bucket, with short-lived links shown only to Admins
+    reviewing pending applications. The registration default office for Auditor and PACC is National Government
+    Offices. PaddleOCR.js browser inference uses the uploaded image in memory; only Paddle's model/runtime assets
+    are downloaded from its host.
 - **Touches:** `pages/admin/UsersPage.jsx`; `GET/POST /users`, `PATCH/DELETE /users/:userId`,
   `POST /users/:userId/approve|reject|suspend|unsuspend`; `profiles`, Supabase Auth users.
 
@@ -787,10 +788,12 @@ abolished in 2022, so this is a modelled role.
 
 ### PACC Members
 - **In the UI:** "Members" (`/pacc/members`).
-- **Why:** PACC manages its own accounts; the System Administrator cannot.
-- **What it does:** any PACC member can add a member (email, name, position and a temporary password), suspend
+- **Why:** PACC members can administer their own accounts, while the System Administrator can also manage PACC
+  account access from User Management.
+- **What it does:** any PACC member can add another member (email, name, position and a temporary password), suspend
   one with a reason, lift a suspension, or remove a member with no case records. Nobody can act on their own
-  account, and the last active PACC account cannot be suspended or removed.
+  account, and the last active PACC account cannot be suspended or removed. Admins can manage PACC account profiles
+  and access in User Management, but cannot read the PACC activity log or PACC case contents.
 - **Touches:** `pages/pacc/PaccMembersPage.jsx`; `GET/POST /pacc/members`,
   `POST /pacc/members/:userId/suspend|unsuspend`, `DELETE /pacc/members/:userId`; `profiles`, Supabase Auth users.
 

@@ -14,6 +14,22 @@ export const uploadAvatar = multer({
   },
 }).single('avatar');
 
+/** One private ID image (JPEG / PNG / WebP), max 10 MB. */
+const identityDocumentUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * MB, files: 1 },
+  fileFilter: (_req, file, cb) => {
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) return cb(badRequest('Upload a JPEG, PNG or WebP image of your government ID.'));
+    return cb(null, true);
+  },
+}).single('document');
+export function uploadIdentityDocument(req, res, next) {
+  identityDocumentUpload(req, res, (err) => {
+    if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') return next(badRequest('Your ID image must be 10 MB or smaller.'));
+    return next(err);
+  });
+}
+
 // WEEK 3
 function make(maxBytes, mimeTypes, field, message) {
   return multer({

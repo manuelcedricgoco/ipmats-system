@@ -9,10 +9,10 @@ The database has five roles (enum `user_role`). Two more kinds of user have no r
 
 | Who | Role value | What it is for |
 |---|---|---|
-| **System Administrator** | `admin` | Runs the system: approves access requests and manages accounts, offices and the automatic flag rules. Can also do everything auditors do. Views all project data but does **not** create or edit it (migration 027): only DPWH Personnel do. Deletes wrong records (projects, 360° photos, financial records, documents) and approves or declines DPWH Personnel's requests to delete a project. Sees whether a project has an open PACC case (status only). Cannot see or manage PACC accounts, and cannot read citizen reports, PACC cases or the PACC activity log |
+| **System Administrator** | `admin` | Runs the system: approves access requests and manages staff and PACC account profiles/access, offices and automatic flag rules. Can also do everything auditors do. Views all project data but does **not** create or edit it (migration 027): only DPWH Personnel do. Deletes wrong records (projects, 360° photos, financial records, documents) and approves or declines DPWH Personnel's requests to delete a project. Sees whether a project has an open PACC case (status only). Cannot read citizen reports, PACC case contents or the PACC activity log |
 | **DPWH Personnel** | `dpwh_personnel` | Keeps the project records up to date: registers and edits projects, registers contractors, sets up phases, reports progress, records payments, uploads 360° photos and documents, and reports on the corrective actions assigned to them. The only role that creates or edits project data (027). Deletes a project only with the System Administrator's approval |
 | **Auditor** | `auditor` | Checks the work: reviews automatic flags (confirm or override), records audit findings, verifies a Completed project's completion (030, with PACC), accepts or returns finance receipts (031, the only role that does), and reads the activity log. Photos are public as soon as they are uploaded, so nobody approves them. Read-only for project data |
-| **PACC** | `pacc` | Presidential Anti-Corruption Commission (migration 023). Receives projects with an auditor-confirmed Red flag and anonymous citizen reports, investigates, and records cases. Verifies a Completed project's completion (030, with the Auditor). Read-only for project data. Uses the PACC portal (`/pacc`), not the staff workspace. Manages its own accounts |
+| **PACC** | `pacc` | Presidential Anti-Corruption Commission (migration 023). Receives projects with an auditor-confirmed Red flag and anonymous citizen reports, investigates, and records cases. Verifies a Completed project's completion (030, with the Auditor). Read-only for project data. Uses the PACC portal (`/pacc`), not the staff workspace. Can manage other PACC accounts; its operational activity log is readable only by PACC |
 | Public visitor | none (no account) | Browses the public portal, reports a problem on a project to PACC (anonymously, with photo proof) and checks a report's status with its tracking code. Needs no account |
 | Applicant (pending or declined) | none (`role` is empty) | Has registered and is waiting for approval, or was declined. Sees only what a public visitor sees |
 
@@ -20,9 +20,12 @@ There is no "public" user role any more: migration 017 removed it, because the p
 
 `pacc` is not a staff role: it is not in the database's `is_staff()` or the API's `STAFF` list, so a PACC account
 cannot open `/app` or call any staff route. There are no contractor accounts any more (migration 034): contractors are
-companies in the contractor list, and the `contractor` enum value is unused (a CHECK refuses it on any profile). The other way round, the System Administrator **cannot see or manage
-PACC accounts**: User Management does not list them, and the API refuses to create an account with the PACC role or
-to approve, decline, edit, suspend, reactivate or delete a PACC account ("PACC accounts are managed by PACC.").
+companies in the contractor list, and the `contractor` enum value is unused (a CHECK refuses it on any profile).
+The System Administrator can list and manage PACC account profiles and sign-in access from User Management. Auditor
+and PACC sign-up requests require an ID image stored in the private `identity-verifications` bucket; the Admin can
+review it through a short-lived link, and the API refuses approval if the image is missing. This
+does not grant access to citizen reports, PACC cases or `pacc_activity`; `/pacc/activity` and the underlying table
+remain restricted to PACC. Admin account changes go to the separate staff `activity_logs`.
 
 ## Permission matrix
 
@@ -62,7 +65,8 @@ which are the real enforcement point for every write.
 | Contractors | V C E D⁴ | V C E (incl. suspend) | V | V (to name a respondent) | —¹⁵ | — (only names, on projects) |
 | Contractor good standing¹⁹ | V | V | V | V (bidding) | V (own company; bidders) | V (project drawer) |
 | Offices and agencies | V C E D⁵ | V | V | V (lists only) | V (lists only) | V (lists only) |
-| User accounts and access requests | V C E D (approve, decline, suspend), except PACC accounts⁹ | — | — | — | — | — |
+| Staff accounts and access requests | V C E D (approve, decline, suspend) | — | — | — | — | — |
+| PACC accounts (profiles/access only; not PACC activity log) | V C E D⁹ ¹² | — | — | V C E D⁹ ¹² | — | — |
 | Own account (name, position, photo after approval, password) | V E | V E | V E | V E | V E | E (applicants only) |
 | Activity logs | V | — | V | V⁸ (entries tied to a project only) | — | — |
 | Flag rules (System Settings) | V E | V⁶ | V⁶ | — | — | — |
@@ -73,7 +77,6 @@ which are the real enforcement point for every write.
 | PACC cases (respondents, charges, status, notes, documents) | — | — | — | V C E¹¹ | — | — |
 | PACC case status on the public project drawer | V | V | V | V E (the "show status to public" switch) | V | V (only "Under PACC investigation" or "Case filed", when switched on) |
 | PACC activity log | — | — | — | V | — | — |
-| PACC accounts (PACC Members page) | — | — | — | V C E D¹² | — | — |
 
 1. Phases can be removed by saving a new plan, but not a phase that already has reported work.
 2. Personnel may delete only documents they uploaded. Admins may delete any.
@@ -83,10 +86,10 @@ which are the real enforcement point for every write.
 6. The API lets every staff role read the rules and the report signatories (`GET /settings/flag-rules`, `GET /settings/report-signatories`; the reports print them), but only the Admin changes them (`PUT`, 403 for anyone else) and the System Settings page is shown to admins only.
 7. Nobody can change a project's location once 360° photos have been uploaded for it, the System Administrator included (027; before, the Admin could). The API answers 403 "The project location cannot be changed once 360° photos are on file." To fix a wrong location, the System Administrator deletes the project's 360° photos, then DPWH Personnel edit the location (and upload the photos again). A location change is recorded in the activity log with the old and new coordinates.
 8. PACC reads project data only, never writes it. The PACC investigation page (`GET /pacc/projects/:id`) shows the project summary, the flag and its history, auditor decisions and findings, and, read-only, the construction phases, the 50 most recent progress reports, the financial records with a summary, the finance receipts with the liquidation (031, footnote 17), the bidding rounds with their ranked bids (032, footnote 18; `bidding` in the answer, every action off), the 360° photos (opened full size in a new tab) and the supporting documents (one-hour links). It reads them as the PACC account, through the "… pacc read" RLS policies of migration 024; only the file links are signed by the server. RLS also lets a PACC account read the activity-log entries tied to a project, as an Auditor can. PACC cannot use `/app` or any staff route.
-9. PACC accounts are not listed in User Management, and the API refuses every action on them (see [Roles](#roles)).
+9. PACC operational actions and `pacc_activity` are separate from staff `activity_logs`. The PACC route guard and table RLS allow only approved PACC accounts to read that log. Admin account-management actions are written to staff `activity_logs`, but this does not expose PACC's operations.
 10. Anyone can report, signed in or not, and the report stays anonymous: the browser sends it without the sign-in token, and the API route does not read a session. Nothing links a report to an account, so a staff member who sends one has no more access to it than any visitor.
 11. Closing a case (Resolved or Dismissed) is final and closes its attached reports. Notes are append-only and can be added to a closed case.
-12. Add (with a temporary password), suspend, reactivate and remove PACC accounts. Nobody can act on their own account, the last active PACC account cannot be suspended or removed, and an account with case records cannot be removed (suspend it instead).
+12. PACC members can add (with a temporary password), suspend, reactivate and remove one another; Admins can also manage PACC accounts from User Management. Nobody can act on their own account. The last active PACC account cannot be suspended, removed or changed to another role. An account with PACC case notes, cases or documents cannot be removed (suspend it instead). Admin account operations do not grant access to `pacc_activity`.
 13. **Removed in 033: projects are never deleted** (no API route, and a database trigger refuses it). Historical, for the record — project deletion by approval (027): DPWH Personnel ask with a reason (10–500 characters); a project has at most one open request (pending, or approved and unused), otherwise 409 "This project already has an open deletion request." The requester can cancel a pending request. The System Administrator approves or declines a pending request, with an optional note (at most 500 characters). An approval is valid for **7 days**, can be used **once**, and only by the **requesting** Personnel account; an expired one is shown as expired and a new request can then be made. Any other Personnel delete (no request, someone else's approval, pending, declined, expired or used) gets 403 "Ask a System Administrator to approve deleting this project first." The Admin deletes directly, and any open request on the project is then closed. Every step (request, cancel, approve, decline, delete) is in the activity log.
 14. The staff-visible PACC case status (027; since 029 in the table `project_pacc_status`, shown as `v_project_summary.pacc_case_status`): "Under PACC investigation" or "Case filed" while the project has a non-closed PACC case, **whether or not** PACC shows it on the public portal; nothing about the case itself (respondents, charges, reports, notes). It is a chip on the staff project page and project list, and a warning in the delete, request-deletion and approve dialogs ("This project is under PACC investigation. Deleting it removes records PACC may need."). Deleting stays allowed; when a non-closed case exists, the API first writes one `pacc_activity` entry (actor "System") naming who deleted the project (name and role), and the case survives. The public still sees only what PACC's "show status to public" switch allows (`pacc_public_status`). Accepted risk: investigated personnel learn of an open case as soon as it is opened.
 15. Contractor accounts (029) were **removed** in migration 034: the one existing account was deactivated, the "…: contractor read" policies, `private.contractor_company()` and the profile columns `contractor_id`, `requested_contractor_id`, `requested_contractor_license` were dropped. Everything the contractor portal did (progress reports, 360° photos, receipts) is DPWH Personnel work. Records made earlier by a contractor account keep their "(Contractor)" label and their `contractor` role in the activity log.
@@ -132,15 +135,17 @@ Other limits enforced by the API:
 
 ## Registration and approval
 
-**Who can register:** anyone can open the Register page, but it only asks for access as **DPWH Personnel**,
-**Auditor** or (029) **Contractor representative**, with the company (chosen from the list of active companies,
-`GET /reference/contractors`) and its PCAB licence number. Nobody can register as an admin or as PACC. Browsing the portal, and reporting a problem, needs no
-account.
+**Who can register:** anyone can open the Register page and request access as **DPWH Personnel**, **Auditor**, or
+**PACC Investigator**. Nobody can register as an Admin. Browsing the portal and reporting a problem needs no account.
+Auditor and PACC requests default to **National Government Offices**. All three request types require a government ID image.
 
 **What happens on sign-up** (database trigger `handle_new_user`):
 - The account is created with **no role**.
-- The requested role, office and position are saved on the profile. Only `dpwh_personnel` and `auditor` can be
-  requested (034).
+- The requested role, office and position are saved on the profile. Only `dpwh_personnel`, `auditor`, and `pacc` can
+  be requested; all remain pending and no role is granted by the signup form.
+- DPWH Personnel, Auditor and PACC ID images are stored in a private Supabase Storage bucket. A pending applicant can upload or
+  replace their image after signing in; the Admin receives a short-lived review link. The ID image is not available
+  to PACC or public users.
 - `approval_status` becomes `pending`. If no valid role was requested, it becomes `rejected` instead.
 
 Whether the person must confirm their email before signing in depends on a Supabase Auth setting that this
@@ -156,8 +161,13 @@ cases.
 | Open the "Awaiting approval" page (`/account-pending`) | Read any staff table, even with the publishable key (RLS) |
 | Read its own profile | Use its requested role in any way |
 | | Upload a profile photo (a photo chosen at sign-up stays on the device until approval) |
+| Upload its own required ID image | Read any other account's ID image |
 
 **Who approves:** only the System Administrator, on the **User Management** page. The admin can:
+- See the applicant information and private ID image before approving or declining. PaddleOCR.js can compare the
+  ID text with the registered name locally in the Admin browser; its result is advisory and cannot prove ID
+  authenticity. The OCR result and extracted text are not saved. Production approval requires an ID image and a
+  name match; a manual override is available only in development.
 - **Approve** — grants a role (which may differ from the one requested) and may set the office and position.
   `approval_status` becomes `approved` and the account becomes active. Approving as Contractor uses the company
   asked for at sign-up unless the admin chooses another; User Management shows the requested company, the typed
@@ -177,8 +187,9 @@ two things:
 
 The browser signs a suspended user out as soon as the API answers that the account is suspended.
 
-PACC accounts are suspended and reactivated the same way, but only by another PACC member (PACC Members page); the
-System Administrator cannot. A suspended PACC account is told to ask another PACC member to lift the suspension.
+PACC accounts can be suspended and reactivated by another PACC member (PACC Members page) or by an Admin (User
+Management). A suspended PACC account is told to ask another PACC member to lift the suspension. Admins do not gain
+access to the PACC activity log through these account controls.
 
 ## How access is enforced
 
@@ -262,6 +273,6 @@ Most API reads run **as the caller**: the API uses a Supabase client carrying th
 | Bidding rounds and bids (`bidding_rounds`, `bids`, 032) | RLS (staff and PACC; anon has no grant) and the API role check. The public gets only the abstract of bids, from the API (service role, safe fields only; an open round without its bids) | API only: DPWH Personnel. Database triggers: status order, final rounds and their bids never changed, bids only while open, no pass above the ABC, award only to the unique lowest passed bid; after an award, the project's contractor and contract amount stay as awarded (`projects_award_lock`). The award (round + project contractor and contract amount) is one transaction in `award_bidding_round` (EXECUTE: service role only) |
 | Verified label on the portal (`projects.completion_verified_at`, 030) | anon column grant on that one column, through `v_public_projects` | API only (set when both the Auditor and PACC verified) |
 | Citizen report status by tracking code | API only: looked up by the code's keyed hash (rate-limited) | — |
-| PACC accounts | API role check (PACC; refused to the Admin) | API role check (PACC) + controller rules (not own account, not the last active one) |
+| PACC accounts | API role check (Admin; profile/access only) | API role check (PACC) + controller rules (not own account, not the last active one) |
 | Project ID | — | Database trigger (assigned on insert, cannot be changed) |
 | Lookup lists (municipalities, barangays, offices) | Open to everyone by design | API role check (admin, for offices) |

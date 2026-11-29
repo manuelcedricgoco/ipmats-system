@@ -7,6 +7,7 @@ import { signUpMetadata } from '../lib/permissions.js';
 import { supabase } from '../lib/supabaseClient.js';
 import { friendlyAuthError } from '../lib/imageFile.js';
 import { shouldUploadPendingPhoto, takePendingAvatar } from '../lib/pendingAvatar.js';
+import { getPendingVerification, removePendingVerification } from '../lib/pendingVerification.js';
 
 const AuthContext = createContext(null);
 
@@ -21,6 +22,28 @@ async function uploadPendingPhoto(userId) {
   } catch {
     /* non-critical: the photo can be added later in My account */
   }
+}
+
+/** Upload an ID saved on this device after email confirmation; keep it locally if the network fails. */
+const identityUploadJobs = new Map();
+function uploadPendingIdentity(userId) {
+  if (identityUploadJobs.has(userId)) return identityUploadJobs.get(userId);
+  const job = (async () => {
+    const file = await getPendingVerification(userId).catch(() => null);
+    if (!file) return null;
+    const fd = new FormData();
+    fd.append('document', file, file.name || 'identity.jpg');
+    try {
+      const response = await api.post('/me/verification-document', fd);
+      await removePendingVerification(userId);
+      return response.data?.uploaded_at || new Date().toISOString();
+    } catch {
+      // The applicant can retry from Account Pending. Do not discard their only local copy.
+      return null;
+    }
+  })();
+  identityUploadJobs.set(userId, job);
+  return job.finally(() => identityUploadJobs.delete(userId));
 }
 
 export function AuthProvider({ children }) {
@@ -45,6 +68,10 @@ export function AuthProvider({ children }) {
       const res = await api.get('/me');
       setProfile(res.data);
       setProfileError(null);
+      if (res.data.approval_status === 'pending' && ['dpwh_personnel', 'auditor', 'pacc'].includes(res.data.requested_role)) {
+        const uploadedAt = await uploadPendingIdentity(res.data.id);
+        if (uploadedAt) setProfile((current) => current?.id === res.data.id ? { ...current, verification_document_uploaded_at: uploadedAt } : current);
+      }
       if (shouldUploadPendingPhoto(res.data)) await uploadPendingPhoto(res.data.id);
     } catch (err) {
       setProfile(null);
@@ -116,7 +143,7 @@ export function AuthProvider({ children }) {
   );
 
   /**
-   * Access request (DPWH Personnel or Auditor): the account starts with no role until an admin approves it. The
+   * Access request (DPWH Personnel, Auditor or PACC): the account starts with no role until an admin approves it. The
    * metadata keys are the ones public.handle_new_user() reads (lib/permissions.js).
    */
   const signUp = useCallback(async ({ email, password, ...form }) => {
@@ -133,7 +160,7 @@ export function AuthProvider({ children }) {
     if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
       throw new Error('An account with this email already exists. Sign in instead.');
     }
-    return { needsConfirmation: !data.session, userId: data.user?.id ?? null };
+    return { needsConfirmation: !data.session, hasSession: Boolean(data.session), userId: data.user?.id ?? null };
   }, []);
 
   const signOut = useCallback(async () => {

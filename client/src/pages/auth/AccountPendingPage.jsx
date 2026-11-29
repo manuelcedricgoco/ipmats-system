@@ -1,4 +1,5 @@
-import { Clock3, LogOut, XCircle } from 'lucide-react';
+import { Clock3, IdCard, LogOut, Upload, XCircle } from 'lucide-react';
+import { useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import Button from '../../components/common/Button.jsx';
 import { PageLoader } from '../../components/common/Feedback.jsx';
@@ -7,11 +8,17 @@ import { ROLE_LABELS } from '../../lib/constants.js';
 import { homePathForRole } from '../../lib/pacc.js';
 import { dateTime } from '../../lib/format.js';
 import AuthShell from './AuthShell.jsx';
+import { api } from '../../lib/api.js';
+import { Alert } from '../../components/common/Feedback.jsx';
+import { Input } from '../../components/common/Form.jsx';
 
 /** Shown to signed-in accounts whose staff access request is pending or declined. */
 export default function AccountPendingPage() {
-  const { loading, isAuthenticated, profile, isStaff, isPending, signOut } = useAuth();
+  const { loading, isAuthenticated, profile, isStaff, isPending, signOut, refreshProfile } = useAuth();
   const navigate = useNavigate();
+  const [document, setDocument] = useState(null);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState('');
   if (loading) return <PageLoader />;
   if (!isAuthenticated) return <Navigate to="/login" replace />;
   if (isStaff) return <Navigate to="/app" replace />;
@@ -30,11 +37,49 @@ export default function AccountPendingPage() {
           </>
         ) : (
           <>
-            <p className="mt-2 font-semibold">Your request for {ROLE_LABELS[profile.requested_role] || 'staff'} access is being reviewed.</p>
-            <p className="mt-1">You&rsquo;ll be able to open the staff workspace once the System Administrator approves it; until then you can browse the public portal only. Requested {dateTime(profile.requested_at)}.</p>
+            <p className="mt-2 font-semibold">Your request for {ROLE_LABELS[profile.requested_role] || 'account'} access is being reviewed.</p>
+            <p className="mt-1">You&rsquo;ll be able to use the requested portal once the System Administrator approves it; until then you can browse the public portal only. Requested {dateTime(profile.requested_at)}.</p>
           </>
         )}
       </div>
+      {!declined && ['dpwh_personnel', 'auditor', 'pacc'].includes(profile.requested_role) && (
+        <section className="mt-5 rounded-lg border border-slate-200 bg-white p-4">
+          <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+            <IdCard className="h-4 w-4 text-brand-700" aria-hidden /> Identity verification
+          </div>
+          <p className="mt-1 text-xs text-slate-600">
+            {profile.verification_document_uploaded_at
+              ? 'Your ID image has been received. The System Administrator can review it with your request.'
+              : 'Upload a clear government ID image so the System Administrator can verify your request.'}
+            {' '}JPEG, PNG or WebP, up to 10 MB. The image is stored privately. PaddleOCR checks the name locally in the System Administrator's browser; the OCR cannot authenticate the ID.
+          </p>
+          {uploadError && <Alert tone="error" className="mt-3">{uploadError}</Alert>}
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <Input type="file" accept="image/jpeg,image/png,image/webp" aria-label="Government ID image" onChange={(event) => setDocument(event.target.files?.[0] || null)} />
+            <Button
+              icon={Upload}
+              loading={uploading}
+              disabled={!document}
+              onClick={async () => {
+                if (!document) return;
+                setUploading(true);
+                setUploadError('');
+                const body = new FormData();
+                body.append('document', document, document.name);
+                try {
+                  await api.post('/me/verification-document', body);
+                  setDocument(null);
+                  await refreshProfile();
+                } catch (error) {
+                  setUploadError(error.message);
+                } finally {
+                  setUploading(false);
+                }
+              }}
+            >Upload ID image</Button>
+          </div>
+        </section>
+      )}
       <div className="mt-6 flex flex-wrap gap-2">
         <Button to="/" variant="secondary">Public portal</Button>
         <Button

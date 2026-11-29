@@ -12,6 +12,7 @@
   "dependencies": {
     "@fontsource/public-sans": "5.1.0",
     "@headlessui/react": "2.2.0",
+    "@paddleocr/paddleocr-js": "^0.4.2",
     "@supabase/supabase-js": "2.119.2",
     "chart.js": "^4.4.6",
     "leaflet": "^1.9.4",

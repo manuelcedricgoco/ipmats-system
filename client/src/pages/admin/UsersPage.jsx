@@ -5,7 +5,7 @@ import Button from '../../components/common/Button.jsx';
 import { Card, PageHeader } from '../../components/common/Card.jsx';
 import ConfirmDialog from '../../components/common/ConfirmDialog.jsx';
 import { Alert, ErrorState, PageLoader } from '../../components/common/Feedback.jsx';
-import { Field, Input, Select, Textarea, fieldErrors, PasswordInput } from '../../components/common/Form.jsx';
+import { Checkbox, Field, Input, Select, Textarea, fieldErrors, PasswordInput } from '../../components/common/Form.jsx';
 import Modal from '../../components/common/Modal.jsx';
 import Pagination from '../../components/common/Pagination.jsx';
 import RowActions from '../../components/common/RowActions.jsx';
@@ -64,14 +64,14 @@ export default function UsersPage() {
 
   return (
     <>
-      <PageHeader eyebrow="User Management" title="Accounts, roles and access" description="Approve access requests from the Register page, and create, update, suspend or delete accounts (role-based access)." actions={<Button icon={UserPlus} onClick={() => setEditing({})}>Create account</Button>} />
+      <PageHeader eyebrow="User Management" title="Accounts, roles and access" description="Manage staff and PACC accounts, and approve staff access requests. PACC operational activity logs remain restricted to PACC." actions={<Button icon={UserPlus} onClick={() => setEditing({})}>Create account</Button>} />
       {pending.length > 0 && (
         <Card className="mb-6 overflow-hidden border-amber-200">
           <div className="flex items-center gap-2 border-b border-amber-100 bg-amber-50 px-5 py-3">
             <Clock3 className="h-4 w-4 text-amber-600" aria-hidden />
             <h2 className="text-sm font-semibold text-amber-900">Access requests</h2>
             <span className="rounded-full bg-amber-200 px-2 text-xs font-semibold text-amber-900">{pending.length}</span>
-            <span className="ml-auto hidden text-xs text-amber-800 sm:block">New sign-ups have no staff access until approved.</span>
+            <span className="ml-auto hidden text-xs text-amber-800 sm:block">No requested role is granted until approved.</span>
           </div>
           <div className="relative overflow-x-auto">
             <table className="min-w-full divide-y divide-slate-200 text-sm">
@@ -80,6 +80,7 @@ export default function UsersPage() {
                   <th scope="col" className="px-4 py-3">Name</th>
                   <th scope="col" className="px-4 py-3">Email</th>
                   <th scope="col" className="px-4 py-3">Requested role</th>
+                  <th scope="col" className="px-4 py-3">Office, position & ID</th>
                   <th scope="col" className="px-4 py-3">Requested</th>
                   <th scope="col" className="w-px whitespace-nowrap px-4 py-3 text-right">Actions</th>
                 </tr>
@@ -89,11 +90,25 @@ export default function UsersPage() {
                   <tr key={u.id} className="hover:bg-slate-50">
                     <td className="px-4 py-3">
                       <span className="font-semibold text-slate-900">{u.full_name || '—'}</span>
-                      <span className="block text-xs text-slate-500">{[u.agency?.name, u.position].filter(Boolean).join(' · ')}</span>
                     </td>
                     <td className="break-all px-4 py-3 text-xs text-slate-600">{u.email}</td>
                     <td className="px-4 py-3">
                       {ROLE_LABELS[u.requested_role] || '—'}
+                    </td>
+                    <td className="px-4 py-3 text-xs">
+                      <span className="block text-slate-700">{u.agency?.name || 'No office'}</span>
+                      <span className="block text-slate-500">{u.position || 'No designation provided'}</span>
+                      {['dpwh_personnel', 'auditor', 'pacc'].includes(u.requested_role) && (
+                        <>
+                        {u.verification_document_url ? (
+                          <a href={u.verification_document_url} target="_blank" rel="noreferrer" referrerPolicy="no-referrer" className="mt-2 inline-flex flex-col gap-1 font-semibold text-brand-700 hover:underline">
+                            <img src={u.verification_document_url} alt={`${u.full_name || u.email} government ID`} className="h-16 w-24 rounded border border-slate-200 bg-slate-50 object-cover object-center" loading="lazy" />
+                            View submitted ID{u.verification_document_uploaded_at ? ` · ${dateTime(u.verification_document_uploaded_at)}` : ''}
+                          </a>
+                        ) : <span className="mt-1 block font-medium text-amber-700">ID not uploaded</span>}
+                        <span className="mt-2 block text-slate-500">Local PaddleOCR name check is available when reviewing this request.</span>
+                        </>
+                      )}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-xs">{dateTime(u.requested_at)}</td>
                     <td className="whitespace-nowrap px-4 py-3 text-right">
@@ -280,18 +295,27 @@ function ApproveModal({ user, run, onClose, onSaved }) {
   const [form, setForm] = useState({});
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState(null);
+  const [override, setOverride] = useState(false);
+  const [screening, setScreening] = useState(null);
   useEffect(() => {
     if (user) {
       setForm({ role: user.requested_role || 'dpwh_personnel', agency_id: user.agency_id || '', position: user.position || '' });
       setErr(null);
+      setOverride(false);
+      setScreening(null);
     }
   }, [user]);
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const needsOverride = Boolean(user && ['dpwh_personnel', 'auditor', 'pacc'].includes(user.requested_role) && screening?.status !== 'name_match');
   const submit = async (e) => {
     e.preventDefault();
     setSaving(true);
     try {
-      await run(user.id, () => api.post(`/users/${user.id}/approve`, userAccountPayload(form)));
+      await run(user.id, () => api.post(`/users/${user.id}/approve`, {
+        ...userAccountPayload(form),
+        verification_override: override,
+        identity_screening: screening?.status || 'not_run',
+      }));
       toast.success(`${user.full_name || user.email} approved as ${ROLE_LABELS[form.role]}.`);
       onSaved();
     } catch (e2) {
@@ -306,16 +330,35 @@ function ApproveModal({ user, run, onClose, onSaved }) {
       onClose={onClose}
       title="Approve access request"
       description={user ? `${user.full_name || ''} · ${user.email}` : ''}
-      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" form="approve-form" icon={Check} loading={saving}>Approve and grant access</Button></>}
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" form="approve-form" icon={Check} loading={saving} disabled={Boolean(needsOverride && (!import.meta.env.DEV || !override))}>Approve and grant access</Button></>}
     >
       <form id="approve-form" onSubmit={submit} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {err && (!err.details || err.details.some((d) => !SHOWN_FIELDS.includes(d.field))) && <Alert tone="error" className="sm:col-span-2">{err.message}</Alert>}
+        {user && (
+          <div className="sm:col-span-2 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm">
+            <p><strong>Office:</strong> {user.agency?.name || 'Not provided'}</p>
+            <p className="mt-1"><strong>Position / designation:</strong> {user.position || 'Not provided'}</p>
+            {['dpwh_personnel', 'auditor', 'pacc'].includes(user.requested_role) && (
+              <>
+              <IdentityDocumentReview user={user} onScreened={setScreening} />
+              {needsOverride && import.meta.env.DEV && <Checkbox checked={override} onChange={(event) => setOverride(event.target.checked)} label="Development testing: I reviewed the ID and approve despite the OCR result." description="This manual override is accepted only by the development server." />}
+              {needsOverride && !import.meta.env.DEV && <p className="mt-2 text-xs font-semibold text-amber-800">The name did not match or OCR needs review. Approval is disabled; verify the image and correct the registration details, or decline the request.</p>}
+              </>
+            )}
+          </div>
+        )}
         <Field label="Role to grant" required hint={user?.requested_role ? `Requested: ${ROLE_LABELS[user.requested_role]}` : undefined}>
           {(a) => (
             <Select {...a} value={form.role} onChange={set('role')}>
-              <option value="dpwh_personnel">DPWH Personnel</option>
-              <option value="auditor">Auditor</option>
-              <option value="admin">System Administrator</option>
+              {user?.requested_role === 'pacc' ? (
+                <option value="pacc">PACC Investigator</option>
+              ) : (
+                <>
+                  <option value="dpwh_personnel">DPWH Personnel</option>
+                  <option value="auditor">Auditor</option>
+                  <option value="admin">System Administrator</option>
+                </>
+              )}
             </Select>
           )}
         </Field>
@@ -324,7 +367,9 @@ function ApproveModal({ user, run, onClose, onSaved }) {
         </Field>
         <Field label="Position" className="sm:col-span-2">{(a) => <Input {...a} value={form.position} onChange={set('position')} />}</Field>
         <Alert className="sm:col-span-2">
-          Verify the person&rsquo;s identity and designation with their DPWH office before granting access.
+          {user?.requested_role === 'pacc'
+            ? 'Verify the applicant’s ID and PACC designation before granting access.'
+            : 'Verify the person’s identity and designation with their office before granting access.'}
         </Alert>
       </form>
     </Modal>
@@ -333,7 +378,6 @@ function ApproveModal({ user, run, onClose, onSaved }) {
 
 /** Fields of the account form the page shows a field error under; other errors are shown at the top. */
 const SHOWN_FIELDS = ['email', 'password', 'full_name'];
-
 function DeclineModal({ user, run, onClose, onSaved }) {
   const toast = useToast();
   const [note, setNote] = useState('');
@@ -367,9 +411,69 @@ function DeclineModal({ user, run, onClose, onSaved }) {
       footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="danger" icon={X} loading={saving} onClick={submit}>Decline request</Button></>}
     >
       {err && <Alert tone="error" className="mb-3">{err.message}</Alert>}
+      {user && (
+        <>
+          <UserSummary user={user} />
+          {['dpwh_personnel', 'auditor', 'pacc'].includes(user.requested_role) && <IdentityDocumentReview user={user} />}
+        </>
+      )}
       <Field label="Reason (shown to the applicant)">{(a) => <Textarea {...a} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} placeholder="e.g. Not listed as staff of the Occidental Mindoro DEO" />}</Field>
       <p className="mt-2 text-xs text-slate-500">The account keeps public, read-only access and can be approved later.</p>
     </Modal>
+  );
+}
+
+function IdentityDocumentReview({ user, onScreened }) {
+  const [screening, setScreening] = useState(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    setScreening(null);
+    setError('');
+    onScreened?.(null);
+    // The callback is intentionally omitted; the state resets only when switching applicants.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
+
+  const runScreening = async () => {
+    setBusy(true);
+    setError('');
+    setScreening(null);
+    onScreened?.(null);
+    try {
+      const { screenIdentityDocument } = await import('../../lib/identityOcr.js');
+      const result = await screenIdentityDocument(user.verification_document_url, user.full_name);
+      setScreening(result);
+      onScreened?.(result);
+    } catch (cause) {
+      setError(cause.message || 'PaddleOCR could not check this image. Review it manually.');
+      const result = { status: 'needs_review', summary: 'Local OCR check was unavailable. Review the image manually.' };
+      setScreening(result);
+      onScreened?.(result);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="mt-3 rounded-md border border-slate-200 bg-white p-3 text-xs">
+      {user.verification_document_url ? (
+        <a href={user.verification_document_url} target="_blank" rel="noreferrer" referrerPolicy="no-referrer" className="inline-block">
+          <img src={user.verification_document_url} alt={`${user.full_name || user.email} government ID`} className="max-h-72 max-w-full rounded-md border border-slate-300 bg-slate-50 object-contain" />
+          <span className="mt-1 block font-semibold text-brand-700">Open full-size ID image</span>
+        </a>
+      ) : <p className="font-semibold text-amber-700">No ID image submitted. Approval is blocked until it is uploaded.</p>}
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+        <p className="font-semibold text-slate-800">PaddleOCR local name check</p>
+        <Button type="button" size="sm" variant="secondary" loading={busy} disabled={!user.verification_document_url || busy} onClick={runScreening}>
+          {screening ? 'Run check again' : 'Check ID text'}
+        </Button>
+      </div>
+      {error && <p className="mt-2 text-red-700">{error}</p>}
+      {screening && <p className={`mt-2 font-medium ${screening.status === 'name_match' ? 'text-emerald-700' : screening.status === 'name_mismatch' ? 'text-red-700' : 'text-amber-700'}`}>{screening.summary}</p>}
+      {!screening && <p className="mt-2 text-slate-600">Runs in this browser. The ID image and extracted text are not sent to an OCR server or saved as OCR data. The first check downloads PaddleOCR's model assets.</p>}
+      <p className="mt-1 text-slate-500">A name match does not prove ID authenticity. Verify the image and office details before deciding.</p>
+    </div>
   );
 }
 
@@ -432,7 +536,7 @@ function DeleteUserModal({ user, run, onClose, onDeleted, onSuspendInstead }) {
         <>
           <UserSummary user={user} />
           <p><strong>This cannot be undone.</strong> The account and its sign-in are removed permanently.</p>
-          <p className="text-xs text-slate-500">Accounts that have records in the system (projects, progress updates, finances, photos, documents, findings or activity log entries) cannot be deleted. Suspend them instead so the history stays intact.</p>
+          <p className="text-xs text-slate-500">Accounts with linked records—including PACC case notes, cases, or documents—cannot be deleted. Suspend them instead so the history stays intact.</p>
           <Field label="Type the email address to confirm" required>
             {(a) => <Input {...a} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={user.email} autoComplete="off" autoCapitalize="none" spellCheck={false} />}
           </Field>

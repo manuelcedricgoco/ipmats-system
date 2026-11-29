@@ -3,7 +3,7 @@ import * as users from '../controllers/usersController.js';
 import { requireAuth } from '../middleware/auth.js';
 import { requireApproved, requireRole, requireWriteAccess, ROLES } from '../middleware/role.js';
 import { uploadLimiter } from '../middleware/rateLimits.js';
-import { uploadAvatar } from '../middleware/upload.js';
+import { uploadAvatar, uploadIdentityDocument } from '../middleware/upload.js';
 import { validate } from '../middleware/validate.js';
 import { asyncHandler as h } from '../utils/asyncHandler.js';
 import { uuidParams } from './params.js';
@@ -17,6 +17,7 @@ const admin = requireRole(ROLES.ADMIN);
 r.get('/me', requireAuth, h(users.me));
 r.patch('/me', requireAuth, requireWriteAccess, validate(s.meUpdate), h(users.updateMe));
 r.post('/me/avatar', requireAuth, requireApproved, uploadLimiter, requireWriteAccess, uploadAvatar, h(users.uploadMyAvatar));
+r.post('/me/verification-document', requireAuth, uploadLimiter, requireWriteAccess, uploadIdentityDocument, h(users.uploadMyVerificationDocument));
 r.delete('/me/avatar', requireAuth, requireWriteAccess, h(users.deleteMyAvatar));
 
 // User management and staff access requests (System Administrator)

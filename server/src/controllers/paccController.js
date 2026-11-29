@@ -569,7 +569,7 @@ export async function uploadCaseDocument(req, res) {
 }
 
 // ---------------------------------------------------------------------------
-// PACC members (accounts with the PACC role, managed only by PACC)
+// PACC member operations (account access is also administered by the System Administrator via /users)
 // ---------------------------------------------------------------------------
 
 const MEMBER_COLUMNS = 'id, email, full_name, position, is_active, suspended_at, suspension_reason, created_at';

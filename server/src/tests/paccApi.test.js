@@ -30,8 +30,9 @@ describe('PACC API guards', () => {
     assert.equal((await request(app).post(`/api/pacc/reports/${ID}/close`).send({ outcome: 'valid' })).status, 401);
     assert.equal((await request(app).post(`/api/pacc/projects/${ID}/reports/close-all`).send({ outcome: 'valid' })).status, 401);
   });
-  it('requireRole(ROLES.PACC) refuses staff', () => {
+  it('the PACC activity route guard denies Admins and lets approved PACC accounts through', () => {
     assert.equal(run('admin')[0].status, 403);
+    assert.equal(run('auditor')[0].status, 403);
     assert.deepEqual(run('pacc'), []);
   });
   it('STAFF does not include pacc', () => {

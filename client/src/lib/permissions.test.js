@@ -3,11 +3,16 @@ import { ROLE_LABELS, STAFF_ROLES, WORKSPACE_ROLES } from './constants.js';
 import { ASSIGNABLE_ROLES, byLabel, projectPermissions, signUpMetadata, userAccountPayload } from './permissions.js';
 
 describe('staff roles', () => {
-  it('has no contractor accounts: the workspace and the assignable roles are the staff roles', () => {
+  it('keeps PACC outside staff workspaces but allows the Administrator to assign PACC accounts', () => {
     expect(STAFF_ROLES).toEqual(['admin', 'dpwh_personnel', 'auditor']);
     expect(WORKSPACE_ROLES).toEqual(STAFF_ROLES);
-    expect(ASSIGNABLE_ROLES).toEqual(STAFF_ROLES);
-    expect(ASSIGNABLE_ROLES).not.toContain('pacc');
+    expect(ASSIGNABLE_ROLES).toEqual([...STAFF_ROLES, 'pacc']);
+    expect(WORKSPACE_ROLES).not.toContain('pacc');
+  });
+  it('allows PACC to be requested through registration without granting staff workspace access', () => {
+    expect(signUpMetadata({ full_name: 'Ana Cruz', requested_role: 'pacc', agency_id: 1, position: 'Investigator' }))
+      .toEqual({ full_name: 'Ana Cruz', requested_role: 'pacc', agency_id: 1, position: 'Investigator' });
+    expect(WORKSPACE_ROLES).not.toContain('pacc');
   });
   it('still labels old records made by a contractor account', () => {
     expect(ROLE_LABELS.contractor).toBe('Contractor');
@@ -48,8 +53,8 @@ describe('signUpMetadata', () => {
   it('sends null for an empty office or position', () => {
     expect(signUpMetadata({ full_name: 'A B', requested_role: 'auditor', agency_id: '', position: '' })).toEqual({ full_name: 'A B', requested_role: 'auditor', agency_id: null, position: null });
   });
-  it('never asks for the admin, PACC or contractor role', () => {
-    for (const role of ['admin', 'pacc', 'contractor']) expect(signUpMetadata({ full_name: 'A B', requested_role: role }).requested_role).toBeNull();
+  it('never asks for the admin or legacy contractor role', () => {
+    for (const role of ['admin', 'contractor']) expect(signUpMetadata({ full_name: 'A B', requested_role: role }).requested_role).toBeNull();
   });
 });
 
