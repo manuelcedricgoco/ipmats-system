@@ -36,18 +36,18 @@ flowchart LR
 |---|---|---|---|---|
 | Framework | react, react-dom | 18.3.1 | 18.3.1 | Builds the user interface out of reusable components |
 | Language | JavaScript (ES modules, JSX) | — | — | No TypeScript in the project |
-| Build tool | vite | 5.4.11 | 5.4.11 | Fast development server and production build; separate bundles for map, charts and Supabase |
-| React plugin | @vitejs/plugin-react | 4.3.3 | 4.3.3 | JSX support in Vite |
-| Routing | react-router-dom | 6.28.0 | 6.28.0 | Pages, the staff route guards, lazy-loaded pages, the `?project=` drawer address |
+| Build tool | vite | 5.4.21 | 5.4.21 | Fast development server and production build; separate bundles for map, charts and Supabase |
+| React plugin | @vitejs/plugin-react | 4.7.0 | 4.7.0 | JSX support in Vite |
+| Routing | react-router-dom | 6.30.6 | 6.30.6 | Pages, the staff route guards, lazy-loaded pages, the `?project=` drawer address |
 | Styling | tailwindcss | 3.4.15 | 3.4.15 | Utility CSS classes; colours and animations defined in `tailwind.config.js` |
-| CSS processing | postcss, autoprefixer | 8.4.49, 10.4.20 | same | Runs Tailwind and adds browser prefixes |
+| CSS processing | postcss, autoprefixer | 8.5.34, 10.4.20 | same | Runs Tailwind and adds browser prefixes |
 | State | React context and hooks | — | — | `AuthContext` (session, profile, role), `ToastContext`, a small `useApi` fetch hook; filters kept in the URL. No Redux or other state library |
 | Accessible UI parts | @headlessui/react | 2.2.0 | 2.2.0 | Keyboard-accessible dropdowns (searchable selects, account menu, date-picker pop-up) |
 | Icons | lucide-react | 0.460.0 | 0.460.0 | One consistent icon set |
 | Font | @fontsource/public-sans | 5.1.0 | 5.1.0 | Public Sans, self-hosted (no Google Fonts call); licence OFL-1.1 |
 | Date picker | react-day-picker | 9.4.4 | 9.4.4 | Date fields in the forms |
 | Charts | chart.js, react-chartjs-2 | ^4.4.6, ^5.2.0 | 4.4.6, 5.2.0 | Dashboard charts (flags, status, progress, money) |
-| Supabase client | @supabase/supabase-js | 2.45.4 | 2.45.4 | Sign-in, sign-up and the session token sent to the API |
+| Supabase client | @supabase/supabase-js | 2.119.2 | 2.119.2 | Sign-in, sign-up and the session token sent to the API |
 
 ## Mapping and 360°
 
@@ -55,7 +55,7 @@ flowchart LR
 |---|---|---|---|---|---|
 | Map library | leaflet | ^1.9.4 | 1.9.4 | BSD-2-Clause | Interactive maps (public map, staff map, location picker) |
 | React binding | react-leaflet | ^4.2.1 | 4.2.1 | Hippocratic-2.1 (as listed in the lock file) | Leaflet as React components |
-| 360° viewer | pannellum | ^2.5.6 | 2.5.6 | MIT | Shows equirectangular 360° photos in the browser |
+| 360° viewer | pannellum | ^2.5.7 | 2.5.7 | MIT | Shows equirectangular 360° photos in the browser |
 | Map tiles | OpenStreetMap standard tiles (`tile.openstreetmap.org`) | — | — | Map data © OpenStreetMap contributors, ODbL; use is subject to the OSM tile usage policy | Free street map, no API key |
 | Place search | OpenStreetMap Nominatim (`nominatim.openstreetmap.org`) | — | — | Nominatim usage policy | "Search a place" in the project location picker, only when the user searches |
 | Province boundary | `occidental-mindoro.json` (OSM relation 1506320) | — | — | © OpenStreetMap contributors, ODbL 1.0 | Refuses project locations outside Occidental Mindoro (browser and API keep identical copies) |
@@ -100,7 +100,7 @@ Details of the schema: [database.md](database.md).
 | Part | What | Version | Notes |
 |---|---|---|---|
 | Package manager | npm | — | `package-lock.json` in `client/` and `server/`; root scripts `install:all`, `dev:server`, `dev:client`, `test`, `build` |
-| Client tests | vitest | 2.1.5 | `npm test` in `client/`, Node environment |
+| Client tests | vitest | 2.1.9 | `npm test` in `client/`, Node environment |
 | Server tests | Node.js built-in test runner (`node --test`) | — | `npm test` in `server/` |
 | HTTP tests | supertest | ^7.0.0 (installed 7.3.2) | Calls the Express app in the server tests |
 | Sample photos | piexifjs | ^1.0.6 (installed 1.0.6) | Writes GPS / time into the generated sample panoramas (`server/scripts/panorama.mjs`, used by `npm run seed:images`) |
