@@ -1,5 +1,8 @@
 # Database
 
+> **Update (29 November 2026, migrations 033–036, all applied):** `033` adds the trigger `projects_no_delete` (projects are never deleted) and drops `project_deletion_requests`; `034` removes contractor accounts (the profile columns `contractor_id`, `requested_contractor_id`, `requested_contractor_license`, the "…: contractor read" policies and `private.contractor_company()`; sign-up accepts only `dpwh_personnel` and `auditor`; CHECK `profiles_no_contractor_role`); `035` adds `project_phases.points` (whole points, 0 to the weight; CHECKs `project_phases_whole_weight` and `project_phases_points_range`; trigger `project_phases_points` keeps `accomplishment` = points × 100 ÷ weight), `progress_updates.phase_changes` and `progress_photos.phase_id`, and stores overall progress as Σ points; `036` drops `phase_activities` and `progress_updates.activity_snapshot`. Where the sections below still describe deletion requests, contractor accounts or sub-activities, those parts are historical. **28 tables** remain in `public`.
+
+
 The database is PostgreSQL 17, hosted by Supabase (project **IPMATS**). This page was written from the live
 database on 22 November 2026, not only from the migration files, and updated on 25 November 2026 for migrations
 019 and 020. The PACC parts (migrations 023–026) and the project deletion requests (027), all applied 27 November 2026, are written from the migration files, as are the contractor accounts (028, applied 27 November 2026; 029, applied 28 November 2026) and the progress rules (030: sub-activities, reference photos, verified 100%; applied 28 November 2026 at the merge of PR #16, immediately before its API was deployed), and finance liquidation (031: receipts of disbursements and expenses; additive, applied 28 November 2026, before its merge), and bidding (032: bidding rounds, bids and the award; additive, applied 28 November 2026, before its merge).
@@ -866,6 +869,8 @@ write files. It hands out signed links that expire (1 hour by default, `SIGNED_U
 > have them.
 
 ## Migrations
+
+- `033` no project delete · `034` contractor accounts removed · `035` phase points · `036` sub-activities dropped (29 November 2026).
 
 The migration files are in `database/migrations/`. They are numbered and run in number order, `001` to `032`.
 The live database's migration history lists 001–032 as applied, in that order (019 and 020 on 25 November
