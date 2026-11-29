@@ -1,4 +1,10 @@
-import 'dotenv/config';
+import dotenv from 'dotenv';
+
+// server/.env is read by the app, never by the test suite. `node --test` runs each test file with
+// NODE_TEST_CONTEXT set; the tests stand in for the database themselves, and a developer's real .env
+// (with the live Supabase URL and service key) would otherwise change their results and let them reach
+// the live project.
+if (!process.env.NODE_TEST_CONTEXT) dotenv.config();
 
 function list(value, fallback) {
   return (value || fallback)

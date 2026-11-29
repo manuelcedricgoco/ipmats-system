@@ -177,7 +177,7 @@ npm run dev:server
 npm run dev:client
 ```
 
-Open <http://localhost:5173>. Other commands: `npm test` (server and client tests), `npm run build` (production build of the web app), `npm run flags:recheck` in `server/` (re-check every project's flag now).
+Open <http://localhost:5173>. Other commands: `npm test` (server and client tests; the server tests never read `server/.env` and never reach the live database), `npm run build` (production build of the web app), `npm run flags:recheck` in `server/` (re-check every project's flag now).
 
 ### Docker
 
