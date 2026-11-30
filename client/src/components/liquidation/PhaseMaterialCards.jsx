@@ -1,16 +1,16 @@
 import { Boxes, History, Plus, Wrench } from 'lucide-react';
 import { useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
-import Button from '../../../components/common/Button.jsx';
-import { Card, CardHeader } from '../../../components/common/Card.jsx';
-import { EmptyState, ErrorState } from '../../../components/common/Feedback.jsx';
-import { TabSkeleton } from '../../../components/common/RouteSkeleton.jsx';
-import { Field, Input, Select, Textarea } from '../../../components/common/Form.jsx';
-import Modal from '../../../components/common/Modal.jsx';
-import { useToast } from '../../../context/ToastContext.jsx';
-import { useApi } from '../../../hooks/useApi.js';
-import { api } from '../../../lib/api.js';
-import { date, todayIso } from '../../../lib/format.js';
+import Button from '../common/Button.jsx';
+import { Card, CardHeader } from '../common/Card.jsx';
+import { EmptyState, ErrorState } from '../common/Feedback.jsx';
+import { TabSkeleton } from '../common/RouteSkeleton.jsx';
+import { Field, Input, Select, Textarea } from '../common/Form.jsx';
+import Modal from '../common/Modal.jsx';
+import { useToast } from '../../context/ToastContext.jsx';
+import { useApi } from '../../hooks/useApi.js';
+import { api } from '../../lib/api.js';
+import { date, todayIso } from '../../lib/format.js';
 
 const quantity = (value) => Number(value).toLocaleString('en-PH', { maximumFractionDigits: 3 });
 const quantityLabel = (value, unit) => `${quantity(value)} ${unit}`;
@@ -18,7 +18,12 @@ const quantityLabel = (value, unit) => `${quantity(value)} ${unit}`;
 const emptyMaterialForm = () => ({ name: '', specification: '', unit: '', planned_quantity: '' });
 const emptyEntryForm = () => ({ entry_date: todayIso(), entry_type: 'usage', quantity: '', direction: 'decrease', note: '' });
 
-export default function MaterialsTab() {
+/**
+ * Phase materials & quantities, one card per phase. In the Liquidation tab (046, `embedded`) each card
+ * starts with `renderPhaseTop(phase)` (the phase's progress and checklist), and a phase in
+ * `completePhaseIds` (100%, locked) offers no Add material / Log quantity.
+ */
+export default function PhaseMaterialCards({ embedded = false, completePhaseIds = new Set(), renderPhaseTop } = {}) {
   const { project, canEdit, locked } = useOutletContext();
   const toast = useToast();
   const { data, loading, error, reload } = useApi(`/projects/${project.id}/materials`, undefined, { select: (response) => response.data });
@@ -105,19 +110,19 @@ export default function MaterialsTab() {
 
   return (
     <div className="space-y-5">
-      <Card>
+      {!embedded && <Card>
         <CardHeader
           title="Phase materials & quantities"
           description="Track planned quantities, reported purchases from receipt item lines, and dated installed/used updates per phase. Receipt status remains subject to Auditor review; purchases do not change installed/used totals or phase completion."
         />
-      </Card>
+      </Card>}
 
       {phases.map((phase) => (
         <Card className="overflow-hidden" key={phase.id}>
           <CardHeader
             title={`${phase.sequence_no}. ${phase.name}`}
             description={`${phase.materials.length} planned material${phase.materials.length === 1 ? '' : 's'}`}
-            actions={canWrite && (
+            actions={canWrite && !completePhaseIds.has(phase.id) && (
               <Button
                 size="sm"
                 icon={Plus}
@@ -130,6 +135,8 @@ export default function MaterialsTab() {
               </Button>
             )}
           />
+          {renderPhaseTop?.(phase)}
+          {embedded && <h4 className="px-5 pt-4 text-sm font-semibold text-slate-800">Materials</h4>}
           {phase.materials.length === 0 ? (
             <p className="px-5 py-5 text-sm text-slate-500">No material quantities planned for this phase yet.</p>
           ) : (
@@ -141,7 +148,7 @@ export default function MaterialsTab() {
                       <h3 className="font-semibold text-slate-900">{material.name}</h3>
                       {material.specification && <p className="text-sm text-slate-500">{material.specification}</p>}
                     </div>
-                    {canWrite && (
+                    {canWrite && !completePhaseIds.has(phase.id) && (
                       <Button size="sm" variant="secondary" icon={Plus} onClick={() => {
                         setEntryForm(emptyEntryForm());
                         setEntryPhotos([]);

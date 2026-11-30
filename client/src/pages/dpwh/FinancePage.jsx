@@ -107,7 +107,7 @@ export default function FinancePage() {
                   return (
                     <tr key={r.id} className="group transition-colors hover:bg-brand-50/40">
                       <td className="min-w-[15rem] px-4 py-3">
-                        <Link to={`/app/projects/${r.id}/finance`} className="font-semibold text-slate-900 hover:text-brand-700 hover:underline">{r.name}</Link>
+                        <Link to={`/app/projects/${r.id}/liquidation`} className="font-semibold text-slate-900 hover:text-brand-700 hover:underline">{r.name}</Link>
                         <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
                           <span className="font-mono">{r.project_code}</span>· {r.municipality_name} <StatusBadge status={r.status} verifiedAt={r.completion_verified_at} />
                         </div>
@@ -131,7 +131,7 @@ export default function FinancePage() {
                         <span className="block text-[11px] text-slate-500">{pesoCompact(r.liquidated_amount)}</span>
                       </td>
                       <td className="px-4 py-3 text-right">
-                        <Link to={`/app/projects/${r.id}/finance`} aria-label={`Open finances of ${r.name}`} className="inline-flex rounded p-1 text-slate-400 transition-all group-hover:translate-x-0.5 group-hover:text-brand-600"><ChevronRight className="h-4 w-4" /></Link>
+                        <Link to={`/app/projects/${r.id}/liquidation`} aria-label={`Open finances of ${r.name}`} className="inline-flex rounded p-1 text-slate-400 transition-all group-hover:translate-x-0.5 group-hover:text-brand-600"><ChevronRight className="h-4 w-4" /></Link>
                       </td>
                     </tr>
                   );

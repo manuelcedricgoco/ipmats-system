@@ -7,12 +7,12 @@ vi.mock('react-dom', async (importOriginal) => ({ ...(await importOriginal()), c
 const outlet = { current: {} };
 const apiData = { current: {} };
 vi.mock('react-router-dom', async (importOriginal) => ({ ...(await importOriginal()), useOutletContext: () => outlet.current }));
-vi.mock('../../../hooks/useApi.js', () => ({ useApi: (path) => ({ data: apiData.current[path], loading: false, error: null, reload: () => {} }) }));
-vi.mock('../../../context/ToastContext.jsx', () => ({ useToast: () => ({ success: () => {}, error: () => {} }) }));
-vi.mock('../../../lib/supabaseClient.js', () => ({ supabase: { auth: { getSession: async () => ({ data: {} }) } } }));
+vi.mock('../../hooks/useApi.js', () => ({ useApi: (path) => ({ data: apiData.current[path], loading: false, error: null, reload: () => {} }) }));
+vi.mock('../../context/ToastContext.jsx', () => ({ useToast: () => ({ success: () => {}, error: () => {} }) }));
+vi.mock('../../lib/supabaseClient.js', () => ({ supabase: { auth: { getSession: async () => ({ data: {} }) } } }));
 
-const { default: FinanceTab } = await import('./FinanceTab.jsx');
-const { default: UploadReceiptModal } = await import('../../../components/finance/UploadReceiptModal.jsx');
+const { default: FinanceTab } = await import('./FinanceSection.jsx');
+const { default: UploadReceiptModal } = await import('../finance/UploadReceiptModal.jsx');
 vi.stubGlobal('document', { body: {} });
 afterAll(() => vi.unstubAllGlobals());
 
