@@ -78,8 +78,6 @@ function seed() {
     audit_findings: [],
     flag_reviews: [],
     flag_history: [],
-    bidding_rounds: [],
-    bids: [],
     contractors: [],
     completion_verifications: [],
     system_settings: [],

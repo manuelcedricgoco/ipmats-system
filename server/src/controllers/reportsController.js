@@ -16,7 +16,6 @@ import { projectLiquidation } from '../services/liquidation.js';
 import { getReportSignatories } from '../services/settings.js';
 import { notFound, unwrap } from '../utils/httpError.js';
 import { readAllPages } from '../utils/pagination.js';
-import { loadBidding } from './biddingController.js';
 import { loadVerifications } from './completionController.js';
 import { loadFinanceOverview, loadReceipts } from './financeController.js';
 import { FILTERABLE_STATUSES, applyProjectFilters, searchTerm } from './projectsController.js';
@@ -111,14 +110,13 @@ export async function projectAuditPdf(req, res) {
   const { id } = req.params;
   const project = unwrap(await req.db.from('v_project_summary').select('*').eq('id', id).maybeSingle());
   if (!project) throw notFound('Project not found');
-  const [phases, findings, reviews, records, history, receipts, bidding, verifications, { signatories }] = await Promise.all([
+  const [phases, findings, reviews, records, history, receipts, verifications, { signatories }] = await Promise.all([
     req.db.from('project_phases').select('*').eq('project_id', id).order('sequence_no').then(unwrap),
     req.db.from('audit_findings').select('*').eq('project_id', id).order('created_at', { ascending: false }).then(unwrap),
     req.db.from('flag_reviews').select('*, auditor:profiles!flag_reviews_auditor_id_fkey(full_name)').eq('project_id', id).order('created_at', { ascending: false }).then(unwrap),
     req.db.from('financial_records').select('*').eq('project_id', id).then(unwrap),
     req.db.from('flag_history').select('*').eq('project_id', id).order('created_at', { ascending: false }).limit(15).then(unwrap),
     loadReceipts(req.db, id),
-    loadBidding(req.db, id),
     loadVerifications(req.db, id),
     getReportSignatories(req.db),
   ]);
@@ -134,7 +132,6 @@ export async function projectAuditPdf(req, res) {
       reviews: reviews.map(({ auditor, ...r }) => ({ ...r, auditor_name: auditor?.full_name })),
       history,
       finance: { summary, liquidation: projectLiquidation(records, receipts, summary.revised_contract_amount) },
-      bidding,
       verification: verificationState(project, verifications),
       preparedBy: preparedBy(req.user),
       signatories,

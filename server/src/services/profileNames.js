@@ -1,7 +1,7 @@
 /**
  * Names on project records (who submitted a report, uploaded a photo, reviewed a flag…).
  * Records are read as the caller, and the names usually come from a profiles embed. Where a read has
- * no embed (receipts, bidding awards) or an embed comes back empty, the missing names (and roles)
+ * no embed (receipts) or an embed comes back empty, the missing names (and roles)
  * are filled in here with the service role. Rows that already have a name are left as they are.
  */
 import { adminClient } from '../config/supabase.js';

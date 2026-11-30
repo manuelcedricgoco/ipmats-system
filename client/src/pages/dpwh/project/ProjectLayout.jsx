@@ -17,7 +17,6 @@ import { isLocked } from '../../../lib/progress.js';
 
 export const TABS = [
   { to: '', label: 'Overview', end: true },
-  { to: 'bidding', label: 'Bidding' }, // 032 — bidding of the contract (read only for everyone but DPWH Personnel)
   { to: 'progress', label: 'Phases & progress' }, // Week 2 — Objective 3
   { to: 'liquidation', label: 'Liquidation' }, // 048 — finance, materials and the phase checklists (was Materials + Finance)
   { to: 'images', label: '360° images' }, // Week 3 — Objective 2
@@ -25,7 +24,7 @@ export const TABS = [
   { to: 'documents', label: 'Documents' }, // gap fix — supporting project documents
 ];
 
-/** Project page frame: header, tabs, and the selected tab (Overview / Bidding / Phases & progress / Liquidation / …). */
+/** Project page frame: header, tabs, and the selected tab (Overview / Phases & progress / Liquidation / …). */
 export default function ProjectLayout() {
   const { id } = useParams();
   const { role } = useAuth();
