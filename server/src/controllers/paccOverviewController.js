@@ -153,7 +153,7 @@ export async function listReports(req, res) {
   const { page, pageSize, from, to } = pagination(req.query);
   let q = req.db
     .from('citizen_reports')
-    .select('id, project_id, project_code, project_name, category, description, status, outcome, case_id, submitted_on', { count: 'exact' });
+    .select('id, project_id, project_code, project_name, category, description, status, outcome, case_id, submitted_on, latitude, longitude, location_review', { count: 'exact' });
   if (req.query.status === 'open') q = q.neq('status', 'closed');
   else if (REPORT_STATUSES.includes(req.query.status)) q = q.eq('status', req.query.status);
   if (req.query.category) q = q.eq('category', String(req.query.category));
