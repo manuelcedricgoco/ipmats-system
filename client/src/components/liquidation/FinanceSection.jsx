@@ -1,23 +1,23 @@
 import { Banknote, ChevronDown, GripVertical, Landmark, Plus, RotateCcw, Scale, ShieldCheck, Trash2, Upload, Wallet } from 'lucide-react';
 import { Fragment, useEffect, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
-import { Pill } from '../../../components/common/Badges.jsx';
-import Button from '../../../components/common/Button.jsx';
-import { Card, CardBody, CardHeader, StatCard } from '../../../components/common/Card.jsx';
-import ConfirmDialog from '../../../components/common/ConfirmDialog.jsx';
-import { Alert, ErrorState } from '../../../components/common/Feedback.jsx';
-import { TabSkeleton } from '../../../components/common/RouteSkeleton.jsx';
-import { Field, Input, Select, Textarea } from '../../../components/common/Form.jsx';
-import Modal from '../../../components/common/Modal.jsx';
-import { useToast } from '../../../context/ToastContext.jsx';
-import { useApi } from '../../../hooks/useApi.js';
-import { api } from '../../../lib/api.js';
-import { RECORD_TYPE_CLS, RECORD_TYPE_HINTS, RECORD_TYPES } from '../../../lib/constants.js';
-import { date, peso, pesoCompact, pct, todayIso } from '../../../lib/format.js';
-import UtilizationBar from '../../../components/common/UtilizationBar.jsx';
-import { LiquidationSummary, ReceiptList, RecordLiquidationCell } from '../../../components/finance/Liquidation.jsx';
-import UploadReceiptModal from '../../../components/finance/UploadReceiptModal.jsx';
-import { acceptsReceipts, checkReturnNote, receiptsToggleLabel } from '../../../lib/liquidation.js';
+import { Pill } from '../common/Badges.jsx';
+import Button from '../common/Button.jsx';
+import { Card, CardBody, CardHeader, StatCard } from '../common/Card.jsx';
+import ConfirmDialog from '../common/ConfirmDialog.jsx';
+import { Alert, ErrorState } from '../common/Feedback.jsx';
+import { TabSkeleton } from '../common/RouteSkeleton.jsx';
+import { Field, Input, Select, Textarea } from '../common/Form.jsx';
+import Modal from '../common/Modal.jsx';
+import { useToast } from '../../context/ToastContext.jsx';
+import { useApi } from '../../hooks/useApi.js';
+import { api } from '../../lib/api.js';
+import { RECORD_TYPE_CLS, RECORD_TYPE_HINTS, RECORD_TYPES } from '../../lib/constants.js';
+import { date, peso, pesoCompact, pct, todayIso } from '../../lib/format.js';
+import UtilizationBar from '../common/UtilizationBar.jsx';
+import { LiquidationSummary, ReceiptList, RecordLiquidationCell } from '../finance/Liquidation.jsx';
+import UploadReceiptModal from '../finance/UploadReceiptModal.jsx';
+import { acceptsReceipts, checkReturnNote, receiptsToggleLabel } from '../../lib/liquidation.js';
 
 const WHOLE_PROJECT_LABEL = 'Whole project / not phase-specific';
 
@@ -31,7 +31,7 @@ const WHOLE_PROJECT_LABEL = 'Whole project / not phase-specific';
  * Personnel); Accept / Return `permissions.can_review_receipts`
  * (the Auditor); delete each receipt's `can_delete`. Only accepted receipts count as liquidated.
  */
-export default function FinanceTab() {
+export default function FinanceSection({ children } = {}) {
   const { project, reloadProject, canEdit, canDelete } = useOutletContext();
   const toast = useToast();
   const { data, loading, error, reload } = useApi(`/projects/${project.id}/finance`, undefined, { select: (r) => r.data });
@@ -212,6 +212,9 @@ export default function FinanceTab() {
           </CardBody>
         </Card>
       )}
+
+      {/* The Liquidation tab (048) puts the phase cards here: after the money summary, before the records. */}
+      {children}
 
       <Card className="overflow-hidden">
         <CardHeader

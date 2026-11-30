@@ -10,11 +10,11 @@ vi.mock('react-router-dom', async (importOriginal) => ({
   useOutletContext: () => outlet.current,
   Link: ({ to, children, ...props }) => <a href={to} {...props}>{children}</a>,
 }));
-vi.mock('../../../hooks/useApi.js', () => ({ useApi: () => ({ data: materialsData.current, loading: false, error: null, reload: () => {} }) }));
-vi.mock('../../../context/ToastContext.jsx', () => ({ useToast: () => ({ success: () => {}, error: () => {} }) }));
-vi.mock('../../../lib/supabaseClient.js', () => ({ supabase: { auth: { getSession: async () => ({ data: {} }) } } }));
+vi.mock('../../hooks/useApi.js', () => ({ useApi: () => ({ data: materialsData.current, loading: false, error: null, reload: () => {} }) }));
+vi.mock('../../context/ToastContext.jsx', () => ({ useToast: () => ({ success: () => {}, error: () => {} }) }));
+vi.mock('../../lib/supabaseClient.js', () => ({ supabase: { auth: { getSession: async () => ({ data: {} }) } } }));
 
-const { default: MaterialsTab } = await import('./MaterialsTab.jsx');
+const { default: MaterialsTab } = await import('./PhaseMaterialCards.jsx');
 vi.stubGlobal('document', { body: {} });
 afterAll(() => vi.unstubAllGlobals());
 

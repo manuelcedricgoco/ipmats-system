@@ -6,12 +6,16 @@ vi.mock('react-dom', async (importOriginal) => ({ ...(await importOriginal()), c
 
 const outlet = { current: {} };
 const apiData = { current: {} };
-vi.mock('react-router-dom', async (importOriginal) => ({ ...(await importOriginal()), useOutletContext: () => outlet.current }));
+vi.mock('react-router-dom', async (importOriginal) => ({
+  ...(await importOriginal()),
+  useOutletContext: () => outlet.current,
+  Link: ({ to, children, ...props }) => <a href={to} {...props}>{children}</a>,
+}));
 vi.mock('../../../hooks/useApi.js', () => ({ useApi: (path) => ({ data: apiData.current[path], loading: false, error: null, reload: () => {} }) }));
 vi.mock('../../../context/ToastContext.jsx', () => ({ useToast: () => ({ success: () => {}, error: () => {} }) }));
 vi.mock('../../../lib/supabaseClient.js', () => ({ supabase: { auth: { getSession: async () => ({ data: {} }) } } }));
 
-const { default: ProgressTab, PhasePlanModal, ProgressModal, phasePlannedPoints } = await import('./ProgressTab.jsx');
+const { default: ProgressTab, PhasePlanModal, phasePlannedPoints } = await import('./ProgressTab.jsx');
 // Stubbed after the imports (react-aria sets up listeners on the real global at import time).
 vi.stubGlobal('document', { body: {} });
 afterAll(() => vi.unstubAllGlobals());
@@ -37,7 +41,9 @@ describe('Phases & progress tab (035)', () => {
   it('shows points done out of each weight, without progress bars or decimals; reports show what changed', () => {
     setup({});
     const html = renderToStaticMarkup(<ProgressTab />);
-    for (const t of ['8 / 15', '20 / 85', '28 / 100', '28%', '-22 pts', 'Cleared the site', '1 photo', 'Juan (Contractor)', 'Edit phase plan', 'Submit progress update']) expect(html).toContain(t);
+    for (const t of ['8 / 15', '20 / 85', '28 / 100', '28%', '-22 pts', 'Cleared the site', '1 photo', 'Juan (Contractor)', 'Edit phase plan', 'Report progress in Liquidation']) expect(html).toContain(t);
+    expect(html).toContain('href="/app/projects/pr1/liquidation"');
+    expect(html).not.toContain('Submit progress update');
     expect(html).not.toContain('role="progressbar"');
     expect(html).not.toMatch(/\d\.\d+%/);
   });
@@ -52,42 +58,11 @@ describe('Phases & progress tab (035)', () => {
     const html = renderToStaticMarkup(<ProgressTab />);
     expect(html).toContain('This project&#x27;s completion was verified; its progress and photos can no longer change.');
     expect(html).not.toContain('Edit phase plan');
-    expect(html).not.toContain('Submit progress update');
+    expect(html).not.toContain('Report progress in Liquidation');
   });
   it('Completed and awaiting: the label is shown', () => {
     setup({ project: { ...project, status: 'completed' } }, { ...phasesData, overall_progress: 99, completion_label: 'Completed – awaiting verification' });
     expect(renderToStaticMarkup(<ProgressTab />)).toContain('Completed – awaiting verification');
-  });
-});
-
-describe('progress form (035)', () => {
-  const render = (props) => renderToStaticMarkup(<ProgressModal open onClose={() => {}} project={project} phases={phases} onSaved={() => {}} {...props} />);
-  it('a whole-number points input per phase, out of its weight; no description or sub-activities', () => {
-    const html = render();
-    expect(html).toContain('id="pts-p1"');
-    expect(html).toContain('id="pts-p2"');
-    expect(html).toMatch(/id="pts-p1"[^>]*max="15"|max="15"[^>]*id="pts-p1"/);
-    expect(html).toContain('step="1"');
-    expect(html).toContain('Weight 15 points · last report 8 / 15');
-    expect(html).not.toContain('Description of the work done');
-    expect(html).not.toContain('sub-activit');
-    // nothing changed yet: no note or photo fields
-    expect(html).not.toContain('What was finished');
-  });
-});
-
-describe('progress form when every point is done (035)', () => {
-  const done = phases.map((ph) => ({ ...ph, points: ph.weight }));
-  it('without the completion right: no date; the form says the project shows 99% until verified', () => {
-    const html = renderToStaticMarkup(<ProgressModal open onClose={() => {}} project={project} phases={done} onSaved={() => {}} canConfirmCompletion={false} />);
-    expect(html).toContain('DPWH Personnel confirm the actual completion date');
-    expect(html).not.toContain('Actual completion date');
-    expect(html).toContain('Computed 100%; shown as 99% until the Auditor and PACC verify the completion.');
-    expect(html).toMatch(/text-xl font-bold tabular-nums text-brand-900">99%/);
-  });
-  it('DPWH Personnel get the completion date', () => {
-    const html = renderToStaticMarkup(<ProgressModal open onClose={() => {}} project={project} phases={done} onSaved={() => {}} canConfirmCompletion />);
-    expect(html).toContain('Actual completion date');
   });
 });
 
