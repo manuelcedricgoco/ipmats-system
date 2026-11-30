@@ -4,7 +4,7 @@
  *   buildFlaggedProjectsPdf   flagged projects: summary cards, flag donut, flags per municipality, table, details
  *   buildFinancialPdf         budgets, disbursements and liquidation per project, with totals (landscape)
  *   buildAuditReportPdf       one project: facts, completion label, phase progress, finance and liquidation,
- *                             bidding award, flag and history, findings, completion verifications
+ *                             flag and history, findings, completion verifications
  * Layout and chart drawing live in pdfLayout.js (geometry in pdfCharts.js). Numbers come from the
  * same loaders and helpers as the API (finance overview, liquidation, completion label).
  */
@@ -263,10 +263,10 @@ const VERIFIER_TEXT = { auditor: 'Auditor', pacc: 'PACC' };
 /**
  * @param {object} data { project, phases, findings, reviews, history,
  *   finance: { summary, liquidation } (as GET /projects/:id/finance computes them),
- *   bidding: rounds (loadBidding), verification: verificationState(...), preparedBy, signatories, today }
+ *   verification: verificationState(...), preparedBy, signatories, today }
  * @returns {PDFKit.PDFDocument} stream – pipe it to the response
  */
-export function buildAuditReportPdf({ project: p, phases = [], findings = [], reviews = [], history = [], finance, bidding = [], verification, preparedBy, signatories, today = new Date() }) {
+export function buildAuditReportPdf({ project: p, phases = [], findings = [], reviews = [], history = [], finance, verification, preparedBy, signatories, today = new Date() }) {
   const r = newReport(
     {
       title: p.name,
@@ -368,42 +368,6 @@ export function buildAuditReportPdf({ project: p, phases = [], findings = [], re
       ...(liq.over_liquidated ? [amountRow('Accepted receipts above the record amounts (not counted)', fmt.peso(liq.over_liquidated_by))] : []),
     ],
   );
-
-  r.section('Bidding and award');
-  const awarded = bidding.find((x) => x.status === 'awarded');
-  if (awarded) {
-    const winner = awarded.bids.find((b) => b.is_winner) ?? awarded.bids.find((b) => b.id === awarded.awarded_bid_id);
-    r.keyValue([
-      ['Bidding round', `Round ${awarded.round_no} of ${bidding.length}`],
-      ['Opening of bids', fmt.date(awarded.opening_date)],
-      ['ABC', fmt.peso(awarded.abc)],
-      ['Bids received', `${awarded.bids.length} (${awarded.bids.filter((b) => b.eligibility === 'passed').length} passed)`],
-      ['Winning bidder', winner?.contractor_name || '—'],
-      ['Winning bid', fmt.peso(winner?.amount)],
-      ['Awarded on', fmt.dateTime(awarded.awarded_at)],
-      ['Awarded by', awarded.awarded_by_name || '—'],
-    ]);
-  } else {
-    r.paragraph(
-      bidding.length
-        ? 'No bidding round of this project has been awarded yet.'
-        : 'No bidding round is recorded for this project in IPMATS (the contractor may have been registered directly).',
-      { color: COLORS.muted, size: 8.5 },
-    );
-  }
-  if (bidding.length > (awarded ? 1 : 0)) {
-    r.table(
-      [
-        { header: 'Round', width: 0.7, align: 'center', value: (x) => x.round_no },
-        { header: 'Status', width: 1, value: (x) => fmt.label(x.status) },
-        { header: 'Opening', width: 1.2, value: (x) => fmt.date(x.opening_date) },
-        { header: 'Bids', width: 0.7, align: 'right', value: (x) => String(x.bids.length) },
-        { header: 'Lowest passed bid', width: 1.6, align: 'right', value: (x) => fmt.peso(x.bids.find((b) => b.rank === 1)?.amount) },
-        { header: 'Failure reason', width: 3, value: (x) => x.failure_reason || '' },
-      ],
-      bidding,
-    );
-  }
 
   r.section('Flag and automatic checks');
   r.keyValue([

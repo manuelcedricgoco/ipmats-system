@@ -3,7 +3,6 @@ import { adminClient } from '../config/supabase.js';
 import admin from './admin.js';
 import audit from './audit.js';
 import agencies from './agencies.js';
-import bidding from './bidding.js';
 import contractors from './contractors.js';
 import documents from './documents.js';
 import finance from './finance.js';
@@ -31,7 +30,6 @@ api.use('/', reports);
 // Gap fixes: supporting documents, activity logs, flag-rule settings
 api.use('/', documents);
 api.use('/', system);
-api.use('/', bidding); // 032: /projects/:id/bidding, /bidding/rounds/:roundId, /bidding/bids/:bidId
 api.use('/pacc', pacc); // PACC portal: pacc role only
 api.use('/projects', projects);
 api.use('/contractors', contractors);

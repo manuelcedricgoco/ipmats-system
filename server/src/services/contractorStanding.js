@@ -54,8 +54,7 @@ export function groupStandings(rows, ids) {
 
 /**
  * How each audience's rows are read, and which columns stand for the flag and the case. Plain tables, not
- * v_project_summary (which totals phases, finance and images for every row): the bidding view reads this after
- * every write. The staff audience takes its cases from project_pacc_status (`cases_table`).
+ * v_project_summary (which totals phases, finance and images for every row). The staff audience takes its cases from project_pacc_status (`cases_table`).
  */
 const SOURCES = {
   staff: { client: () => adminClient, table: 'projects', flag: 'current_flag', cases: null, cases_table: true },

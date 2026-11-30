@@ -107,7 +107,7 @@ describe('PDF reports (visual)', () => {
     await collect(doc);
   });
 
-  it('project audit report: empty sections, and a completed project with phases, finance, bidding and verifications', async () => {
+  it('project audit report: empty sections, and a completed project with phases, finance and verifications', async () => {
     const bare = buildAuditReportPdf({ project, preparedBy, signatories: {} });
     const pdf = await collect(bare);
     assert.equal(pdf.subarray(0, 4).toString(), '%PDF');
@@ -122,7 +122,6 @@ describe('PDF reports (visual)', () => {
       findings: [{ title: 'Missing outlet', severity: 'high', action_status: 'open', description: 'Not built', created_at: '2026-11-12T00:00:00Z' }],
       history: [{ created_at: '2026-11-20T00:00:00Z', source: 'system', trigger_event: 'daily_check', flag: 'yellow', project_status: 'completed' }],
       finance: { summary: { revised_contract_amount: 0 }, liquidation: { total_to_liquidate: 0, liquidated: 0, liquidated_pct: 0 } },
-      bidding: [{ id: 'r1', round_no: 1, status: 'awarded', abc: 1e6, bids: [{ id: 'b1', amount: 9e5, eligibility: 'passed', rank: 1, is_winner: true, contractor_name: 'Alpha' }] }],
       verification: verificationState(done, [{ id: 'v', verifier_role: 'pacc', decision: 'not_yet', verifier_name: 'PACC', created_at: '2026-11-15T00:00:00Z' }]),
       preparedBy,
       signatories,
