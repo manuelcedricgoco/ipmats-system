@@ -29,6 +29,7 @@ const ProjectLayout = lazy(() => import('./pages/dpwh/project/ProjectLayout.jsx'
 const OverviewTab = lazy(() => import('./pages/dpwh/project/OverviewTab.jsx'));
 // Week 2 (Objectives 3 and 4): phase-by-phase progress and financial monitoring
 const ProgressTab = lazy(() => import('./pages/dpwh/project/ProgressTab.jsx'));
+const MaterialsTab = lazy(() => import('./pages/dpwh/project/MaterialsTab.jsx'));
 const FinanceTab = lazy(() => import('./pages/dpwh/project/FinanceTab.jsx'));
 const ProgressPage = lazy(() => import('./pages/dpwh/ProgressPage.jsx'));
 const FinancePage = lazy(() => import('./pages/dpwh/FinancePage.jsx'));
@@ -99,6 +100,7 @@ export default function App() {
               <Route index element={<OverviewTab />} />
               <Route path="bidding" element={<BiddingTab />} />
               <Route path="progress" element={<ProgressTab />} />
+              <Route path="materials" element={<MaterialsTab />} />
               <Route path="finance" element={<FinanceTab />} />
               <Route path="images" element={<ImagesTab />} />
               <Route path="flags" element={<FlagsTab />} />

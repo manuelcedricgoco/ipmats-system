@@ -19,6 +19,7 @@ const TABS = [
   { to: '', label: 'Overview', end: true },
   { to: 'bidding', label: 'Bidding' }, // 032 — bidding of the contract (read only for everyone but DPWH Personnel)
   { to: 'progress', label: 'Phases & progress' }, // Week 2 — Objective 3
+  { to: 'materials', label: 'Materials' },
   { to: 'finance', label: 'Finance' }, // Week 2 — Objective 4
   { to: 'images', label: '360° images' }, // Week 3 — Objective 2
   { to: 'flags', label: 'Flag & audit' }, // Week 3 — Objective 5
@@ -76,7 +77,7 @@ export default function ProjectLayout() {
         {isLocked(p) && <Pill className="bg-emerald-700 text-white">Progress locked</Pill>}
       </div>
 
-      {/* On phones the seven tabs scroll sideways: the fade on the right shows there is more, and the open tab is scrolled into view. */}
+      {/* On phones the project tabs scroll sideways: the fade on the right shows there is more, and the open tab is scrolled into view. */}
       <div className="relative mb-6">
       <nav ref={tabsRef} aria-label="Project sections" className="relative flex gap-1 overflow-x-auto border-b border-slate-200 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {TABS.map((t) => (

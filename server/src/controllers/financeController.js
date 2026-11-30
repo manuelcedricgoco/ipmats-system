@@ -100,12 +100,57 @@ export async function loadReceipts(db, projectId) {
  * uploader's and reviewer's names (filled with the service role for a contractor, who reads only its
  * own profile) and whether this viewer may delete each one.
  */
-export async function receiptsForViewer(rows, user, project) {
+export async function receiptsForViewer(rows, user, project, db = null) {
+  const canSeeMaterialItems = ['admin', 'dpwh_personnel', 'auditor'].includes(user?.role);
+  const itemRows = rows.length && canSeeMaterialItems && db
+    ? await readAllPages(() =>
+        db.from('finance_receipt_items')
+          .select('id, receipt_id, phase_material_id, purchase_quantity, unit_price, line_total')
+          .in('receipt_id', rows.map((row) => row.id)),
+      )
+    : [];
+  const materialIds = [...new Set(itemRows.map((item) => item.phase_material_id))];
+  const materials = materialIds.length && db
+    ? unwrap(await db.from('phase_materials').select('id, phase_id, name, specification, unit').in('id', materialIds))
+    : [];
+  const phaseIds = [...new Set(materials.map((material) => material.phase_id))];
+  const phases = phaseIds.length && db
+    ? unwrap(await db.from('project_phases').select('id, sequence_no, name').in('id', phaseIds))
+    : [];
+  const materialById = new Map(materials.map((material) => [material.id, material]));
+  const phaseById = new Map(phases.map((phase) => [phase.id, phase]));
+  const itemsByReceipt = new Map();
+  for (const item of itemRows) {
+    const material = materialById.get(item.phase_material_id);
+    if (!material) continue;
+    const phase = phaseById.get(material.phase_id);
+    const list = itemsByReceipt.get(item.receipt_id) ?? [];
+    list.push({
+      id: item.id,
+      phase_id: material.phase_id,
+      phase_sequence_no: phase?.sequence_no ?? null,
+      phase_name: phase?.name ?? null,
+      material_name: material.name,
+      specification: material.specification,
+      unit: material.unit,
+      purchase_quantity: Number(item.purchase_quantity),
+      unit_price: Number(item.unit_price),
+      line_total: Number(item.line_total),
+    });
+    itemsByReceipt.set(item.receipt_id, list);
+  }
   const urls = await signedUrls(RECEIPT_BUCKET, rows.map((r) => r.storage_path));
   const out = rows.map(({ storage_path: path, ...r }) => ({
     ...r,
     amount: Number(r.amount),
     url: urls[path] ?? null,
+    items: itemsByReceipt.get(r.id) ?? [],
+    itemized_total: itemsByReceipt.has(r.id)
+      ? round2(itemsByReceipt.get(r.id).reduce((total, item) => total + item.line_total, 0))
+      : null,
+    itemized_difference: itemsByReceipt.has(r.id)
+      ? round2(Number(r.amount) - itemsByReceipt.get(r.id).reduce((total, item) => total + item.line_total, 0))
+      : null,
     uploaded_by_name: null,
     reviewed_by_name: null,
     can_delete: canDeleteReceipt({ user, receipt: r, project }),
@@ -121,7 +166,7 @@ export async function listFinance(req, res) {
   const records = await loadRecords(req.db, req.params.id);
   const phases = unwrap(await req.db.from('project_phases').select('id, sequence_no, name, weight, points, accomplishment').eq('project_id', req.params.id).order('sequence_no'));
   const receiptRows = await loadReceipts(req.db, req.params.id);
-  const receipts = await receiptsForViewer(receiptRows, req.user, project);
+  const receipts = await receiptsForViewer(receiptRows, req.user, project, req.db);
   const phaseName = Object.fromEntries(phases.map((p) => [p.id, p.name]));
   const summary = summarizeFinance(project, records);
   res.json({
@@ -292,8 +337,30 @@ async function loadReceipt(receiptId) {
 
 /** One receipt as returned after a write (link signed, no storage path). */
 async function receiptResponse(row, user, project) {
-  const [out] = await receiptsForViewer([row], user, project);
+  const [out] = await receiptsForViewer([row], user, project, adminClient);
   return out;
+}
+
+async function validateReceiptItems(projectId, items) {
+  if (!items.length) return;
+  const ids = [...new Set(items.map((item) => item.phase_material_id))];
+  const materials = unwrap(
+    await adminClient.from('phase_materials').select('id, phase_id').in('id', ids),
+  );
+  const phases = materials.length
+    ? unwrap(
+        await adminClient.from('project_phases').select('id, project_id').in('id', materials.map((material) => material.phase_id)),
+      )
+    : [];
+  const phaseProjects = new Map(phases.map((phase) => [phase.id, phase.project_id]));
+  if (
+    materials.length !== ids.length ||
+    materials.some((material) => phaseProjects.get(material.phase_id) !== projectId)
+  ) {
+    throw badRequest('Choose a planned material from this project for each receipt item.', [
+      { field: 'items', message: 'Receipt items must refer to materials planned for this project.' },
+    ]);
+  }
 }
 
 export async function uploadReceipt(req, res) {
@@ -304,6 +371,8 @@ export async function uploadReceipt(req, res) {
   assertCanUploadReceipt({ user: req.user, project, record });
   assertValid(checkReceipt(req.body));
   if (!req.file) throw badRequest(RECEIPT_FILE_MESSAGE, [{ field: 'file', message: RECEIPT_FILE_MESSAGE }]);
+  const items = req.body.items || [];
+  await validateReceiptItems(id, items);
   const format = detectDocumentFormat(req.file.buffer);
   if (!format) throw badRequest(RECEIPT_FILE_MESSAGE, [{ field: 'file', message: RECEIPT_FILE_MESSAGE }]);
 
@@ -333,13 +402,36 @@ export async function uploadReceipt(req, res) {
     unwrap(insert);
   }
   const row = insert.data;
+  if (items.length) {
+    const itemInsert = await adminClient
+      .from('finance_receipt_items')
+      .insert(items.map((item) => ({
+        receipt_id: row.id,
+        phase_material_id: item.phase_material_id,
+        purchase_quantity: item.purchase_quantity,
+        unit_price: item.unit_price,
+      })))
+      .select('id');
+    if (itemInsert.error) {
+      const cleanup = await adminClient.from('finance_receipts').delete().eq('id', row.id);
+      if (cleanup.error) {
+        console.error('[finance-receipts] could not roll back receipt after itemization failed', cleanup.error.message);
+        throw Object.assign(
+          new Error('Receipt itemization failed and the receipt could not be rolled back. Reload to verify its status.'),
+          { cause: itemInsert.error },
+        );
+      }
+      await removeReceiptFiles([storagePath]);
+      unwrap(itemInsert);
+    }
+  }
   await logActivity(req, {
     action: 'finance.receipt_upload',
     entityType: 'finance_receipt',
     entityId: row.id,
     projectId: id,
     summary: `Uploaded a receipt of ${peso(row.amount)} for a ${record.record_type} of ${peso(record.amount)} on ${project.project_code}`,
-    details: { financial_record_id: record.id, record_type: record.record_type, amount: Number(row.amount), receipt_date: row.receipt_date, mime_type: row.mime_type, size_bytes: row.size_bytes },
+    details: { financial_record_id: record.id, record_type: record.record_type, amount: Number(row.amount), receipt_date: row.receipt_date, mime_type: row.mime_type, size_bytes: row.size_bytes, item_count: items.length },
   });
   res.status(201).json({ data: await receiptResponse(row, req.user, project) });
 }

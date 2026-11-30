@@ -14,7 +14,12 @@ const BRAVO = 'bbbbbbbb-0000-4000-8000-000000000002';
 const D1 = 'd1000000-0000-4000-8000-000000000001'; // disbursement of P1
 const O1 = 'c1000000-0000-4000-8000-000000000001'; // obligation of P1
 const D2 = 'd2000000-0000-4000-8000-000000000002'; // disbursement of P2
+const PH1 = 'f1000000-0000-4000-8000-000000000001';
+const PH2 = 'f2000000-0000-4000-8000-000000000002';
+const M1 = 'a1000000-0000-4000-8000-000000000001';
+const M2 = 'a2000000-0000-4000-8000-000000000002';
 const PDF = Buffer.from('%PDF-1.7\n receipt');
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 const people = {
   personnel: { id: 'per-id', role: 'dpwh_personnel', profile: { approval_status: 'approved', full_name: 'Pia Personnel' } },
@@ -48,13 +53,24 @@ class Query {
     const rows = (this.store[this.table] ??= []);
     if (this.op === 'insert') {
       const now = new Date().toISOString();
-      const row = { id: randomUUID(), status: 'submitted', review_note: null, reviewed_by: null, reviewed_at: null, created_at: now, updated_at: now, ...this.payload };
-      rows.push(row);
-      return [{ ...row }];
+      const payloads = Array.isArray(this.payload) ? this.payload : [this.payload];
+      const inserted = payloads.map((payload) => {
+        const row = { id: randomUUID(), status: 'submitted', review_note: null, reviewed_by: null, reviewed_at: null, created_at: now, updated_at: now, ...payload };
+        if (this.table === 'finance_receipt_items') row.line_total = Math.round(row.purchase_quantity * row.unit_price * 100) / 100;
+        rows.push(row);
+        return { ...row };
+      });
+      return inserted;
     }
     const hit = rows.filter((r) => this.filters.every((f) => f(r)));
     if (this.op === 'update') hit.forEach((r) => Object.assign(r, this.payload));
-    if (this.op === 'delete') this.store[this.table] = rows.filter((r) => !hit.includes(r));
+    if (this.op === 'delete') {
+      this.store[this.table] = rows.filter((r) => !hit.includes(r));
+      if (this.table === 'finance_receipts') {
+        const receiptIds = new Set(hit.map((r) => r.id));
+        this.store.finance_receipt_items = (this.store.finance_receipt_items || []).filter((item) => !receiptIds.has(item.receipt_id));
+      }
+    }
     return hit.map((r) => ({ ...r }));
   }
   then(ok, fail) {
@@ -68,6 +84,8 @@ class Query {
 let store;
 let files;
 let app;
+let rateLimitKey;
+let uploadLimiter;
 
 function seed() {
   store = {
@@ -80,7 +98,18 @@ function seed() {
       { id: O1, project_id: P1, record_type: 'obligation', amount: 1000, reference_no: 'OB-1', record_date: '2026-11-01' },
       { id: D2, project_id: P2, record_type: 'disbursement', amount: 100, reference_no: 'DV-2', record_date: '2026-11-01' },
     ],
+    project_phases: [
+      { id: PH1, project_id: P1, sequence_no: 1, name: 'Foundation' },
+      { id: PH2, project_id: P2, sequence_no: 1, name: 'Road base' },
+    ],
+    phase_materials: [
+      { id: M1, phase_id: PH1, name: 'Concrete block', specification: '6-inch hollow block', unit: 'pcs', planned_quantity: 100 },
+      { id: M2, phase_id: PH2, name: 'Gravel', specification: '3/4 inch', unit: 'm³', planned_quantity: 100 },
+    ],
+    phase_material_entries: [],
+    phase_material_photos: [],
     finance_receipts: [],
+    finance_receipt_items: [],
     profiles: Object.values(people).map((p) => ({ id: p.id, full_name: p.profile.full_name, role: p.role })),
     activity_logs: [],
     v_public_projects: [{ id: P1 }],
@@ -92,6 +121,7 @@ before(async () => {
   process.env.SUPABASE_URL = 'http://127.0.0.1:9'; // unreachable on purpose
   process.env.SUPABASE_ANON_KEY = 'test-anon';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service'; // a client object exists; every call below is stubbed
+  ({ rateLimitKey, uploadLimiter } = await import('../middleware/rateLimits.js'));
   const { adminClient, anonClient } = await import('../config/supabase.js');
   const fake = (client) => {
     client.from = (table) => new Query(store, table);
@@ -108,6 +138,33 @@ before(async () => {
   };
   fake(adminClient);
   fake(anonClient);
+  adminClient.rpc = async (name, args) => {
+    assert.equal(name, 'record_phase_material_entry');
+    if (store.failMaterialRpc) return { data: null, error: { code: '55000', message: 'The installed/used total cannot be negative.' } };
+    const id = 'e1000000-0000-4000-8000-000000000001';
+    store.phase_material_entries.push({
+      id,
+      material_id: args.p_material_id,
+      entry_date: args.p_entry_date,
+      entry_type: args.p_entry_type,
+      quantity_delta: args.p_quantity_delta,
+      note: args.p_note,
+      created_by: args.p_created_by,
+      created_at: new Date().toISOString(),
+    });
+    for (const photo of args.p_photos) {
+      store.phase_material_photos.push({
+        id: randomUUID(),
+        entry_id: id,
+        project_id: args.p_project_id,
+        storage_path: photo.storage_path,
+        size_bytes: photo.size_bytes,
+        uploaded_by: photo.uploaded_by,
+        created_at: new Date().toISOString(),
+      });
+    }
+    return { data: id, error: null };
+  };
   const api = (await import('../routes/index.js')).default;
   const { errorHandler } = await import('../middleware/errorHandler.js');
   app = express();
@@ -121,7 +178,10 @@ before(async () => {
   app.use('/api', api);
   app.use(errorHandler);
 });
-beforeEach(seed);
+beforeEach(() => {
+  seed();
+  for (const person of Object.values(people)) uploadLimiter.resetKey(rateLimitKey({ user: person }));
+});
 
 const as = (who) => ({
   upload: (project, record, fields = {}, file = PDF) => {
@@ -151,6 +211,31 @@ describe('uploading a receipt', () => {
     assert.equal(store.activity_logs.at(-1).action, 'finance.receipt_upload');
     assert.equal(store.activity_logs.at(-1).actor_role, 'dpwh_personnel');
   });
+  it('stores receipt material items against this project and returns their line totals without changing usage', async () => {
+    const res = await as('personnel').upload(P1, D1, {
+      amount: '30',
+      items: JSON.stringify([{ phase_material_id: M1, purchase_quantity: 10, unit_price: 2.5 }]),
+    });
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    assert.equal(res.body.data.items.length, 1);
+    assert.equal(res.body.data.items[0].phase_name, 'Foundation');
+    assert.equal(res.body.data.items[0].material_name, 'Concrete block');
+    assert.equal(res.body.data.items[0].line_total, 25);
+    assert.equal(res.body.data.itemized_total, 25);
+    assert.equal(res.body.data.itemized_difference, 5);
+    assert.equal(store.finance_receipt_items.length, 1);
+    assert.equal(store.finance_receipt_items[0].purchase_quantity, 10);
+    assert.equal(store.phase_materials.find((material) => material.id === M1).installed_quantity, undefined);
+  });
+  it('rejects itemizing a material from another project before uploading the receipt file', async () => {
+    const res = await as('personnel').upload(P1, D1, {
+      items: JSON.stringify([{ phase_material_id: M2, purchase_quantity: 10, unit_price: 2.5 }]),
+    });
+    assert.equal(res.status, 400);
+    assert.match(res.body.error.message, /planned material from this project/);
+    assert.equal(files.uploaded.length, 0);
+    assert.equal(store.finance_receipts.length, 0);
+  });
   it('only on disbursements and expenses, and only a record of that project', async () => {
     const res = await as('personnel').upload(P1, O1);
     assert.equal(res.status, 400);
@@ -169,6 +254,46 @@ describe('uploading a receipt', () => {
   });
   it('the Admin, the Auditor and PACC cannot upload', async () => {
     for (const who of ['admin', 'auditor', 'pacc']) assert.equal((await as(who).upload(P1, D1)).status, 403, who);
+  });
+});
+
+describe('phase material site photos', () => {
+  const entry = (file = PNG) => request(app)
+    .post(`/api/projects/${P1}/materials/${M1}/entries`)
+    .set('x-as', 'personnel')
+    .field('entry_date', '2026-11-30')
+    .field('entry_type', 'usage')
+    .field('quantity', '5')
+    .attach('photos', file, { filename: 'site.png', contentType: 'image/png' });
+
+  it('stores optional photos privately with the dated usage entry and returns signed photo history', async () => {
+    const saved = await entry();
+    assert.equal(saved.status, 201, JSON.stringify(saved.body));
+    assert.equal(store.phase_material_entries[0].quantity_delta, 5);
+    assert.equal(store.phase_material_photos.length, 1);
+    assert.match(files.uploaded[0].path, new RegExp(`^${P1}/${M1}/[0-9a-f-]{36}\\.png$`));
+    assert.equal(files.uploaded[0].bucket, 'phase-material-photos');
+
+    const listed = await request(app).get(`/api/projects/${P1}/materials`).set('x-as', 'personnel');
+    assert.equal(listed.status, 200);
+    const material = listed.body.data.phases[0].materials[0];
+    assert.equal(material.installed_quantity, 5);
+    assert.equal(material.entries[0].photos.length, 1);
+    assert.match(material.entries[0].photos[0].url, /^https:\/\/signed\/phase-material-photos\//);
+  });
+
+  it('rejects non-image bytes and removes already-uploaded photos when the entry RPC fails', async () => {
+    const invalid = await entry(Buffer.from('not an image'));
+    assert.equal(invalid.status, 400);
+    assert.equal(files.uploaded.length, 0);
+
+    store.failMaterialRpc = true;
+    const failed = await entry();
+    assert.equal(failed.status, 409);
+    assert.equal(files.uploaded.length, 1);
+    assert.equal(files.removed.length, 1);
+    assert.equal(store.phase_material_entries.length, 0);
+    assert.equal(store.phase_material_photos.length, 0);
   });
 });
 
@@ -243,11 +368,20 @@ describe('deleting a receipt', () => {
 });
 
 describe('what each side reads', () => {
+  const uploadedId = async (who, fields) => {
+    const response = await as(who).upload(P1, D1, fields);
+    assert.equal(response.status, 201, JSON.stringify(response.body));
+    return response.body.data.id;
+  };
   async function scenario() {
-    const acc = (await as('alpha').upload(P1, D1, { amount: '300', description: 'Gravel' })).body.data.id;
+    const acc = await uploadedId('alpha', {
+      amount: '300',
+      description: 'Gravel',
+      items: JSON.stringify([{ phase_material_id: M1, purchase_quantity: 10, unit_price: 2.5 }]),
+    });
     await as('auditor').accept(acc);
-    const sub = (await as('personnel').upload(P1, D1, { amount: '50', description: 'Pending one' })).body.data.id;
-    const ret = (await as('personnel').upload(P1, D1, { amount: '20', description: 'Bad one' })).body.data.id;
+    const sub = await uploadedId('personnel', { amount: '50', description: 'Pending one' });
+    const ret = await uploadedId('personnel', { amount: '20', description: 'Bad one' });
     await as('auditor').return(ret, 'Blurry photo');
     await as('bravo').upload(P2, D2, { amount: '10' });
     return { acc, sub, ret };
@@ -258,6 +392,9 @@ describe('what each side reads', () => {
     assert.equal(res.status, 200);
     const d1 = res.body.data.records.find((r) => r.id === D1);
     assert.equal(d1.receipts.length, 3);
+    const itemizedReceipt = d1.receipts.find((receipt) => receipt.items.length);
+    assert.equal(itemizedReceipt.items[0].material_name, 'Concrete block');
+    assert.equal(itemizedReceipt.itemized_total, 25);
     assert.equal(d1.liquidation.liquidated_amount, 300);
     assert.equal(d1.liquidation.status, 'partly_liquidated');
     assert.equal(res.body.data.liquidation.liquidated, 300);
@@ -274,7 +411,7 @@ describe('what each side reads', () => {
     assert.match(res.body.data.receipts[0].url, /ttl=600$/);
     assert.equal(res.body.data.summary.liquidated, 300);
     const json = JSON.stringify(res.body);
-    for (const leak of ['rep-a', 'per-id', 'aud-id', 'Rep Alpha', 'Ana Auditor', 'OR-001', 'storage_path', 'Blurry', 'Pending one', 'Bad one', 'uploaded_by', 'reviewed']) assert.equal(json.includes(leak), false, leak);
+    for (const leak of ['rep-a', 'per-id', 'aud-id', 'Rep Alpha', 'Ana Auditor', 'OR-001', 'storage_path', 'Blurry', 'Pending one', 'Bad one', 'uploaded_by', 'reviewed', 'Concrete block', 'purchase_quantity']) assert.equal(json.includes(leak), false, leak);
   });
   it('the public: a project that is not public is not found', async () => {
     await scenario();

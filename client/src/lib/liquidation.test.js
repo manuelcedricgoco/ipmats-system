@@ -91,6 +91,13 @@ describe('upload validation', () => {
     expect(checkReceiptForm({ ...ok, description: 'x'.repeat(500), file: file() }, today)).toEqual({});
     expect(checkReceiptForm({ ...ok, description: 'x'.repeat(501), file: file() }, today).description).toBe('The description can be at most 500 characters.');
   });
+  it('validates optional receipt material items without requiring them on other receipts', () => {
+    const item = { phase_material_id: 'm1', purchase_quantity: '10.125', unit_price: '2.5000' };
+    expect(checkReceiptForm({ ...ok, file: file(), items: [item] }, today)).toEqual({});
+    expect(checkReceiptForm({ ...ok, file: file(), items: [{ ...item, purchase_quantity: '1.0001' }] }, today).items).toMatch(/3 decimals/);
+    expect(checkReceiptForm({ ...ok, file: file(), items: [{ ...item, phase_material_id: '' }] }, today).items).toMatch(/planned material/);
+    expect(checkReceiptForm({ ...ok, file: file() }, today)).toEqual({});
+  });
   it('builds the multipart body (no empty description)', () => {
     const f = file();
     const fd = receiptFormData({ amount: ' 1500.25 ', receipt_date: '2026-11-20', description: '  ' }, f);
@@ -99,6 +106,9 @@ describe('upload validation', () => {
     expect(fd.has('description')).toBe(false);
     expect(fd.get('file')).toBeTruthy();
     expect(receiptFormData({ ...ok }, f).get('description')).toBe('Cement, 40 bags');
+    const item = { phase_material_id: 'm1', purchase_quantity: '12.5', unit_price: '1.25' };
+    const itemized = receiptFormData(ok, f, [item]);
+    expect(JSON.parse(itemized.get('items'))).toEqual([{ phase_material_id: 'm1', purchase_quantity: 12.5, unit_price: 1.25 }]);
   });
 });
 

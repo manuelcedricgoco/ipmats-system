@@ -202,6 +202,72 @@ export const financialRecordOrder = z.object({
   record_ids: z.array(z.string().uuid()).min(1).refine((ids) => new Set(ids).size === ids.length, 'Each financial record can appear only once.'),
 });
 
+const materialQuantity = z.coerce
+  .number()
+  .finite()
+  .gt(0, 'Quantity must be more than 0.')
+  .max(99999999999.999, 'Quantity is too large.')
+  .refine((value) => Number.isInteger(value * 1000), 'Use at most 3 decimal places.');
+
+export const phaseMaterialCreate = z.object({
+  phase_id: z.string().uuid(),
+  name: text(100).min(2),
+  specification: opt(text(120)),
+  unit: text(24).min(1),
+  planned_quantity: materialQuantity,
+});
+
+export const phaseMaterialEntry = z
+  .object({
+    entry_date: isoDate,
+    entry_type: z.enum(['usage', 'adjustment']),
+    quantity: materialQuantity,
+    direction: z.enum(['increase', 'decrease']).optional(),
+    note: opt(text(500)),
+  })
+  .superRefine((entry, ctx) => {
+    if (entry.entry_type === 'usage' && entry.direction) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['direction'], message: 'Usage entries always increase the installed/used total.' });
+    }
+    if (entry.entry_type === 'adjustment' && !entry.direction) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['direction'], message: 'Choose whether the adjustment increases or decreases the total.' });
+    }
+    if (entry.entry_type === 'adjustment' && (entry.note?.length ?? 0) < 5) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['note'], message: 'Give a reason of at least 5 characters for an adjustment.' });
+    }
+  });
+
+const receiptItemQuantity = z.coerce
+  .number()
+  .finite()
+  .gt(0, 'Purchase quantity must be more than 0.')
+  .max(99999999999.999, 'Purchase quantity is too large.')
+  .refine((value) => Number.isInteger(value * 1000), 'Use at most 3 decimal places.');
+const receiptItemPrice = z.coerce
+  .number()
+  .finite()
+  .gt(0, 'Unit price must be more than 0.')
+  .max(99999999999.9999, 'Unit price is too large.')
+  .refine((value) => Number.isInteger(value * 10000), 'Use at most 4 decimal places.');
+const receiptItem = z
+  .object({
+    phase_material_id: z.string().uuid(),
+    purchase_quantity: receiptItemQuantity,
+    unit_price: receiptItemPrice,
+  })
+  .refine((item) => Math.round(item.purchase_quantity * item.unit_price * 100) / 100 <= 9999999999999.99, {
+    message: 'The line total is too large.',
+    path: ['unit_price'],
+  });
+const receiptItemsJson = (value) => {
+  if (typeof value !== 'string') return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return value;
+  }
+};
+
 // Finance liquidation (031): a receipt of a disbursement or expense, sent as multipart/form-data
 // (the file in "file"). Amount in pesos with at most 2 decimals (numeric(15,2)).
 export const receiptUpload = z.object({
@@ -216,6 +282,7 @@ export const receiptUpload = z.object({
   receipt_date: isoDate,
   // Only spaces (or nothing) is stored as null, not ''.
   description: z.preprocess((v) => (typeof v === 'string' && !v.trim() ? null : v), text(500).nullable().optional()),
+  items: z.preprocess(receiptItemsJson, z.array(receiptItem).max(100, 'A receipt can have at most 100 material items.').optional()),
 });
 
 // Bidding (032): rounds and bids of a project's contract (rules in services/bidding.js).

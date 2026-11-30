@@ -47,6 +47,8 @@ describe('only DPWH Personnel create or edit project data', () => {
     [routers.projects, 'patch', '/:id'],
     [routers.progress, 'put', '/projects/:id/phases'],
     [routers.progress, 'post', '/projects/:id/progress'],
+    [routers.progress, 'post', '/projects/:id/materials'],
+    [routers.progress, 'post', '/projects/:id/materials/:materialId/entries'],
     [routers.finance, 'post', '/projects/:id/finance'],
     [routers.images, 'post', '/projects/:id/images'],
     [routers.images, 'patch', '/projects/:id/images/:imageId'],

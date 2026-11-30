@@ -1,8 +1,8 @@
 # Database
 
-> **Update (29 November 2026, migrations 033–036, all applied):** `033` adds the trigger `projects_no_delete` (projects are never deleted) and drops `project_deletion_requests`; `034` removes contractor accounts (the profile columns `contractor_id`, `requested_contractor_id`, `requested_contractor_license`, the "…: contractor read" policies and `private.contractor_company()`; sign-up accepts only `dpwh_personnel` and `auditor`; CHECK `profiles_no_contractor_role`); `035` adds `project_phases.points` (whole points, 0 to the weight; CHECKs `project_phases_whole_weight` and `project_phases_points_range`; trigger `project_phases_points` keeps `accomplishment` = points × 100 ÷ weight), `progress_updates.phase_changes` and `progress_photos.phase_id`, and stores overall progress as Σ points; `036` drops `phase_activities` and `progress_updates.activity_snapshot`. Where the sections below still describe deletion requests, contractor accounts or sub-activities, those parts are historical. **28 tables** remain in `public`.
+> **Update (30 November 2026, migrations 033–036, all applied):** `033` adds the trigger `projects_no_delete` (projects are never deleted) and drops `project_deletion_requests`; `034` removes contractor accounts (the profile columns `contractor_id`, `requested_contractor_id`, `requested_contractor_license`, the "…: contractor read" policies and `private.contractor_company()`; sign-up accepts only `dpwh_personnel` and `auditor`; CHECK `profiles_no_contractor_role`); `035` adds `project_phases.points` (whole points, 0 to the weight; CHECKs `project_phases_whole_weight` and `project_phases_points_range`; trigger `project_phases_points` keeps `accomplishment` = points × 100 ÷ weight), `progress_updates.phase_changes` and `progress_photos.phase_id`, and stores overall progress as Σ points; `036` drops `phase_activities` and `progress_updates.activity_snapshot`. Where the sections below still describe deletion requests, contractor accounts or sub-activities, those parts are historical. **28 tables** remain in `public` before the pending materials migration.
 
-> **Pending migration 041:** adds `financial_records.display_order` for the shared, project-wide record order. Apply it after `040_user_presence.sql` and before deploying the finance API/client update.
+> **Migration status (30 November 2026):** `042_phase_material_quantities.sql` is already applied to the live Supabase database and must not be rerun or edited. It adds phase material plans and dated usage entries. `043_receipt_material_itemization.sql` is the next migration: it adds receipt itemization and private site-photo evidence, plus an 8-argument RPC overload while preserving the 042 RPC. Apply 043 before deploying the updated finance/materials API and client. There are **30 public tables after 042** and **32 after 043**. Verify that 041 is also applied before deploying to another database.
 
 
 The database is PostgreSQL 17, hosted by Supabase (project **IPMATS**). This page was written from the live
@@ -15,13 +15,13 @@ Where the two differ, the live schema wins.
 
 ## Overview
 
-- **30 tables** in the `public` schema (6 of them for the PACC portal, 024; `project_deletion_requests` from 027; `project_pacc_status` from 029; `phase_activities`, `progress_photos` and `completion_verifications` from 030; `finance_receipts` from 031; `bidding_rounds` and `bids` from 032), plus one helper table in the `private` schema.
+- **32 tables** in the `public` schema after migration 043 (including phase materials, receipt items and site-photo metadata), plus one helper table in the `private` schema.
 - **2 views** that join projects with their place, office, contractor and totals.
 - **7 enum types** and several text columns limited by `CHECK` rules.
-- **8 private storage buckets** for files (photos, evidence, documents, profile photos, citizen report proof, PACC case documents, progress report reference photos, finance receipts).
+- **9 private storage buckets** after migration 043 for files (photos, evidence, documents, profile photos, citizen report proof, PACC case documents, progress report reference photos, finance receipts and phase material site photos).
 - Row Level Security (RLS) is **on for every table**. All policies only allow reading. Every insert, update and
   delete is done by the Node.js API with the service-role key, after the API has checked the user's role.
-- **Callable functions**, `public.award_bidding_round` (032) and `public.reorder_financial_records` (041), executable by the service role only: the bidding award and financial-record order are each updated in one transaction.
+- **Callable functions**, `public.award_bidding_round` (032), `public.reorder_financial_records` (041) and the service-role-only `public.record_phase_material_entry` (042, 7 arguments; 043 adds an 8-argument overload for atomic photo metadata).
 
 ## Entity-relationship diagram
 
@@ -229,6 +229,60 @@ Construction phases of a project (weights of one project total 100 %).
 | remarks | text | yes | — | Notes |
 | created_at | timestamptz | no | now() | — |
 | updated_at | timestamptz | no | now() | Last change (trigger) |
+
+### phase_materials (042)
+Planned quantity of a named, specified material for one construction phase. Units are stored as supplied (for example `pcs`, `kg`, `m`, `bags`); repeated identical material/specification/unit rows in one phase are refused.
+
+| Column | Type | Null | Default | Description |
+|---|---|---|---|---|
+| id | uuid | no | gen_random_uuid() | Primary key |
+| phase_id | uuid | no | — | Phase; deletion is restricted to preserve quantity history |
+| name | text | no | — | Material name, 2–100 characters |
+| specification | text | no | `''` | Optional item detail, at most 120 characters |
+| unit | text | no | — | Unit, 1–24 characters |
+| planned_quantity | numeric(14,3) | no | — | Target quantity, greater than zero |
+| created_by | uuid | yes | — | Personnel who added the material (set null if account is removed) |
+| created_at | timestamptz | no | now() | When it was planned |
+
+### phase_material_entries (042)
+Append-only dated installed/used quantity history. Positive usage entries add to the total; signed adjustments require a reason and cannot make the total negative. Only the `created_by` attribution may be set to null when a profile is deleted. Staff can read; only the service-role API can write.
+
+| Column | Type | Null | Default | Description |
+|---|---|---|---|---|
+| id | uuid | no | gen_random_uuid() | Primary key |
+| material_id | uuid | no | — | Planned phase material; deletion is restricted |
+| entry_date | date | no | — | Date of the quantity update |
+| entry_type | text | no | — | `usage` or `adjustment` |
+| quantity_delta | numeric(14,3) | no | — | Signed change; non-zero |
+| note | text | yes | — | Optional usage note; adjustment reason 5–500 characters |
+| created_by | uuid | yes | — | Personnel who recorded it (set null if account is removed) |
+| created_at | timestamptz | no | now() | When it was recorded |
+
+### finance_receipt_items (043)
+Purchased material lines attached to an individual finance receipt and an existing phase material plan. The database enforces that both belong to the same project and calculates each line total. The Auditor still reviews the parent receipt; the line subtotal difference is a warning, not an automatic decision. Staff can read these rows; they are not included in the public liquidation response.
+
+| Column | Type | Null | Default | Description |
+|---|---|---|---|---|
+| id | uuid | no | gen_random_uuid() | Primary key |
+| receipt_id | uuid | no | — | Finance receipt; cascades when that receipt is deleted |
+| phase_material_id | uuid | no | — | Planned material; deletion is restricted |
+| purchase_quantity | numeric(14,3) | no | — | Purchased amount, greater than zero |
+| unit_price | numeric(15,4) | no | — | Price per unit, greater than zero |
+| line_total | numeric(25,2) | no | generated | Rounded purchase quantity × unit price |
+| created_at | timestamptz | no | now() | When the item was recorded |
+
+### phase_material_photos (043)
+Private site-photo metadata for a dated installed/used quantity entry. The associated image file is in the private `phase-material-photos` bucket; staff see short-lived signed links. Up to three photos may be attached to one entry.
+
+| Column | Type | Null | Default | Description |
+|---|---|---|---|---|
+| id | uuid | no | gen_random_uuid() | Primary key |
+| entry_id | uuid | no | — | Dated quantity entry; cascades with the entry |
+| project_id | uuid | no | — | Project used for the private storage path |
+| storage_path | text | no | — | Unique private-bucket object path; never sent to the client |
+| size_bytes | integer | no | — | Image size |
+| uploaded_by | uuid | yes | — | Personnel who uploaded it (set null if account is removed) |
+| created_at | timestamptz | no | now() | When it was uploaded |
 
 ### phase_activities
 Sub-activities of a construction phase (030), defined by DPWH Personnel in the phase plan. The weights of
@@ -692,6 +746,12 @@ Both views use `security_invoker`, so the reader's own permissions (RLS) apply.
 | profiles.contractor_id | contractors | restrict | The company a contractor account represents (029); a company with accounts cannot be deleted (the API answers 409 first) |
 | profiles.requested_contractor_id | contractors | set null | The company asked for at registration (029) |
 | project_phases.project_id | projects | cascade | Phases belong to one project |
+| phase_materials.phase_id | project_phases | restrict | A phase with planned materials cannot be removed (042), preserving its material history |
+| phase_material_entries.material_id | phase_materials | restrict | Material entries cannot be removed (042), preserving the append-only quantity history |
+| finance_receipt_items.receipt_id | finance_receipts | cascade | Material lines are removed with their receipt (043) |
+| finance_receipt_items.phase_material_id | phase_materials | restrict | A phase material with receipt items cannot be removed (043) |
+| phase_material_photos.entry_id | phase_material_entries | cascade | Photo metadata is removed with its quantity entry (043) |
+| phase_material_photos.project_id | projects | cascade | Photo metadata belongs to the project (043) |
 | progress_updates.project_id | projects | cascade | Reports belong to one project |
 | financial_records.project_id | projects | cascade | Records belong to one project |
 | financial_records.phase_id | project_phases | set null | Optional phase allocation |
@@ -805,7 +865,7 @@ These are `text` columns limited by a `CHECK` rule, not enum types.
 
 ## Row Level Security
 
-RLS is enabled on all 30 tables. There are **no insert, update or delete policies**, and the `anon` and
+RLS is enabled on all 32 tables after migration 043. There are **no insert, update or delete policies**, and the `anon` and
 `authenticated` roles have only `SELECT` privileges. So nothing can be written with the browser's key: every write
 goes through the API, which uses the service-role key (it bypasses RLS) after checking the user.
 
@@ -825,6 +885,8 @@ goes through the API, which uses the service-role key (it bypasses RLS) after ch
 | site_images | images: staff read | authenticated | Every row, staff only |
 | profiles | profiles: own or staff | authenticated | Your own profile; staff read all profiles |
 | project_phases, progress_updates, financial_records, project_documents, flag_history, flag_reviews, audit_findings, system_settings | "…: staff read" | authenticated | Every row, staff only |
+| phase_materials, phase_material_entries | "phase materials: staff read", "phase material entries: staff read" (042) | authenticated | Every row, staff only; no anon grant; writes through the service-role API |
+| finance_receipt_items, phase_material_photos | corresponding "…: staff read" policies (043) | authenticated | Every row, staff only; no anon grant; writes through the service-role API / atomic RPC |
 | activity_logs | activity: admin and auditor read | authenticated | Only admins and auditors |
 | project_deletion_requests | deletion requests: staff read (027) | authenticated | Every row, staff only; anon has no grant |
 | projects, contractors, project_phases, progress_updates, financial_records, site_images, project_documents, flag_history, flag_reviews, audit_findings, system_settings, profiles | "…: pacc read" (024) | authenticated | Every row, PACC only (read only) |
@@ -850,7 +912,7 @@ suspended or deactivated) reads no project data at all: `private.contractor_comp
 
 ## File storage
 
-All eight buckets are **private**, and there are no storage policies. Only the API (service role) can read or
+All nine buckets are **private**, and there are no storage policies. Only the API (service role) can read or
 write files. It hands out signed links that expire (1 hour by default, `SIGNED_URL_TTL`).
 
 | Bucket | Holds | Size limit | File types |
@@ -863,6 +925,7 @@ write files. It hands out signed links that expire (1 hour by default, `SIGNED_U
 | `pacc-case-documents` | PACC case documents (024) | 25 MB | PDF, JPEG, PNG, WebP |
 | `progress-photos` | Reference photos of progress reports, stored as uploaded (030); shown to staff, PACC and the project's contractor | 10 MB | JPEG, PNG, WebP |
 | `finance-receipts` | Receipts of disbursements and expenses, stored as uploaded (031); shown to staff, PACC and the project's contractor, and **accepted** ones to the public (10-minute links) | 15 MB | PDF, JPEG, PNG, WebP |
+| `phase-material-photos` | Private photos attached to dated phase-material entries (043); staff only | 10 MB | JPEG, PNG, WebP |
 
 > **Drift between the files and the live database:** only `avatars` (003), `citizen-reports` and
 > `pacc-case-documents` (024), `progress-photos` (030) and `finance-receipts` (031) are created by a migration. Migrations 007 and 010 only *update* the limits of `panoramas`, `audit-evidence` and `project-documents`; no file in the
@@ -874,8 +937,7 @@ write files. It hands out signed links that expire (1 hour by default, `SIGNED_U
 
 - `033` no project delete · `034` contractor accounts removed · `035` phase points · `036` sub-activities dropped (29 November 2026).
 
-The migration files are in `database/migrations/`. They are numbered and run in number order, `001` to `032`.
-The live database's migration history lists 001–032 as applied, in that order (019 and 020 on 25 November
+The migration files are in `database/migrations/`. Migration 042 is confirmed applied to the live Supabase database; do not rerun it or modify its deployed contents. Migration 043 is the next migration to apply there. The status of 041 still needs verification, especially before deploying to another database. The live database's migration history was previously documented as listing 001–032 as applied, in that order (019 and 020 on 25 November
 2026; 021 and 022 on 27 November 2026, each before the matching API was deployed; 023, 024, 025 and 026 on 27 November
 2026 for the PACC portal; 027 on 27 November 2026 for project deletion requests and the staff-visible PACC case status; 028, the `contractor` role value, on its own on 27 November 2026; 029, contractor accounts, on 28 November 2026; 030, progress rules, on 28 November 2026 at merge time (PR #16); 031, finance liquidation, on 28 November 2026 before its merge; 032, bidding, on 28 November 2026 before its merge). On a fresh database, 023 must be applied on its own before 024, because a new enum value
 must be committed before it can be used, and 025 must be applied after 024 and before the API that closes cases is
@@ -940,3 +1002,6 @@ Rules the project follows:
 | 030 | progress_rules | Table `phase_activities` (sub-activities of a phase; name 2–120, weight > 0 and ≤ 100, accomplishment 0–100, unique per phase and sequence); `progress_updates.description` (≤ 2000) and `activity_snapshot`; table `progress_photos` (reference photos of a report); `projects.completed_at` and `completion_verified_at` (anon column grant on the latter); append-only table `completion_verifications` (`auditor` / `pacc`, `verified` / `not_yet` with a reason; a PACC row names no member); staff, PACC and contractor read policies on the three new tables (no anon grant); `completion_verified_at` appended to `v_public_projects`, `completed_at` and `completion_verified_at` to `v_project_summary`; bucket `progress-photos` (private, 10 MB, JPEG / PNG / WebP); existing Completed projects get `completed_at`, and stored overall progress above 99 % (projects and report history) becomes 99 % |
 | 031 | finance_liquidation | Table `finance_receipts` (receipts of disbursements and expenses: file, amount > 0, receipt date, description ≤ 500, status `submitted` / `accepted` / `returned`, a reason of 5–500 characters when returned, reviewer, uploader and role); trigger `finance_receipts_guard` (`private.finance_receipts_guard()`: only disbursements and expenses of the same project, submitted → accepted / returned only, an accepted receipt never changed or deleted except by cascade); staff, PACC and contractor read policies (no anon grant); bucket `finance-receipts` (private, 15 MB, PDF / JPEG / PNG / WebP). Additive only |
 | 032 | bidding | Tables `bidding_rounds` (round number unique per project, status `open` / `evaluated` / `awarded` / `failed`, opening date, ABC snapshot, notes ≤ 1000, failure reason 5–500 when failed, award bid / time / actor; at most one open-or-evaluated and one awarded round per project) and `bids` (one per contractor per round, amount > 0, eligibility `pending` / `passed` / `failed` with a note of 5–500 when failed; contractor restrict); triggers `bidding_rounds_guard` and `bids_guard` (status order, final rounds and their bids never changed, bids only while open, no pass above the ABC, evaluate only with every bid decided, award only to the unique lowest passed bid) and `projects_award_lock` (after an award the project's contractor and contract amount stay as awarded); function `public.award_bidding_round` (service role only: round awarded + project contractor and contract amount in one transaction); staff, PACC and contractor read policies (no anon grant). Additive only |
+| 041 | financial_record_order | Adds `financial_records.display_order` for the saved, shared project-wide finance record order |
+| 042 | phase_material_quantities | Adds per-phase material plans and append-only dated usage/adjustment entries; staff-read RLS and service-role-only atomic entry RPC; prevents deleting phases/materials with history |
+| 043 | receipt_material_itemization | Adds same-project receipt material lines, private site-photo metadata and bucket; staff-read RLS; adds an 8-argument service-role RPC overload while retaining the 042 overload |

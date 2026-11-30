@@ -32,7 +32,7 @@ import { reevaluate } from '../services/projectEvaluation.js';
 import { signedUrls } from '../services/storage.js';
 import { applyProgressUpdate, assertValid, changedPhases, checkPhasePlan, checkProgressUpdate } from '../services/validationRules.js';
 import { photosByPhase } from '../middleware/upload.js';
-import { HttpError, notFound, unwrap } from '../utils/httpError.js';
+import { HttpError, conflict, notFound, unwrap } from '../utils/httpError.js';
 
 export const PHOTO_BUCKET = 'progress-photos';
 const EXT = { jpeg: 'jpg', png: 'png', webp: 'webp' };
@@ -84,7 +84,15 @@ export async function replacePhases(req, res) {
   const byId = new Map(existing.map((p) => [p.id, p]));
   const keep = new Set(req.body.phases.filter((p) => p.id).map((p) => p.id));
   const remove = existing.filter((p) => !keep.has(p.id)).map((p) => p.id);
-  if (remove.length) unwrap(await adminClient.from('project_phases').delete().in('id', remove));
+  if (remove.length) {
+    const trackedMaterials = unwrap(
+      await adminClient.from('phase_materials').select('phase_id').in('phase_id', remove).limit(1),
+    );
+    if (trackedMaterials.length) {
+      throw conflict('A phase with planned materials cannot be removed. Keep it in the phase plan so its quantity history remains available.');
+    }
+    unwrap(await adminClient.from('project_phases').delete().in('id', remove));
+  }
   // Move kept phases out of the way first so re-ordering never collides on (project_id, sequence_no).
   for (const p of req.body.phases.filter((x) => x.id)) {
     unwrap(await adminClient.from('project_phases').update({ sequence_no: 100 + p.sequence_no }).eq('id', p.id));

@@ -22,6 +22,30 @@ describe('ReceiptList', () => {
     expect(html).toContain('Returned');
     expect(html).toContain('Blurred, upload a clearer copy');
   });
+  it('shows receipt images, planned-material purchase lines and a variance warning together', () => {
+    const html = renderToStaticMarkup(
+      <ReceiptList
+        receipts={[receipt({
+          mime_type: 'image/jpeg',
+          items: [{
+            id: 'item1',
+            phase_sequence_no: 2,
+            phase_name: 'Foundation',
+            material_name: 'Concrete block',
+            specification: '6-inch hollow block',
+            unit: 'pcs',
+            purchase_quantity: 10,
+            unit_price: 25,
+            line_total: 250,
+          }],
+          itemized_total: 250,
+          itemized_difference: 50,
+        })]}
+      />,
+    );
+    for (const text of ['Uploaded receipt image', 'Materials on this receipt', '2. Foundation · Concrete block', '10 pcs × ₱25.00', '₱250.00', 'Receipt amount exceeds the itemized total by ₱50.00']) expect(html).toContain(text);
+    expect(html).toContain('src="https://storage.example/x1.pdf"');
+  });
   it('read-only without handlers: no buttons at all', () => {
     const html = renderToStaticMarkup(<ReceiptList receipts={[receipt({ can_delete: true })]} canReview />);
     expect(buttons(html)).toEqual([]);

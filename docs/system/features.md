@@ -373,10 +373,18 @@ Sidebar items appear only for the roles that can use them. "All staff" = Admin, 
     phases at that date. Reports from before 035 show their description and photos as before.
   - **Completed and verified:** a Completed project shows "Completed – awaiting verification" (99 at most). Once
     verified the tab hides "Edit phase plan" and "Submit progress update" and shows the lock message.
+  - **Phase materials & quantities (042–043):** the project "Materials" tab keeps planned quantities, quantities reported
+    on receipt item lines (043), and dated installed/used entries separate. Receipt items are linked to an existing planned
+    phase material (043) and displayed beside the receipt image and Auditor review controls in the Finance tab. A subtotal
+    difference is a warning only; it does not decide the receipt or change liquidation. Personnel may attach up to
+    three private site photos to an installed/used entry (043); signed links and thumbnails are staff-only.
 - **Touches:**
   - Pages and components: `pages/dpwh/ProgressPage.jsx`, `project/ProgressTab.jsx`,
     `components/progress/ReferencePhotosInput.jsx`, `ReportPhotos.jsx` (`PhaseChanges`, `SnapshotBreakdown`);
     helpers in `lib/progress.js`.
+  - Phase materials: `pages/dpwh/project/MaterialsTab.jsx`; `GET/POST /projects/:id/materials`,
+    `POST /projects/:id/materials/:materialId/entries`; tables `phase_materials`, `phase_material_entries` (042),
+    `finance_receipt_items`, `phase_material_photos` (043); private bucket `phase-material-photos` (043).
   - API: `GET/PUT /projects/:id/phases`, `GET/POST /projects/:id/progress`, `GET /projects`.
   - Data: `project_phases` (`points`, trigger `project_phases_points`), `progress_updates` (`phase_changes`),
     `progress_photos` (`phase_id`), bucket `progress-photos`, `projects.overall_progress`.
@@ -385,7 +393,7 @@ Sidebar items appear only for the roles that can use them. "All staff" = Admin, 
 - **In the UI:** "Financial Monitoring" (`/app/finance`) and the project tab "Finance".
 - **Why:** Objective 4 — follow budgets, payments and fund use, and spot payments running ahead of the work.
 - **Who:** all staff view. Personnel add records (027: not the Admin). Admin deletes a wrong record. Receipts
-  (031): DPWH Personnel and the project's contractor upload, the Auditor accepts or returns.
+  (031): DPWH Personnel upload, the Auditor accepts or returns. PACC reads receipt records but not material itemization.
 - **What it does:**
   - **Totals:** approved budget, contract amount (with variation orders), disbursed, remaining balance, and an
     overall utilization bar.
@@ -407,14 +415,15 @@ Sidebar items appear only for the roles that can use them. "All staff" = Admin, 
       Liquidated, with the % and amount and any over-liquidation) and a **Receipts (n)** toggle ("· n awaiting
       review" when some wait). Obligations and variation orders show "Not needed" (their papers go in Documents).
     - **Receipts list:** status chip (Submitted, Accepted, Returned with the Auditor's reason), amount, receipt
-      date, description, "Uploaded by <name>" ("(Contractor)" for a contractor), and an "Open" link that opens the
-      file in a new tab (signed, one hour).
-    - **Upload receipt** (shown when the API's `permissions.can_upload_receipts` is true: DPWH Personnel, and the
-      project's contractor): file (PDF, JPEG, PNG or WebP, at most 15 MB), amount (more than 0), receipt date (not
-      in the future) and an optional description (at most 500 characters), with the reminder "Before uploading,
-      cover personal information such as names of private persons, TIN and home addresses. Accepted receipts are
-      shown to the public." The dialog checks the fields first; the API checks again (including the file's bytes)
-      and its message is shown as it comes. A new receipt is Submitted.
+      date, description, an inline receipt-image preview (or a PDF link), and an "Open" link (signed, one hour).
+      Itemized lines show the phase, planned material, purchased quantity, unit price and line total next to the
+      image and review controls. A difference from the receipt amount is flagged for review, not rejected or
+      auto-accepted. Itemization is staff-only and is not included in the public liquidation response.
+    - **Upload receipt** (DPWH Personnel): file (PDF, JPEG, PNG or WebP, at most 15 MB), amount (more than 0),
+      receipt date (not in the future) and an optional description (at most 500 characters). Optional material
+      items link purchases to existing phase plans and do not increment installed/used quantities. The reminder
+      says "Before uploading, cover personal information such as names of private persons, TIN and home addresses.
+      Accepted receipts are shown to the public." The API checks fields and file bytes; a new receipt is Submitted.
     - **Accept / Return** (the Auditor only, `permissions.can_review_receipts`) on Submitted receipts. Accepting
       asks for confirmation (an accepted receipt counts as liquidated, is public and can no longer change). Return
       asks for a reason of 5–500 characters. A returned receipt stays as history; the uploader uploads a new one.
@@ -427,7 +436,8 @@ Sidebar items appear only for the roles that can use them. "All staff" = Admin, 
   - API: `GET /finance/overview`, `GET/POST /projects/:id/finance`, `DELETE /projects/:id/finance/:recordId`;
     `POST /projects/:id/finance/:recordId/receipts`, `POST /finance/receipts/:receiptId/accept`,
     `POST /finance/receipts/:receiptId/return`, `DELETE /finance/receipts/:receiptId` (031).
-  - Data: `financial_records`, `v_project_summary`, `finance_receipts`, bucket `finance-receipts`.
+  - Data: `financial_records`, `v_project_summary`, `finance_receipts`, `finance_receipt_items`,
+    `phase_materials`, bucket `finance-receipts`.
 
 ### 360° images (project tab)
 - **In the UI:** project tab "360° images".

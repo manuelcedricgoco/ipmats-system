@@ -23,6 +23,7 @@ export function unwrap({ data, error }, { notFoundMessage, conflictMessage, fore
     if (error.code === '23503') throw badRequest(foreignKeyMessage ?? 'A referenced record does not exist.');
     if (error.code === '23514') throw badRequest('The data violates a validation rule.', error.message);
     if (error.code === '42501') throw forbidden();
+    if (error.code === '55000') throw conflict(error.message);
     // Business-rule errors raised by our own database triggers (e.g. the Project ID cannot change).
     if (error.code === 'P0001') throw badRequest(error.message);
     const err = new HttpError(500, 'Database error');

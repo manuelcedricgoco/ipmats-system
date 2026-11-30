@@ -98,6 +98,41 @@ export function ReceiptList({ receipts = [], canReview = false, onAccept, onRetu
                 <span className="text-xs text-slate-500">Receipt date {date(r.receipt_date)}</span>
               </p>
               {r.description && <p className="mt-1 break-words text-slate-700">{r.description}</p>}
+              {r.url && !isPdf(r.mime_type) && (
+                <a href={r.url} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block">
+                  <img src={r.url} alt="Uploaded receipt image" className="max-h-48 max-w-full rounded-md border border-slate-200 object-contain" />
+                </a>
+              )}
+              {r.items?.length > 0 && (
+                <div className="mt-2 rounded-md bg-slate-50 p-2.5">
+                  <p className="text-xs font-semibold text-slate-700">Materials on this receipt</p>
+                  <ul className="mt-1.5 space-y-1.5">
+                    {r.items.map((item) => (
+                      <li key={item.id} className="flex flex-wrap justify-between gap-x-3 text-xs">
+                        <span className="min-w-0 text-slate-700">
+                          {item.phase_sequence_no ? `${item.phase_sequence_no}. ` : ''}{item.phase_name || 'Phase'} · {item.material_name}
+                          {item.specification ? ` (${item.specification})` : ''}
+                          <span className="block text-slate-500">
+                            {Number(item.purchase_quantity).toLocaleString('en-PH', { maximumFractionDigits: 3 })} {item.unit} × {peso(item.unit_price)}
+                          </span>
+                        </span>
+                        <span className="shrink-0 font-medium tabular-nums text-slate-800">{peso(item.line_total)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="mt-2 flex justify-between gap-3 border-t border-slate-200 pt-2 text-xs">
+                    <span className="font-semibold text-slate-700">Itemized total</span>
+                    <span className="font-semibold tabular-nums text-slate-900">{peso(r.itemized_total)}</span>
+                  </div>
+                  {Number(r.itemized_difference) !== 0 && (
+                    <p className="mt-1 text-xs font-medium text-amber-800">
+                      {Number(r.itemized_difference) > 0
+                        ? `Receipt amount exceeds the itemized total by ${peso(Number(r.itemized_difference))}.`
+                        : `Itemized total exceeds the receipt amount by ${peso(Math.abs(Number(r.itemized_difference)))}.`}
+                    </p>
+                  )}
+                </div>
+              )}
               {r.status === 'returned' && r.review_note && (
                 <p className="mt-1 break-words rounded bg-red-50 px-2 py-1 text-xs text-red-800">
                   <span className="font-semibold">Returned{r.reviewed_by_name ? ` by ${r.reviewed_by_name}` : ''}:</span> {r.review_note}

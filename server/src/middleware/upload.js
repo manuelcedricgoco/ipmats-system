@@ -71,6 +71,27 @@ export function uploadReceipt(req, res, next) {
   });
 }
 
+/** Site photos for a dated phase material entry: up to 3 private JPEG / PNG / WebP images, 10 MB each. */
+const phaseMaterialPhotos = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * MB, files: 3 },
+  fileFilter: (_req, file, cb) => {
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) return cb(badRequest('The file is not a JPEG, PNG or WebP image.'));
+    return cb(null, true);
+  },
+}).array('photos', 3);
+export function uploadPhaseMaterialPhotos(req, res, next) {
+  phaseMaterialPhotos(req, res, (err) => {
+    if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
+      return next(badRequest('Each site photo can be at most 10 MB.', [{ field: 'photos', message: 'Each site photo can be at most 10 MB.' }]));
+    }
+    if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_COUNT') {
+      return next(badRequest('Attach at most 3 site photos.', [{ field: 'photos', message: 'Attach at most 3 site photos.' }]));
+    }
+    return next(err);
+  });
+}
+
 /** Citizen report proof: 1-3 JPEG / PNG / WebP photos up to 10 MB each (field "proof"). */
 export const uploadProof = multer({
   storage: multer.memoryStorage(),
