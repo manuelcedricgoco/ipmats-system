@@ -173,9 +173,10 @@ Anyone can also report a problem on a project to PACC, anonymously and with phot
 - **Why:** a reporter can follow up without identifying themselves.
 - **Who:** anyone with a tracking code.
 - **What it does:** the visitor types the code (upper or lower case, with or without the dash; the box formats it
-  as `XXXXX-XXXXX` and drops characters that cannot be in a code). The page then shows only the status —
-  **Received** (PACC has not looked at it yet), **Under review** (PACC opened it or attached it to a case) or
-  **Closed** — and the date it was sent. Like the report itself, the check is sent without the sign-in token.
+  as `XXXXX-XXXXX` and drops characters that cannot be in a code). The page shows the status — **Received**
+  (PACC has not looked at it yet), **Under review** (PACC opened it or attached it to a case) or **Closed** —
+  and the date it was sent. Once closed, it also shows PACC's outcome (**Valid**, **Invalid** or **Duplicate**).
+  Like the report itself, the check is sent without the sign-in token.
   At most 20 checks per hour per connection, failed ones included (HTTP 429 "Too many checks. Please try again
   later.").
 - **Touches:** `pages/public/CheckReportPage.jsx`, `lib/pacc.js` (`formatTrackingCodeInput`);

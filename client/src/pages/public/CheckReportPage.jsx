@@ -6,19 +6,41 @@ import { Alert } from '../../components/common/Feedback.jsx';
 import { Field, Input } from '../../components/common/Form.jsx';
 import { api } from '../../lib/api.js';
 import { date } from '../../lib/format.js';
-import { formatTrackingCodeInput } from '../../lib/pacc.js';
+import { formatTrackingCodeInput, REPORT_OUTCOME_LABELS } from '../../lib/pacc.js';
 
 /** What each reporter-facing status means (server: services/citizenReports.js reporterStatusLabel). */
 const STATUS_HELP = {
   Received: 'PACC has your report but has not looked at it yet.',
   'Under review': 'PACC is looking into your report.',
-  Closed: 'PACC has finished with your report.',
+  Closed: 'PACC has finished reviewing your report.',
 };
+
+export function ReportCheckResult({ result }) {
+  const outcome = result.status === 'Closed' ? REPORT_OUTCOME_LABELS[result.outcome] : null;
+  return (
+    <div role="status" className="mt-5 rounded-lg bg-slate-50 p-4 ring-1 ring-inset ring-slate-200">
+      <dl className="grid grid-cols-[110px_1fr] gap-x-3 gap-y-2 text-sm">
+        <dt className="text-slate-500">Status</dt>
+        <dd className="font-semibold text-slate-900">{result.status}</dd>
+        {outcome && (
+          <>
+            <dt className="text-slate-500">Outcome</dt>
+            <dd className="font-semibold text-slate-900">{outcome}</dd>
+          </>
+        )}
+        <dt className="text-slate-500">Sent on</dt>
+        <dd className="text-slate-900">{date(result.submitted_on)}</dd>
+      </dl>
+      {STATUS_HELP[result.status] && <p className="mt-3 text-xs text-slate-600">{STATUS_HELP[result.status]}</p>}
+    </div>
+  );
+}
 
 /**
  * PUBLIC PORTAL — "Check a report" (/report-status). The visitor types the tracking code they got after
- * reporting a problem and sees only the status and the date it was sent. The request carries no sign-in token
- * (`anonymous: true`), the code is sent in the request body (never in the URL) and it is not kept anywhere in the browser.
+ * reporting a problem and sees only its status, closed outcome and sent date. The request carries no sign-in
+ * token (`anonymous: true`), the code is sent in the request body (never in the URL) and it is not kept anywhere
+ * in the browser.
  */
 export default function CheckReportPage() {
   const [code, setCode] = useState('');
@@ -47,7 +69,7 @@ export default function CheckReportPage() {
     <div className="mx-auto max-w-xl">
       <h1 className="text-2xl font-bold tracking-tight text-slate-900">Check a report</h1>
       <p className="mb-5 mt-1 text-sm text-slate-600">
-        Enter the tracking code you received after reporting a problem on a project. Only the status of the report is shown.
+        Enter the tracking code you received after reporting a problem on a project. The outcome appears after PACC closes the report.
       </p>
       <Card>
         <CardBody>
@@ -76,15 +98,7 @@ export default function CheckReportPage() {
           </form>
 
           {result && (
-            <div role="status" className="mt-5 rounded-lg bg-slate-50 p-4 ring-1 ring-inset ring-slate-200">
-              <dl className="grid grid-cols-[110px_1fr] gap-x-3 gap-y-2 text-sm">
-                <dt className="text-slate-500">Status</dt>
-                <dd className="font-semibold text-slate-900">{result.status}</dd>
-                <dt className="text-slate-500">Sent on</dt>
-                <dd className="text-slate-900">{date(result.submitted_on)}</dd>
-              </dl>
-              {STATUS_HELP[result.status] && <p className="mt-3 text-xs text-slate-600">{STATUS_HELP[result.status]}</p>}
-            </div>
+            <ReportCheckResult result={result} />
           )}
         </CardBody>
       </Card>

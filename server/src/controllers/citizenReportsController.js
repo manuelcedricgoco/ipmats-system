@@ -2,8 +2,8 @@
  * PUBLIC citizen reports (routes/public.js). Anonymous by design: this file never looks at who is
  * calling (no account, address or headers), never writes the activity log and never logs a request.
  *   POST /api/public/projects/:id/reports  report a problem with 1-3 photos -> a tracking code
- *   POST /api/public/reports/status        { code } -> status label and date for that code (the code is in the
- *                                          body, never in the URL, so it is not in any request log)
+ *   POST /api/public/reports/status        { code } -> status, closed outcome and date for that code (the code
+ *                                          is in the body, never in the URL, so it is not in any request log)
  * The tracking code is stored only as a keyed hash; the code itself is shown once and never logged.
  */
 import crypto from 'node:crypto';
@@ -96,9 +96,15 @@ export async function submitReport(req, res) {
 export async function reportStatus(req, res) {
   res.set('Cache-Control', 'no-store'); // also on the 404 and 503 below
   const hash = hashTrackingCode(req.body.code, env.supabaseServiceKey);
-  const { data, error } = await adminClient.from('citizen_reports').select('status, submitted_on').eq('tracking_hash', hash).maybeSingle();
+  const { data, error } = await adminClient.from('citizen_reports').select('status, outcome, submitted_on').eq('tracking_hash', hash).maybeSingle();
   // A plain 503 (not a 500): the error handler logs nothing about this request.
   if (error) throw new HttpError(503, 'We could not check this report right now. Please try again later.');
   if (!data) throw notFound('Report not found.');
-  res.json({ data: { status: reporterStatusLabel(data.status), submitted_on: data.submitted_on } });
+  res.json({
+    data: {
+      status: reporterStatusLabel(data.status),
+      outcome: data.status === 'closed' ? data.outcome : null,
+      submitted_on: data.submitted_on,
+    },
+  });
 }
