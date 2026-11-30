@@ -255,7 +255,7 @@ export default function RegisterPage() {
               <p className="mt-2 text-xs text-slate-600">Your profile photo is added after approval.</p>
               {photoError && <p className="mt-2 text-xs font-medium text-red-700">{photoError}</p>}
             </div>
-            <Field label="Government ID image" required hint="Required for all account types · JPEG, PNG or WebP · up to 10 MB. Kept private for Admin review. PaddleOCR checks the name locally in the Admin's browser; it cannot authenticate an ID." className="sm:col-span-2">
+            <Field label="Government ID image" required hint="Required for all account types · JPEG, PNG or WebP · up to 10 MB. Kept private for Admin review. The Admin may ask Google's Gemini API to check that the name on the ID matches; it cannot authenticate an ID." className="sm:col-span-2">
               {(a) => <div>
                 <input {...a} id={a.id} ref={identityFileRef} type="file" accept="image/jpeg,image/png,image/webp" onChange={selectIdentityDocument} className="sr-only" />
                 <input ref={identityCameraRef} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={selectIdentityDocument} className="sr-only" />

@@ -62,9 +62,9 @@ describe('contractor and account validation', () => {
   it('approval can only grant staff roles', () => {
     assert.equal(userApprove.safeParse({ role: 'auditor' }).success, true);
     assert.equal(userApprove.safeParse({ role: 'public' }).success, false);
-    assert.equal(userApprove.safeParse({ role: 'dpwh_personnel', identity_screening: 'name_match' }).success, true);
-    assert.equal(userApprove.safeParse({ role: 'auditor', identity_screening: 'name_mismatch', verification_override: true }).success, true);
-    assert.equal(userApprove.safeParse({ role: 'auditor', identity_screening: 'likely_valid' }).success, false);
+    assert.equal(userApprove.safeParse({ role: 'dpwh_personnel', screening_token: 'abc.def' }).success, true);
+    assert.equal(userApprove.safeParse({ role: 'auditor', override_reason: 'Checked the ID with the office' }).success, true);
+    assert.equal(userApprove.safeParse({ role: 'auditor', override_reason: 'x'.repeat(501) }).success, false);
   });
 });
 

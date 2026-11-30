@@ -1,0 +1,160 @@
+/**
+ * Gemini ID check for staff/PACC access requests (replaces the old in-browser PaddleOCR check).
+ *
+ * The Admin asks for it on one request at a time. The server reads the private ID image from storage,
+ * sends only the image to the Gemini API (never the applicant's name or email), and compares the names
+ * Gemini read with the applicant's name here. The browser receives a status and a summary only: never
+ * the text read from the ID. Nothing is stored. A name match does not prove the ID is authentic.
+ *
+ * The result comes with a short-lived signed token. Approval trusts the status inside a valid token,
+ * never a status sent by the browser.
+ */
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import { env } from '../config/env.js';
+import { adminClient } from '../config/supabase.js';
+import { HttpError } from '../utils/httpError.js';
+
+const BUCKET = 'identity-verifications';
+const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
+const TOKEN_TTL_MS = 30 * 60_000;
+export const SCREENING_STATUSES = ['name_match', 'name_mismatch', 'needs_review'];
+
+const PROMPT = [
+  'You help a government System Administrator review an account application.',
+  'The image should be a government-issued identity card or document.',
+  'Read only what is printed on it; never guess text that is hidden, cut off or blurred.',
+  'Return JSON with:',
+  '- readable: true only if the printed text can be read clearly;',
+  '- is_identity_document: true only if the image is an identity card or identity document;',
+  '- names: every full name of a person printed on the document, exactly as printed.',
+].join('\n');
+
+const RESPONSE_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    readable: { type: 'BOOLEAN' },
+    is_identity_document: { type: 'BOOLEAN' },
+    names: { type: 'ARRAY', items: { type: 'STRING' } },
+  },
+  required: ['readable', 'is_identity_document', 'names'],
+};
+
+function normalize(value) {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, ' ')
+    .trim();
+}
+
+/** Compare the names Gemini read with the applicant's name. The result never contains the names read. */
+export function summarizeIdentityReading(reading, applicantName) {
+  const names = (Array.isArray(reading?.names) ? reading.names : []).filter((n) => typeof n === 'string' && n.trim());
+  const expected = [...new Set(normalize(applicantName).split(' ').filter((part) => part.length > 1))];
+
+  if (expected.length < 2) {
+    return { status: 'needs_review', summary: 'The applicant name is too short to compare. Review the ID image manually.' };
+  }
+  if (reading?.readable !== true || names.length === 0) {
+    return { status: 'needs_review', summary: 'Gemini could not read a name on the ID clearly. Review the image manually.' };
+  }
+  if (reading?.is_identity_document !== true) {
+    return { status: 'needs_review', summary: 'Gemini could not confirm that the image is an identity document. Review the image manually.' };
+  }
+
+  const best = Math.max(...names.map((name) => {
+    const words = ` ${normalize(name)} `;
+    return expected.filter((part) => words.includes(` ${part} `)).length;
+  }));
+  const required = Math.max(2, Math.ceil(expected.length * 0.65));
+  if (best >= required) {
+    return {
+      status: 'name_match',
+      summary: `The applicant name appears to match the name on the ID (${best} of ${expected.length} name parts found). This does not verify ID authenticity.`,
+    };
+  }
+  return {
+    status: 'name_mismatch',
+    summary: `The applicant name was not sufficiently matched on the ID (${best} of ${expected.length} name parts found). Review the image manually; the reading can be wrong.`,
+  };
+}
+
+const unavailable = (message) => new HttpError(503, message);
+
+/** Send one image to Gemini and return its structured reading. */
+export async function readIdentityDocument(image, { mimeType = 'image/webp', apiKey = env.geminiApiKey, model = env.geminiModel, fetchImpl = fetch } = {}) {
+  if (!apiKey) throw unavailable('The Gemini ID check is not set up on the server (GEMINI_API_KEY). Review the ID image manually.');
+  let response;
+  try {
+    response = await fetchImpl(`${GEMINI_URL}/${encodeURIComponent(model)}:generateContent`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
+      signal: AbortSignal.timeout(45_000),
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ inline_data: { mime_type: mimeType, data: Buffer.from(image).toString('base64') } }, { text: PROMPT }] }],
+        generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema: RESPONSE_SCHEMA },
+      }),
+    });
+  } catch (cause) {
+    console.error('[identity-screening] Gemini request failed', cause?.name || cause);
+    throw unavailable('Gemini could not be reached. Try again later or review the ID image manually.');
+  }
+
+  if (response.status === 429) throw unavailable('The free Gemini quota is used up for now. Try again later or review the ID image manually.');
+  if (!response.ok) {
+    console.error('[identity-screening] Gemini answered', response.status);
+    throw unavailable('The Gemini ID check failed. Try again later or review the ID image manually.');
+  }
+
+  const body = await response.json().catch(() => null);
+  const text = body?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
+  try {
+    return JSON.parse(text);
+  } catch {
+    // Blocked or empty answers have no JSON: the Admin reviews the image.
+    return { readable: false, is_identity_document: false, names: [] };
+  }
+}
+
+/** Read the stored ID image and compare it with the applicant's name. */
+export async function screenIdentityDocument(path, applicantName, { download = downloadIdentityDocument, read = readIdentityDocument } = {}) {
+  const image = await download(path);
+  return summarizeIdentityReading(await read(image), applicantName);
+}
+
+async function downloadIdentityDocument(path) {
+  const { data, error } = await adminClient.storage.from(BUCKET).download(path);
+  if (error || !data) throw new HttpError(404, 'The ID image could not be loaded. Reopen the request and try again.');
+  return Buffer.from(await data.arrayBuffer());
+}
+
+function tokenKey(secret) {
+  return createHmac('sha256', 'ipmats-identity-screening').update(secret || '').digest();
+}
+
+const sign = (payload, secret) => createHmac('sha256', tokenKey(secret)).update(payload).digest('base64url');
+
+/** A token binding the check result to this applicant and this ID image, valid for 30 minutes. */
+export function signScreening({ userId, path, status }, { secret = env.supabaseServiceKey, now = Date.now() } = {}) {
+  const payload = Buffer.from(JSON.stringify({ u: userId, p: path, s: status, e: now + TOKEN_TTL_MS })).toString('base64url');
+  return `${payload}.${sign(payload, secret)}`;
+}
+
+/** The status in a valid token for this applicant and image, or 'not_run'. */
+export function verifyScreening(token, { userId, path }, { secret = env.supabaseServiceKey, now = Date.now() } = {}) {
+  if (typeof token !== 'string' || !secret) return 'not_run';
+  const [payload, signature] = token.split('.');
+  if (!payload || !signature) return 'not_run';
+  const expected = Buffer.from(sign(payload, secret));
+  const given = Buffer.from(signature);
+  if (expected.length !== given.length || !timingSafeEqual(expected, given)) return 'not_run';
+  let data;
+  try {
+    data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+  } catch {
+    return 'not_run';
+  }
+  if (data.u !== userId || data.p !== path || !(data.e > now) || !SCREENING_STATUSES.includes(data.s)) return 'not_run';
+  return data.s;
+}

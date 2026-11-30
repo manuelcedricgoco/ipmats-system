@@ -170,10 +170,10 @@ cases.
 | Upload its own required ID image | Read any other account's ID image |
 
 **Who approves:** only the System Administrator, on the **User Management** page. The admin can:
-- See the applicant information and private ID image before approving or declining. PaddleOCR.js can compare the
-  ID text with the registered name locally in the Admin browser; its result is advisory and cannot prove ID
-  authenticity. The OCR result and extracted text are not saved. Production approval requires an ID image and a
-  name match; a manual override is available only in development.
+- See the applicant information and private ID image before approving or declining. On request, the API sends
+  the image (only the image) to the Google Gemini API and compares the names it reads with the registered name;
+  the result is advisory and cannot prove ID authenticity. The text read and the result are not saved. Approval
+  requires an ID image, and either a name match from that check or an override reason that is logged.
 - **Approve** — grants a role (which may differ from the one requested) and may set the office and position.
   `approval_status` becomes `approved` and the account becomes active. Approving as Contractor uses the company
   asked for at sign-up unless the admin chooses another; User Management shows the requested company, the typed

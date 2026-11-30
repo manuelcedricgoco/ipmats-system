@@ -5,7 +5,7 @@ import Button from '../../components/common/Button.jsx';
 import { Card, PageHeader } from '../../components/common/Card.jsx';
 import ConfirmDialog from '../../components/common/ConfirmDialog.jsx';
 import { Alert, ErrorState, PageLoader } from '../../components/common/Feedback.jsx';
-import { Checkbox, Field, Input, Select, Textarea, fieldErrors, PasswordInput } from '../../components/common/Form.jsx';
+import { Field, Input, Select, Textarea, fieldErrors, PasswordInput } from '../../components/common/Form.jsx';
 import Modal from '../../components/common/Modal.jsx';
 import Pagination from '../../components/common/Pagination.jsx';
 import RowActions from '../../components/common/RowActions.jsx';
@@ -132,7 +132,7 @@ export default function UsersPage() {
                             View submitted ID{u.verification_document_uploaded_at ? ` · ${dateTime(u.verification_document_uploaded_at)}` : ''}
                           </a>
                         ) : <span className="mt-1 block font-medium text-amber-700">ID not uploaded</span>}
-                        <span className="mt-2 block text-slate-500">Local PaddleOCR name check is available when reviewing this request.</span>
+                        <span className="mt-2 block text-slate-500">A Gemini ID name check is available when reviewing this request.</span>
                         </>
                       )}
                     </td>
@@ -334,13 +334,13 @@ function ApproveModal({ user, run, onRefresh, refreshing, onClose, onSaved }) {
   const [form, setForm] = useState({});
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState(null);
-  const [override, setOverride] = useState(false);
+  const [overrideReason, setOverrideReason] = useState('');
   const [screening, setScreening] = useState(null);
   useEffect(() => {
     if (user) {
       setForm({ role: user.requested_role || 'dpwh_personnel', agency_id: user.agency_id || '', position: user.position || '' });
       setErr(null);
-      setOverride(false);
+      setOverrideReason('');
       setScreening(null);
     }
   }, [user]);
@@ -352,8 +352,8 @@ function ApproveModal({ user, run, onRefresh, refreshing, onClose, onSaved }) {
     try {
       await run(user.id, () => api.post(`/users/${user.id}/approve`, {
         ...userAccountPayload(form),
-        verification_override: override,
-        identity_screening: screening?.status || 'not_run',
+        ...(screening?.token ? { screening_token: screening.token } : {}),
+        ...(needsOverride ? { override_reason: overrideReason.trim() } : {}),
       }));
       toast.success(`${user.full_name || user.email} approved as ${ROLE_LABELS[form.role]}.`);
       onSaved();
@@ -369,7 +369,7 @@ function ApproveModal({ user, run, onRefresh, refreshing, onClose, onSaved }) {
       onClose={onClose}
       title="Approve access request"
       description={user ? `${user.full_name || ''} · ${user.email}` : ''}
-      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" form="approve-form" icon={Check} loading={saving} disabled={Boolean(needsOverride && (!import.meta.env.DEV || !override))}>Approve and grant access</Button></>}
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" form="approve-form" icon={Check} loading={saving} disabled={Boolean(needsOverride && overrideReason.trim().length < 5)}>Approve and grant access</Button></>}
     >
       <form id="approve-form" onSubmit={submit} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {err && (!err.details || err.details.some((d) => !SHOWN_FIELDS.includes(d.field))) && <Alert tone="error" className="sm:col-span-2">{err.message}</Alert>}
@@ -385,8 +385,13 @@ function ApproveModal({ user, run, onRefresh, refreshing, onClose, onSaved }) {
             {['dpwh_personnel', 'auditor', 'pacc'].includes(user.requested_role) && (
               <>
               <IdentityDocumentReview user={user} onScreened={setScreening} />
-              {needsOverride && import.meta.env.DEV && <Checkbox checked={override} onChange={(event) => setOverride(event.target.checked)} label="Development testing: I reviewed the ID and approve despite the OCR result." description="This manual override is accepted only by the development server." />}
-              {needsOverride && !import.meta.env.DEV && <p className="mt-2 text-xs font-semibold text-amber-800">The name did not match or OCR needs review. Approval is disabled; verify the image and correct the registration details, or decline the request.</p>}
+              {needsOverride && (
+                <div className="mt-3">
+                  <Field label="Override reason" required hint={screening ? 'Gemini did not confirm a name match. Explain how you verified this ID (5–500 characters). It is saved in the activity log.' : 'Run the Gemini check, or explain how you verified this ID without it (5–500 characters). It is saved in the activity log.'}>
+                    {(a) => <Textarea {...a} value={overrideReason} onChange={(event) => setOverrideReason(event.target.value)} maxLength={500} rows={2} placeholder="e.g. Checked the ID in person and confirmed with the DEO" />}
+                  </Field>
+                </div>
+              )}
               </>
             )}
           </div>
@@ -485,15 +490,11 @@ function IdentityDocumentReview({ user, onScreened }) {
     setScreening(null);
     onScreened?.(null);
     try {
-      const { screenIdentityDocument } = await import('../../lib/identityOcr.js');
-      const result = await screenIdentityDocument(user.verification_document_url, user.full_name);
-      setScreening(result);
-      onScreened?.(result);
+      const { data } = await api.post(`/users/${user.id}/identity-screening`);
+      setScreening(data);
+      onScreened?.(data);
     } catch (cause) {
-      setError(cause.message || 'PaddleOCR could not check this image. Review it manually.');
-      const result = { status: 'needs_review', summary: 'Local OCR check was unavailable. Review the image manually.' };
-      setScreening(result);
-      onScreened?.(result);
+      setError(cause.message || 'The Gemini ID check failed. Review the image manually.');
     } finally {
       setBusy(false);
     }
@@ -508,14 +509,14 @@ function IdentityDocumentReview({ user, onScreened }) {
         </a>
       ) : <p className="font-semibold text-amber-700">No ID image submitted. Approval is blocked until it is uploaded.</p>}
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-        <p className="font-semibold text-slate-800">PaddleOCR local name check</p>
+        <p className="font-semibold text-slate-800">Gemini ID name check</p>
         <Button type="button" size="sm" variant="secondary" loading={busy} disabled={!user.verification_document_url || busy} onClick={runScreening}>
-          {screening ? 'Run check again' : 'Check ID text'}
+          {screening ? 'Check again' : 'Check ID with Gemini'}
         </Button>
       </div>
       {error && <p className="mt-2 text-red-700">{error}</p>}
       {screening && <p className={`mt-2 font-medium ${screening.status === 'name_match' ? 'text-emerald-700' : screening.status === 'name_mismatch' ? 'text-red-700' : 'text-amber-700'}`}>{screening.summary}</p>}
-      {!screening && <p className="mt-2 text-slate-600">Runs in this browser. The ID image and extracted text are not sent to an OCR server or saved as OCR data. The first check downloads PaddleOCR's model assets.</p>}
+      {!screening && <p className="mt-2 text-slate-600">Runs only when you press the button. The server sends this ID image (not the applicant&rsquo;s name or email) to Google&rsquo;s Gemini API on its free tier, where Google may use it to improve its products. Only the result is shown here; the text read from the ID is not shown or saved.</p>}
       <p className="mt-1 text-slate-500">A name match does not prove ID authenticity. Verify the image and office details before deciding.</p>
     </div>
   );

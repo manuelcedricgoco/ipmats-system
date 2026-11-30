@@ -86,9 +86,10 @@ const COPY = {
       title: 'Administrator User Guide',
       intro: 'System Administrators manage accounts and system settings. They can review project data and delete wrong records, but they do not create or edit projects.',
       sections: [
-        ['Review access requests', ['Open User Management → Access requests.', 'Review the government-ID image and the requested role.', 'Approve or reject the request. PACC, DPWH Personnel and Auditor requests require an uploaded ID.']],
+        ['Review access requests', ['Open User Management → Access requests.', 'Press Approve or Reject to see the government-ID image and the requested role.', 'Approve or reject the request. PACC, DPWH Personnel and Auditor requests require an uploaded ID.']],
+        ['Check an ID with Gemini', ['In the Approve or Reject window, press Check ID with Gemini. The server sends only the ID image to Google’s Gemini API (free tier, where Google may use it to improve its products).', 'The result is a name match, a name mismatch, or needs review. It compares the name only and does not prove the ID is authentic. The text read from the ID is not shown or saved.', 'Without a name match, or when Gemini is unavailable or out of free quota, you can still approve after checking the ID yourself: type an override reason. It is saved in the activity log.']],
         ['Create and manage accounts', ['Use Create account or the role tabs: Personnel, Admin, PACC and Auditor.', 'Edit details or role, suspend or reactivate an account, and delete it when permitted.', 'Administrators cannot deactivate themselves or remove their own Administrator role. PACC has a final-active-member protection.']],
-        ['PACC accounts', ['PACC accounts can be created or changed in User Management.', 'PACC members can also add, suspend or reactivate other PACC members from PACC Members.', 'PACC Investigators can also register and request approval.']],
+        ['PACC accounts', ['PACC accounts can be created or changed in User Management.', 'PACC Investigators can also register. Their requests appear in Access requests, need an uploaded ID, and can only be approved as PACC or rejected.', 'PACC members can also add, suspend or reactivate other PACC members from PACC Members.', 'The PACC activity log is private to PACC. Administrators cannot open it.']],
         ['Configure flag rules', ['Open System Settings.', 'Review and save schedule, photo, GPS and financial thresholds.', 'Saving rechecks every project immediately and may change its flag.']],
         ['Manage report signatories', ['Set Checked by and Approved by names and titles in System Settings.', 'Leave fields blank if wet signatures should be used. Prepared by is the person who generates or downloads the report.']],
       ],
@@ -98,9 +99,10 @@ const COPY = {
       title: 'Gabay ng Administrator',
       intro: 'Pinamamahalaan ng System Administrator ang account at system settings. Maaari nitong tingnan ang project data at mag-delete ng maling record, pero hindi ito gumagawa o nag-e-edit ng proyekto.',
       sections: [
-        ['Pagrepaso ng access requests', ['Buksan ang User Management → Access requests.', 'Suriin ang government-ID image at requested role.', 'I-apruba o tanggihan ang request. Kailangan ng uploaded ID para sa PACC, DPWH Personnel at Auditor.']],
+        ['Pagrepaso ng access requests', ['Buksan ang User Management → Access requests.', 'Pindutin ang Approve o Reject para makita ang government-ID image at requested role.', 'I-apruba o tanggihan ang request. Kailangan ng uploaded ID para sa PACC, DPWH Personnel at Auditor.']],
+        ['Pag-check ng ID gamit ang Gemini', ['Sa Approve o Reject window, pindutin ang Check ID with Gemini. Ang ID image lang ang ipinapadala ng server sa Gemini API ng Google (free tier, kung saan maaaring gamitin ito ng Google para pagbutihin ang produkto nito).', 'Ang resulta ay name match, name mismatch o needs review. Pangalan lang ang kinukumpara at hindi nito napapatunayan na tunay ang ID. Hindi ipinapakita o sine-save ang text na nabasa sa ID.', 'Kapag walang name match, o kapag hindi available o ubos na ang free quota ng Gemini, maaari pa ring i-apruba matapos mong suriin ang ID: maglagay ng override reason. Naitatala ito sa activity log.']],
         ['Pag-create at pamamahala ng account', ['Gamitin ang Create account o ang role tabs: Personnel, Admin, PACC at Auditor.', 'I-edit ang detalye o role, i-suspend o i-reactivate ang account, at i-delete kung pinahihintulutan.', 'Hindi maaaring i-deactivate ng Administrator ang sarili o alisin ang sariling Administrator role. May protection para sa huling active PACC member.']],
-        ['Mga PACC account', ['Maaaring gawin o baguhin ang PACC account sa User Management.', 'Maaaring magdagdag, mag-suspend o mag-reactivate ng ibang PACC member ang PACC Members page.', 'Maaaring mag-register ang PACC Investigator at mag-request ng approval.']],
+        ['Mga PACC account', ['Maaaring gawin o baguhin ang PACC account sa User Management.', 'Maaari ring mag-register ang PACC Investigator. Lalabas ang request sa Access requests, kailangan ng uploaded ID, at maaari lang itong i-apruba bilang PACC o tanggihan.', 'Maaaring magdagdag, mag-suspend o mag-reactivate ng ibang PACC member ang PACC Members page.', 'Pribado sa PACC ang PACC activity log. Hindi ito mabubuksan ng Administrator.']],
         ['Pag-configure ng flag rules', ['Buksan ang System Settings.', 'Repasuhin at i-save ang schedule, photo, GPS at financial thresholds.', 'Kapag nag-save, muli itong magsusuri sa lahat ng proyekto at maaaring magbago ang flag.']],
         ['Pamamahala ng report signatories', ['I-set ang Checked by at Approved by na pangalan at titulo sa System Settings.', 'Iwanang blangko ang field kung wet signature ang gagamitin. Ang Prepared by ay ang taong gumagawa o nag-download ng report.']],
       ],
@@ -133,6 +135,9 @@ const COPY = {
     },
   },
 };
+
+/** Anchor of a guide section; the "On this page" links are built from the same section list. */
+const guideSectionId = (index) => `guide-section-${index + 1}`;
 
 export default function UserGuidePage({ role = 'public' }) {
   const { role: activeRole } = useAuth();
@@ -168,9 +173,19 @@ export default function UserGuidePage({ role = 'public' }) {
           </div>
         }
       />
+      <nav aria-label={language === 'tl' ? 'Mga bahagi ng gabay' : 'Guide sections'} className="mb-4 rounded-lg border border-slate-200 bg-white p-4">
+        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{language === 'tl' ? 'Nasa pahinang ito' : 'On this page'}</p>
+        <ol className="mt-2 flex flex-wrap gap-2">
+          {copy.sections.map(([title], index) => (
+            <li key={title}>
+              <a href={`#${guideSectionId(index)}`} className="inline-block rounded-md bg-slate-100 px-2.5 py-1 text-sm font-medium text-brand-800 hover:bg-brand-50 hover:underline">{title}</a>
+            </li>
+          ))}
+        </ol>
+      </nav>
       <div className="grid gap-4">
-        {copy.sections.map(([title, steps]) => (
-          <Card key={title}>
+        {copy.sections.map(([title, steps], index) => (
+          <Card key={title} id={guideSectionId(index)} className="scroll-mt-20">
             <CardBody>
               <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
                 <BookOpenCheck className="h-5 w-5 text-brand-700" aria-hidden />

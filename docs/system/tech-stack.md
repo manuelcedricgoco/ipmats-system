@@ -72,7 +72,7 @@ flowchart LR
 | Validation | zod | ^3.23.8 | 3.25.76 | Checks every request body before it reaches the database |
 | Security headers | helmet | ^8.0.0 | 8.3.0 | Standard HTTP security headers |
 | CORS | cors | ^2.8.5 | 2.8.6 | Lets only the configured web-app origins call the API |
-| Rate limit | express-rate-limit | ^7.4.1 | 7.5.1 | Four limiters (`middleware/rateLimits.js`): 600/min per IP before sign-in, 300/min per account, 20 uploads and 30 report downloads per 10 min per account. The client IP depends on `TRUST_PROXY` (proxy hop count) |
+| Rate limit | express-rate-limit | ^7.4.1 | 7.5.1 | Five limiters (`middleware/rateLimits.js`): 600/min per IP before sign-in, 300/min per account, 20 uploads, 30 report downloads and 15 Gemini ID checks per 10 min per account. The client IP depends on `TRUST_PROXY` (proxy hop count) |
 | File uploads | multer | ^1.4.5-lts.1 | 1.4.5-lts.2 | Receives photos, evidence and documents in memory, with size and type limits |
 | Image processing | sharp | 0.35.5 | 0.35.5 | Reads width and height (2:1 panorama check); stores a smaller copy of very large panoramas; profile photos; perceptual hash for near-duplicate detection. Pinned exactly; upgraded from 0.33.5 for libvips security fixes |
 | Image file check | own code (`services/imageFormat.js`) | — | — | Checks the first bytes of every uploaded image so only real JPEG, PNG or WebP files reach sharp and exifr |
@@ -81,6 +81,7 @@ flowchart LR
 | PDF reports | pdfkit | ^0.15.2 | 0.15.2 | Builds the three visual PDF reports, charts drawn as vector shapes (no chart library); Excel/CSV exports were removed |
 | Scheduler | node-cron | ^3.0.3 | 3.0.3 | Daily flag check at 01:15, Asia/Manila |
 | Configuration | dotenv | ^16.4.5 | 16.6.1 | Loads `server/.env` |
+| ID name check | Google Gemini API (REST, `generativelanguage.googleapis.com`, no SDK) | `gemini-3.5-flash-lite` | — | Reads the name on an applicant's government ID when the Admin asks (`services/identityScreening.js`). Free tier; `GEMINI_API_KEY` server only. Replaced the in-browser PaddleOCR.js check |
 
 ## Database and hosting
 

@@ -120,8 +120,10 @@ export const userApprove = z.object({
   role: z.enum(ADMIN_ACCOUNT_ROLES),
   agency_id: nullable(z.coerce.number().int().positive()),
   position: nullable(text(120)),
-  verification_override: z.boolean().optional(),
-  identity_screening: z.enum(['name_match', 'name_mismatch', 'needs_review', 'not_run']).optional(),
+  /** Signed result of POST /users/:id/identity-screening; the server reads the status from it. */
+  screening_token: z.string().max(2000).optional(),
+  /** Required when the Gemini ID check did not confirm a name match (checked by the controller). */
+  override_reason: nullable(text(500)),
 });
 export const userReject = z.object({ note: nullable(text(500)) });
 /** Suspending an account always needs a reason (kept on the profile and in the activity log). */

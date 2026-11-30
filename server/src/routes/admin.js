@@ -2,7 +2,7 @@ import { Router } from 'express';
 import * as users from '../controllers/usersController.js';
 import { requireAuth } from '../middleware/auth.js';
 import { requireApproved, requireRole, requireWriteAccess, ROLES } from '../middleware/role.js';
-import { uploadLimiter } from '../middleware/rateLimits.js';
+import { identityScreeningLimiter, uploadLimiter } from '../middleware/rateLimits.js';
 import { uploadAvatar, uploadIdentityDocument } from '../middleware/upload.js';
 import { validate } from '../middleware/validate.js';
 import { asyncHandler as h } from '../utils/asyncHandler.js';
@@ -29,6 +29,7 @@ r.delete('/me/avatar', requireAuth, requireWriteAccess, h(users.deleteMyAvatar))
 r.get('/users', admin, requireWriteAccess, h(users.listUsers));
 r.post('/users', admin, requireWriteAccess, validate(s.userCreate), h(users.createUser));
 r.patch('/users/:userId', admin, requireWriteAccess, validate(s.userUpdate), h(users.updateUser));
+r.post('/users/:userId/identity-screening', admin, identityScreeningLimiter, requireWriteAccess, h(users.screenIdentity));
 r.post('/users/:userId/approve', admin, requireWriteAccess, validate(s.userApprove), h(users.approveUser));
 r.post('/users/:userId/reject', admin, requireWriteAccess, validate(s.userReject), h(users.rejectUser));
 r.delete('/users/:userId', requireAuth, admin, requireWriteAccess, h(users.deleteUser));

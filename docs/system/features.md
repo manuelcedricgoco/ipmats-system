@@ -598,10 +598,13 @@ Sidebar items appear only for the roles that can use them. "All staff" = Admin, 
 - **Who:** Admin only.
 - **What it does:**
   - **Requests:** review the applicant's name, email, requested role, office, position and submitted private ID
-    image before approval or rejection. The Admin can run PaddleOCR locally in the browser to compare the ID text
-    with the applicant's name. The OCR result is advisory and not saved; inspect the image because a name match
-    cannot prove that an ID is authentic. Approval requires a stored ID and a name match in production. A
-    development build offers a logged manual override. PACC applications can only be approved as PACC.
+    image before approval or rejection. The Admin can press **Check ID with Gemini**: the API sends only the
+    image to the Google Gemini API (free tier, `gemini-3.5-flash-lite`) and compares the names it reads with the
+    applicant's name on the server. The result (name match, name mismatch or needs review) is advisory and not
+    saved, and the text read from the ID never reaches the browser; inspect the image because a name match cannot
+    prove that an ID is authentic. Approval requires a stored ID. Without a name match from a check made in the
+    last 30 minutes (or when Gemini is unavailable), the Admin must type an override reason, which is written to
+    the activity log. PACC applications can be approved only as PACC, or rejected.
   - **Accounts:** create an account directly, or edit its name, role, office and position. The role list has
     the staff roles and PACC (contractor accounts were removed in 034). Admins can list and manage PACC account
     profiles and access here; PACC's operational activity log is not shown to Admins.
@@ -615,10 +618,12 @@ Sidebar items appear only for the roles that can use them. "All staff" = Admin, 
     Images are stored in the private `identity-verifications` bucket, with short-lived links shown only to Admins
     reviewing pending applications. Registration fixes DPWH applicants to Engineer and limits their office list to
     DPWH District Engineering and Field Offices; Auditor is fixed to Commission on Audit / Auditor; PACC is fixed
-    to National Government Offices / Investigator. PaddleOCR.js browser inference uses the uploaded image in memory; only Paddle's model/runtime assets
-    are downloaded from its host.
+    to National Government Offices / Investigator. The Gemini check runs only on the Admin's request
+    (`POST /users/:userId/identity-screening`, 15 checks per 10 minutes per Admin). On the free tier Google may use
+    the submitted image to improve its products.
 - **Touches:** `pages/admin/UsersPage.jsx`; `GET/POST /users`, `PATCH/DELETE /users/:userId`,
-  `POST /users/:userId/approve|reject|suspend|unsuspend`; `profiles`, Supabase Auth users.
+  `POST /users/:userId/identity-screening|approve|reject|suspend|unsuspend`; `services/identityScreening.js`;
+  `profiles`, Supabase Auth users.
 
 ### Activity Logs
 - **In the UI:** "Activity Logs" (`/app/activity`).
