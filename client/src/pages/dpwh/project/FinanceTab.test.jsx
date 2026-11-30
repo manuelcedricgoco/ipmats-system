@@ -33,8 +33,8 @@ const records = [
   },
   { id: 'f2', record_type: 'obligation', amount: 500, record_date: '2026-09-01', reference_no: 'OB-1', receipts: [], liquidation: null },
 ];
-const setup = (permissions, byPhase = []) => {
-  outlet.current = { project, reloadProject: () => {}, canEdit: false, canDelete: false };
+const setup = (permissions, byPhase = [], canEdit = false) => {
+  outlet.current = { project, reloadProject: () => {}, canEdit, canDelete: false };
   apiData.current = { '/projects/pr1/finance': { records, summary, by_phase: byPhase, liquidation, permissions } };
 };
 
@@ -55,6 +55,14 @@ describe('Finance tab liquidation (031)', () => {
     const html = renderToStaticMarkup(<FinanceTab />);
     expect(html.match(/Whole project \/ not phase-specific/g)).toHaveLength(3);
     expect(html).toContain('bg-amber-50 text-amber-950');
+  });
+
+  it('shows drag handles to DPWH Personnel when the type filter is clear', () => {
+    setup({ can_upload_receipts: true, can_review_receipts: false }, [], true);
+    const html = renderToStaticMarkup(<FinanceTab />);
+
+    expect(html).toContain('draggable="true"');
+    expect(html).toContain('aria-label="Drag to reorder financial record DV-1"');
   });
 });
 

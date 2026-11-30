@@ -40,6 +40,7 @@ const receiptReviewers = (req, _res, next) => {
 r.get('/finance/overview', requireAuth, staff, h(c.financeOverview));
 r.get('/projects/:id/finance', requireAuth, requireRole(STAFF), h(c.listFinance));
 r.post('/projects/:id/finance', requireAuth, editors, requireWriteAccess, validate(s.financialRecord), h(c.addFinancialRecord));
+r.patch('/projects/:id/finance/order', requireAuth, editors, requireWriteAccess, validate(s.financialRecordOrder), h(c.reorderFinancialRecords));
 r.delete('/projects/:id/finance/:recordId', requireAuth, requireRole(ROLES.ADMIN), requireWriteAccess, h(c.deleteFinancialRecord));
 
 r.post(

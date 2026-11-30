@@ -5,7 +5,7 @@ import { financeByPhase } from '../controllers/financeController.js';
 import { COMPRESS_ABOVE_BYTES, MAX_WIDTH, compressPanorama } from '../controllers/imagesController.js';
 import { DEFAULT_RULES } from '../services/flagDetection.js';
 import { changedFields } from '../services/activityLog.js';
-import { documentUpload, financialRecord, findingAction, findingCreate, flagRulesUpdate, publicToggle } from '../routes/schemas.js';
+import { documentUpload, financialRecord, financialRecordOrder, findingAction, findingCreate, flagRulesUpdate, publicToggle } from '../routes/schemas.js';
 
 const PH1 = '11111111-1111-4111-8111-111111111111';
 const PH2 = '22222222-2222-4222-8222-222222222222';
@@ -22,6 +22,11 @@ describe('Gap fixes — validation rules', () => {
     const r = financialRecord.parse({ record_type: 'disbursement', amount: 1000, record_date: '2026-11-20', phase_id: PH1 });
     assert.equal(r.phase_id, PH1);
     assert.equal(financialRecord.parse({ record_type: 'disbursement', amount: 1000, record_date: '2026-11-20', phase_id: '' }).phase_id, null);
+  });
+  it('financial record ordering requires unique record IDs', () => {
+    assert.deepEqual(financialRecordOrder.parse({ record_ids: [PH1, PH2] }), { record_ids: [PH1, PH2] });
+    assert.equal(financialRecordOrder.safeParse({ record_ids: [PH1, PH1] }).success, false);
+    assert.equal(financialRecordOrder.safeParse({ record_ids: [] }).success, false);
   });
   it('a finding may be assigned to an account; the assignee can only set In progress / Resolved', () => {
     assert.equal(findingCreate.parse({ title: 'Missing as-built photo', description: 'No final photo uploaded.', assigned_to: PH1 }).assigned_to, PH1);

@@ -1,4 +1,4 @@
-import { Banknote, ChevronDown, Landmark, Plus, RotateCcw, Scale, ShieldCheck, Trash2, Upload, Wallet } from 'lucide-react';
+import { Banknote, ChevronDown, GripVertical, Landmark, Plus, RotateCcw, Scale, ShieldCheck, Trash2, Upload, Wallet } from 'lucide-react';
 import { Fragment, useEffect, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { Pill } from '../../../components/common/Badges.jsx';
@@ -42,11 +42,36 @@ export default function FinanceTab() {
   const [uploadFor, setUploadFor] = useState(null); // the record a receipt is uploaded for
   const [review, setReview] = useState(null); // { receipt, decision: 'accept' | 'return' | 'delete' }
   const [note, setNote] = useState('');
+  const [draggingRecordId, setDraggingRecordId] = useState(null);
+  const [dragOverRecordId, setDragOverRecordId] = useState(null);
+  const [reordering, setReordering] = useState(false);
+  const [pendingOrderIds, setPendingOrderIds] = useState(null);
+
+  useEffect(() => {
+    if (!pendingOrderIds || !data?.records) return;
+    const pending = new Set(pendingOrderIds);
+    const availableIds = new Set(data.records.map((record) => record.id));
+    const currentOrder = data.records.map((record) => record.id).filter((id) => pending.has(id));
+    const expectedOrder = pendingOrderIds.filter((id) => availableIds.has(id));
+    if (currentOrder.length === expectedOrder.length && currentOrder.every((id, index) => id === expectedOrder[index])) {
+      setPendingOrderIds(null);
+      setReordering(false);
+    }
+  }, [data?.records, pendingOrderIds]);
 
   if (loading && !data) return <TabSkeleton label="Loading financial records…" />;
   if (error) return <ErrorState error={error} onRetry={reload} />;
+
   const s = data.summary;
-  const records = [...data.records].reverse().filter((r) => !filter || r.record_type === filter);
+  const serverRecords = [...data.records];
+  const pendingIds = new Set(pendingOrderIds || []);
+  const allRecords = pendingOrderIds
+    ? [
+        ...serverRecords.filter((record) => !pendingIds.has(record.id)),
+        ...pendingOrderIds.map((id) => serverRecords.find((record) => record.id === id)).filter(Boolean),
+      ]
+    : serverRecords;
+  const records = allRecords.filter((r) => !filter || r.record_type === filter);
   const gap = s.utilization_pct - s.physical_progress; // money paid ahead of work done
   const perms = data.permissions || {};
   const liquidation = data.liquidation;
@@ -77,6 +102,40 @@ export default function FinanceTab() {
     setReview(null);
     reload();
   };
+
+  const reorderRecords = async (event, targetId) => {
+    event.preventDefault();
+    const sourceId = event.dataTransfer.getData('text/plain') || draggingRecordId;
+    setDraggingRecordId(null);
+    setDragOverRecordId(null);
+    if (!sourceId || sourceId === targetId) return;
+
+    const next = [...allRecords];
+    const sourceIndex = next.findIndex((record) => record.id === sourceId);
+    const targetIndex = next.findIndex((record) => record.id === targetId);
+    if (sourceIndex < 0 || targetIndex < 0) return;
+    const targetBounds = event.currentTarget.getBoundingClientRect();
+    const dropAfterTarget = event.clientY > targetBounds.top + targetBounds.height / 2;
+    const targetPosition = targetIndex + (dropAfterTarget ? 1 : 0);
+    const [moved] = next.splice(sourceIndex, 1);
+    const insertionIndex = sourceIndex < targetPosition ? targetPosition - 1 : targetPosition;
+    next.splice(insertionIndex, 0, moved);
+    if (next.every((record, index) => record.id === allRecords[index].id)) return;
+
+    setReordering(true);
+    try {
+      const recordIds = next.map((record) => record.id);
+      await api.patch(`/projects/${project.id}/finance/order`, { record_ids: recordIds });
+      setPendingOrderIds(recordIds);
+      toast.success('Financial record order saved for this project.');
+      reload();
+    } catch (e) {
+      setReordering(false);
+      toast.error(e.message);
+      reload();
+    }
+  };
+
   const noteProblem = review?.decision === 'return' ? checkReturnNote(note) : null;
 
   const remove = async () => {
@@ -157,7 +216,7 @@ export default function FinanceTab() {
       <Card className="overflow-hidden">
         <CardHeader
           title="Financial records"
-          description={`${data.records.length} record(s): obligations, disbursements, variation orders and expenses — newest first`}
+          description={`${data.records.length} record(s): obligations, disbursements, variation orders and expenses${canEdit ? filter ? ' — clear the type filter to reorder' : ' — drag the handle to reorder' : ''}`}
           actions={
             <>
               <Select aria-label="Filter by type" value={filter} onChange={(e) => setFilter(e.target.value)} className="w-44">
@@ -195,8 +254,42 @@ export default function FinanceTab() {
                   const receipts = r.receipts || [];
                   return (
                   <Fragment key={r.id}>
-                  <tr className="transition-colors hover:bg-slate-50">
-                    <td className="whitespace-nowrap px-4 py-2.5">{date(r.record_date)}</td>
+                  <tr
+                    className={`transition-colors hover:bg-slate-50 ${draggingRecordId === r.id ? 'opacity-50' : ''} ${dragOverRecordId === r.id ? 'bg-brand-50 ring-2 ring-inset ring-brand-400' : ''}`}
+                    onDragOver={(event) => {
+                      if (!draggingRecordId) return;
+                      event.preventDefault();
+                      event.dataTransfer.dropEffect = 'move';
+                      setDragOverRecordId(r.id);
+                    }}
+                    onDragLeave={(event) => {
+                      if (!event.currentTarget.contains(event.relatedTarget)) setDragOverRecordId(null);
+                    }}
+                    onDrop={(event) => void reorderRecords(event, r.id)}
+                  >
+                    <td className="whitespace-nowrap px-4 py-2.5">
+                      {canEdit && !filter && (
+                        <button
+                          type="button"
+                          draggable={!reordering}
+                          onDragStart={(event) => {
+                            event.dataTransfer.effectAllowed = 'move';
+                            event.dataTransfer.setData('text/plain', r.id);
+                            setDraggingRecordId(r.id);
+                          }}
+                          onDragEnd={() => {
+                            setDraggingRecordId(null);
+                            setDragOverRecordId(null);
+                          }}
+                          className="mr-2 inline-flex cursor-grab touch-none align-middle text-slate-400 hover:text-brand-700 active:cursor-grabbing"
+                          aria-label={`Drag to reorder financial record ${r.reference_no || r.id}`}
+                          title="Drag to reorder"
+                        >
+                          <GripVertical className="h-4 w-4" aria-hidden />
+                        </button>
+                      )}
+                      {date(r.record_date)}
+                    </td>
                     <td className="px-4 py-2.5"><Pill className={RECORD_TYPE_CLS[r.record_type]}>{RECORD_TYPES[r.record_type]}</Pill></td>
                     <td className="px-4 py-2.5 text-xs text-slate-600">{r.phase_name || WHOLE_PROJECT_LABEL}</td>
                     <td className="px-4 py-2.5 font-mono text-xs">{r.reference_no || '—'}</td>

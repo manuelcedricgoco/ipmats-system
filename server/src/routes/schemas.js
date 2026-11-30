@@ -198,6 +198,10 @@ export const financialRecord = z
   .refine((r) => r.amount !== 0, { message: 'Amount cannot be zero', path: ['amount'] })
   .refine((r) => r.record_type === 'variation_order' || r.amount > 0, { message: 'Amount must be positive (only a variation order can be negative)', path: ['amount'] });
 
+export const financialRecordOrder = z.object({
+  record_ids: z.array(z.string().uuid()).min(1).refine((ids) => new Set(ids).size === ids.length, 'Each financial record can appear only once.'),
+});
+
 // Finance liquidation (031): a receipt of a disbursement or expense, sent as multipart/form-data
 // (the file in "file"). Amount in pesos with at most 2 decimals (numeric(15,2)).
 export const receiptUpload = z.object({

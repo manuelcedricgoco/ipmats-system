@@ -2,6 +2,8 @@
 
 > **Update (29 November 2026, migrations 033–036, all applied):** `033` adds the trigger `projects_no_delete` (projects are never deleted) and drops `project_deletion_requests`; `034` removes contractor accounts (the profile columns `contractor_id`, `requested_contractor_id`, `requested_contractor_license`, the "…: contractor read" policies and `private.contractor_company()`; sign-up accepts only `dpwh_personnel` and `auditor`; CHECK `profiles_no_contractor_role`); `035` adds `project_phases.points` (whole points, 0 to the weight; CHECKs `project_phases_whole_weight` and `project_phases_points_range`; trigger `project_phases_points` keeps `accomplishment` = points × 100 ÷ weight), `progress_updates.phase_changes` and `progress_photos.phase_id`, and stores overall progress as Σ points; `036` drops `phase_activities` and `progress_updates.activity_snapshot`. Where the sections below still describe deletion requests, contractor accounts or sub-activities, those parts are historical. **28 tables** remain in `public`.
 
+> **Pending migration 041:** adds `financial_records.display_order` for the shared, project-wide record order. Apply it after `040_user_presence.sql` and before deploying the finance API/client update.
+
 
 The database is PostgreSQL 17, hosted by Supabase (project **IPMATS**). This page was written from the live
 database on 22 November 2026, not only from the migration files, and updated on 25 November 2026 for migrations
@@ -19,8 +21,7 @@ Where the two differ, the live schema wins.
 - **8 private storage buckets** for files (photos, evidence, documents, profile photos, citizen report proof, PACC case documents, progress report reference photos, finance receipts).
 - Row Level Security (RLS) is **on for every table**. All policies only allow reading. Every insert, update and
   delete is done by the Node.js API with the service-role key, after the API has checked the user's role.
-- **One callable function**, `public.award_bidding_round` (032), executable by the service role only: the bidding
-  award in one transaction.
+- **Callable functions**, `public.award_bidding_round` (032) and `public.reorder_financial_records` (041), executable by the service role only: the bidding award and financial-record order are each updated in one transaction.
 
 ## Entity-relationship diagram
 
@@ -310,6 +311,7 @@ Money events of a project.
 | created_by | uuid | yes | — | Who recorded it |
 | created_at | timestamptz | no | now() | When it was recorded |
 | phase_id | uuid | yes | — | Construction phase it belongs to (optional) |
+| display_order | integer | no | 0 | Project-wide position in the financial records list (041); new records are placed first |
 
 ### finance_receipts
 Receipts that show where a disbursement or expense went (031). One record can have several. Files are stored as

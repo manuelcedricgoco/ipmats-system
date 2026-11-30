@@ -71,7 +71,7 @@ async function loadProject(db, id) {
   if (!p) throw notFound('Project not found');
   return p;
 }
-const loadRecords = async (db, id) => unwrap(await db.from('financial_records').select('*').eq('project_id', id).order('record_date').order('created_at'));
+const loadRecords = async (db, id) => unwrap(await db.from('financial_records').select('*').eq('project_id', id).order('display_order'));
 
 /** Totals per construction phase, with records that have no phase grouped as whole-project amounts. */
 export function financeByPhase(phases, records) {
@@ -141,6 +141,17 @@ export async function listFinance(req, res) {
       },
     },
   });
+}
+
+export async function reorderFinancialRecords(req, res) {
+  const { id } = req.params;
+  const recordIds = req.body.record_ids;
+  const reordered = unwrap(await adminClient.rpc('reorder_financial_records', {
+    p_project_id: id,
+    p_record_ids: recordIds,
+  }));
+  if (!reordered) throw conflict('The financial records changed. Refresh the page and try reordering them again.');
+  res.json({ data: { record_ids: recordIds } });
 }
 
 export async function addFinancialRecord(req, res) {
