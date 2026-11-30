@@ -54,7 +54,7 @@ describe('Gap fixes — financial allocation per phase', () => {
     assert.deepEqual(rows.map((r) => [r.name, r.obligated, r.disbursed, r.expenses]), [
       ['Site Preparation', 500, 300, 0],
       ['Earthworks', 0, 200.5, 0],
-      ['Not assigned to a phase', 0, 0, 50],
+      ['Whole project / not phase-specific', 0, 0, 50],
     ]);
   });
 });

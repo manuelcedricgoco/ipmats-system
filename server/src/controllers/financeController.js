@@ -73,11 +73,11 @@ async function loadProject(db, id) {
 }
 const loadRecords = async (db, id) => unwrap(await db.from('financial_records').select('*').eq('project_id', id).order('record_date').order('created_at'));
 
-/** Obligated / disbursed / expenses per construction phase (records without a phase are "Not assigned to a phase"). */
+/** Totals per construction phase, with records that have no phase grouped as whole-project amounts. */
 export function financeByPhase(phases, records) {
   const rows = phases.map((ph) => ({ phase_id: ph.id, sequence_no: ph.sequence_no, name: ph.name, weight: Number(ph.weight), points: phasePoints(ph), accomplishment: Number(ph.accomplishment), obligated: 0, disbursed: 0, expenses: 0 }));
   const byId = Object.fromEntries(rows.map((r) => [r.phase_id, r]));
-  const none = { phase_id: null, sequence_no: null, name: 'Not assigned to a phase', obligated: 0, disbursed: 0, expenses: 0 };
+  const none = { phase_id: null, sequence_no: null, name: 'Whole project / not phase-specific', obligated: 0, disbursed: 0, expenses: 0 };
   const key = { obligation: 'obligated', disbursement: 'disbursed', expense: 'expenses' };
   for (const r of records) {
     const k = key[r.record_type];

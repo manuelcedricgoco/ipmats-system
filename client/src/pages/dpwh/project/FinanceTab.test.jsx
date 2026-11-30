@@ -33,9 +33,9 @@ const records = [
   },
   { id: 'f2', record_type: 'obligation', amount: 500, record_date: '2026-09-01', reference_no: 'OB-1', receipts: [], liquidation: null },
 ];
-const setup = (permissions) => {
+const setup = (permissions, byPhase = []) => {
   outlet.current = { project, reloadProject: () => {}, canEdit: false, canDelete: false };
-  apiData.current = { '/projects/pr1/finance': { records, summary, by_phase: [], liquidation, permissions } };
+  apiData.current = { '/projects/pr1/finance': { records, summary, by_phase: byPhase, liquidation, permissions } };
 };
 
 describe('Finance tab liquidation (031)', () => {
@@ -44,6 +44,17 @@ describe('Finance tab liquidation (031)', () => {
     const html = renderToStaticMarkup(<FinanceTab />);
     for (const t of ['Liquidation', '40%', '1 awaiting review', 'Partly liquidated', 'Receipts (2) · 1 awaiting review', 'Not needed']) expect(html).toContain(t);
     expect(html).toContain('aria-expanded="false"');
+  });
+
+  it('labels records without a phase and shows their separate whole-project allocation row', () => {
+    setup(
+      { can_upload_receipts: true, can_review_receipts: false },
+      [{ phase_id: null, sequence_no: null, name: 'Whole project / not phase-specific', weight: null, points: null, obligated: 500, disbursed: 300, expenses: 0 }],
+    );
+
+    const html = renderToStaticMarkup(<FinanceTab />);
+    expect(html.match(/Whole project \/ not phase-specific/g)).toHaveLength(3);
+    expect(html).toContain('bg-amber-50 text-amber-950');
   });
 });
 

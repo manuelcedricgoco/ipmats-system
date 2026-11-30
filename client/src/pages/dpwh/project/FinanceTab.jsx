@@ -19,6 +19,8 @@ import { LiquidationSummary, ReceiptList, RecordLiquidationCell } from '../../..
 import UploadReceiptModal from '../../../components/finance/UploadReceiptModal.jsx';
 import { acceptsReceipts, checkReturnNote, receiptsToggleLabel } from '../../../lib/liquidation.js';
 
+const WHOLE_PROJECT_LABEL = 'Whole project / not phase-specific';
+
 /**
  * WEEK 2 — Project financial monitoring (Jonalyn Pagilagan, front-end).
  * Approved budget, contract amount (+ variation orders), disbursements and
@@ -196,7 +198,7 @@ export default function FinanceTab() {
                   <tr className="transition-colors hover:bg-slate-50">
                     <td className="whitespace-nowrap px-4 py-2.5">{date(r.record_date)}</td>
                     <td className="px-4 py-2.5"><Pill className={RECORD_TYPE_CLS[r.record_type]}>{RECORD_TYPES[r.record_type]}</Pill></td>
-                    <td className="px-4 py-2.5 text-xs text-slate-600">{r.phase_name || '—'}</td>
+                    <td className="px-4 py-2.5 text-xs text-slate-600">{r.phase_name || WHOLE_PROJECT_LABEL}</td>
                     <td className="px-4 py-2.5 font-mono text-xs">{r.reference_no || '—'}</td>
                     <td className="px-4 py-2.5 text-slate-600">{r.description || '—'}</td>
                     <td className={`whitespace-nowrap px-4 py-2.5 text-right font-semibold tabular-nums ${Number(r.amount) < 0 ? 'text-red-700' : ''}`}>{peso(r.amount)}</td>
@@ -258,7 +260,7 @@ export default function FinanceTab() {
 
       {data.by_phase?.length > 0 && (
         <Card className="overflow-hidden">
-          <CardHeader title="Financial allocation by phase" description="Obligations, disbursements and expenses recorded against each construction phase, next to the work done in that phase." />
+          <CardHeader title="Financial allocation by phase" description="Amounts are grouped by construction phase. Whole-project records are listed separately and are not attributed to phase work." />
           <p className="px-4 pt-3 text-xs text-slate-500 md:hidden" aria-hidden>Swipe sideways to see all columns →</p>
           <div className="relative overflow-x-auto">
             <table className="table-sticky-first min-w-full divide-y divide-slate-200 text-sm">
@@ -274,7 +276,7 @@ export default function FinanceTab() {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {data.by_phase.map((ph) => (
-                  <tr key={ph.phase_id || 'none'} className={ph.phase_id ? '' : 'bg-slate-50 text-slate-500'}>
+                  <tr key={ph.phase_id || 'none'} className={ph.phase_id ? '' : 'bg-amber-50 text-amber-950'}>
                     <td className="px-4 py-2.5 font-medium">{ph.sequence_no ? `${ph.sequence_no}. ` : ''}{ph.name}</td>
                     <td className="px-4 py-2.5 text-right tabular-nums">{ph.weight != null ? ph.weight : '—'}</td>
                     <td className="px-4 py-2.5 text-right tabular-nums">{ph.weight != null ? `${ph.points ?? 0} / ${ph.weight}` : '—'}</td>
