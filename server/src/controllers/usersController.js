@@ -7,7 +7,10 @@ import { avatarUrl, removeAvatarFile, setAvatar, uploadAvatar } from '../service
 import { pagination } from '../utils/pagination.js';
 import { suspendAccount, unsuspendAccount } from '../services/accountSuspension.js';
 import { identityDocumentExists, identityDocumentUrl, removeIdentityDocument, saveIdentityDocumentPath, storeIdentityDocument } from '../services/identityVerification.js';
-import { env } from '../config/env.js';
+import { screenIdentityDocument, signScreening, verifyScreening } from '../services/identityScreening.js';
+
+/** Requested roles that must upload a government ID before approval. */
+const ID_REVIEW_ROLES = ['dpwh_personnel', 'auditor', 'pacc'];
 
 export async function me(req, res) {
   const { avatar_path, ...profile } = req.user.profile;
@@ -232,6 +235,40 @@ export async function updateUser(req, res) {
   res.json({ data: row });
 }
 
+/**
+ * Rules for approving an access request, apart from the ID upload. `screening` is the status of a
+ * valid Gemini check token ('not_run' without one). Without a name match the Admin must give a reason.
+ */
+export function checkApproval(target, body, screening) {
+  if (target.role === 'pacc') throw badRequest('PACC accounts are managed from User Management, not staff access requests.');
+  if (target.approval_status === 'approved') throw badRequest('This account is already approved.');
+  if (target.requested_role === 'pacc' && body.role !== 'pacc') {
+    throw badRequest('A PACC access request can only be approved as a PACC account.');
+  }
+  const overrideReason = ID_REVIEW_ROLES.includes(target.requested_role) && screening !== 'name_match'
+    ? (body.override_reason || '').trim()
+    : '';
+  if (ID_REVIEW_ROLES.includes(target.requested_role) && screening !== 'name_match' && overrideReason.length < 5) {
+    throw badRequest('The Gemini ID check did not confirm a name match. Review the ID image yourself and give an override reason to approve.');
+  }
+  return { overrideReason: overrideReason || null };
+}
+
+/** Gemini ID check on a pending request (Admin only, on request). Returns a status and summary, never the text read. */
+export async function screenIdentity(req, res) {
+  const { userId } = req.params;
+  const target = unwrap(
+    await adminClient.from('profiles').select('id, full_name, approval_status, requested_role, verification_document_path').eq('id', userId).maybeSingle(),
+  );
+  if (!target) throw notFound('User not found');
+  if (target.approval_status === 'approved' || !ID_REVIEW_ROLES.includes(target.requested_role)) {
+    throw badRequest('Only open DPWH Personnel, Auditor and PACC requests have an ID to check.');
+  }
+  if (!target.verification_document_path) throw badRequest('This applicant has not uploaded an ID image yet.');
+  const result = await screenIdentityDocument(target.verification_document_path, target.full_name);
+  res.json({ data: { ...result, token: signScreening({ userId, path: target.verification_document_path, status: result.status }) } });
+}
+
 /** Approve an access request: grant the (possibly adjusted) role. */
 export async function approveUser(req, res) {
   const { userId } = req.params;
@@ -239,21 +276,11 @@ export async function approveUser(req, res) {
     await adminClient.from('profiles').select('id, email, role, approval_status, requested_role, verification_document_path').eq('id', userId).maybeSingle(),
   );
   if (!target) throw notFound('User not found');
-  if (target.role === 'pacc') throw badRequest('PACC accounts are managed from User Management, not staff access requests.');
-  if (target.approval_status === 'approved') throw badRequest('This account is already approved.');
-  if (['dpwh_personnel', 'auditor', 'pacc'].includes(target.requested_role) && !(await identityDocumentExists(target.verification_document_path))) {
+  const needsId = ID_REVIEW_ROLES.includes(target.requested_role);
+  const screening = needsId ? verifyScreening(req.body.screening_token, { userId, path: target.verification_document_path }) : null;
+  const { overrideReason } = checkApproval(target, req.body, screening);
+  if (needsId && !(await identityDocumentExists(target.verification_document_path))) {
     throw badRequest('This applicant must upload an ID image before the access request can be approved.');
-  }
-  const verificationOverride = ['dpwh_personnel', 'auditor', 'pacc'].includes(target.requested_role)
-    && req.body.identity_screening !== 'name_match';
-  if (verificationOverride && env.nodeEnv === 'production') {
-    throw badRequest('The ID name-match check needs manual review. Development override is disabled in production.');
-  }
-  if (verificationOverride && req.body.verification_override !== true) {
-    throw badRequest('Review the ID and confirm the development override before approving this request.');
-  }
-  if (target.requested_role === 'pacc' && req.body.role !== 'pacc') {
-    throw badRequest('A PACC access request can only be approved as a PACC account.');
   }
   const row = unwrap(
     await adminClient
@@ -276,8 +303,8 @@ export async function approveUser(req, res) {
     action: 'user.approve',
     entityType: 'user',
     entityId: userId,
-    summary: `Approved staff access for ${target.email} as ${req.body.role}${verificationOverride ? ' (development ID-review override)' : ''}`,
-    details: verificationOverride ? { development_override: true, identity_screening: req.body.identity_screening || 'not_run' } : undefined,
+    summary: `Approved staff access for ${target.email} as ${req.body.role}${overrideReason ? ` (ID check override: ${screening})` : ''}`,
+    details: needsId ? { identity_screening: screening, ...(overrideReason ? { override_reason: overrideReason } : {}) } : undefined,
   });
   res.json({ data: row });
 }

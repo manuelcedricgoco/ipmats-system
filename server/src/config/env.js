@@ -33,6 +33,9 @@ export const env = Object.freeze({
   trustProxy: parseTrustProxy(process.env.TRUST_PROXY),
   debugProxy: process.env.DEBUG_PROXY === '1',
   timezone: process.env.TZ_NAME || 'Asia/Manila',
+  // Google Gemini (server only): reads applicant ID images on the Admin's request. Never sent to the browser.
+  geminiApiKey: process.env.GEMINI_API_KEY || '',
+  geminiModel: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
 });
 
 export function assertEnv() {

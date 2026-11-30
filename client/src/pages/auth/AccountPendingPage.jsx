@@ -63,7 +63,7 @@ export default function AccountPendingPage() {
             {profile.verification_document_uploaded_at
               ? 'Your ID image has been received and stored privately. The System Administrator can review it with your request; you do not need to upload it again.'
               : 'Your ID image has not been received yet. Upload a clear government ID image so the System Administrator can verify your request.'}
-            {' '}JPEG, PNG or WebP, up to 10 MB. The image is stored privately. PaddleOCR checks the name locally in the System Administrator's browser; the OCR cannot authenticate the ID.
+            {' '}JPEG, PNG or WebP, up to 10 MB. The image is stored privately. The System Administrator may ask Google's Gemini API to check that the name on the ID matches your registration; this check cannot authenticate the ID.
           </p>
           {!profile.verification_document_uploaded_at && <>
             {uploadError && <Alert tone="error" className="mt-3">{uploadError}</Alert>}

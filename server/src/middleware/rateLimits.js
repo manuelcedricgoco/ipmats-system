@@ -24,6 +24,8 @@ export const ipLimiter = make(60_000, 600);
 export const userLimiter = make(60_000, 300, rateLimitKey);
 export const uploadLimiter = make(10 * 60_000, 20, rateLimitKey);
 export const reportLimiter = make(10 * 60_000, 30, rateLimitKey);
+/** Gemini ID checks: each one is a call to the (free-tier) Gemini API. */
+export const identityScreeningLimiter = make(10 * 60_000, 15, rateLimitKey);
 
 let logged = 0;
 /** DEBUG_PROXY=1: log req.ip and X-Forwarded-For length for the first 20 requests. */
