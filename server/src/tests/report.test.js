@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import { safe } from '../services/pdfLayout.js';
 import { buildAuditReportPdf, buildFinancialPdf, buildFlaggedProjectsPdf, signatureEntries } from '../services/report.js';
 import { verificationState } from '../services/completionVerification.js';
+import { signingNote } from '../services/signedReports.js';
 
 const collect = (doc) =>
   new Promise((resolve, reject) => {
@@ -129,6 +130,28 @@ describe('PDF reports (visual)', () => {
     });
     await collect(doc);
     assertSignaturesKept(doc);
+  });
+
+  it('a copy for signing carries its ref no. and the signing note; a normal download does not', async () => {
+    const refNo = 'RPT-2026-000001';
+    const signing = { refNo };
+    const builds = [
+      (extra) => buildFlaggedProjectsPdf({ projects: [project], filters: '', preparedBy, signatories, ...extra }),
+      (extra) => buildFinancialPdf({ rows: [financeRow(project, 1)], totals: { ...zeroTotals, projects: 1 }, filters: '', preparedBy, signatories, ...extra }),
+      (extra) => buildAuditReportPdf({ project, preparedBy, signatories, ...extra }),
+    ];
+    for (const build of builds) {
+      const signed = build({ signing });
+      await collect(signed);
+      assert.equal(signed.reportReference, refNo);
+      assert.ok(signed.closingNote.startsWith(signingNote(refNo)), 'the signing note comes first');
+      assertSignaturesKept(signed);
+
+      const normal = build({});
+      await collect(normal);
+      assert.match(normal.reportReference, /^(FPR|FIN|AR)-/);
+      assert.ok(!normal.closingNote.includes('sign by hand'));
+    }
   });
 
   it('spells out characters the PDF font cannot draw', () => {

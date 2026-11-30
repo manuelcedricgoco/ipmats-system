@@ -616,6 +616,7 @@ export class Report {
   }
 
   note(text) {
+    this.closingNote = text;
     const h = this.noteHeight(text);
     this.ensureSpace(h);
     const y = this.y;
@@ -656,6 +657,8 @@ export class Report {
       doc.page.margins.bottom = keep;
     }
     doc.layoutBlocks = this.blocks; // for the tests: where kept-together blocks landed
+    doc.reportReference = this.reference;
+    doc.closingNote = this.closingNote ?? '';
     doc.end();
     return doc;
   }

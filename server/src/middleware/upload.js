@@ -1,6 +1,7 @@
 import multer from 'multer';
 import { RECEIPT_FILE_MESSAGE, RECEIPT_MAX_BYTES, receiptTooLarge } from '../services/liquidation.js';
-import { badRequest } from '../utils/httpError.js';
+import { SIGNED_COPY_MAX_BYTES, SIGNED_FILE_MESSAGE, SIGNED_SIZE_MESSAGE } from '../services/signedReports.js';
+import { HttpError, badRequest } from '../utils/httpError.js';
 
 const MB = 1024 * 1024;
 
@@ -67,6 +68,15 @@ const receiptFile = make(RECEIPT_MAX_BYTES, ['application/pdf', 'image/jpeg', 'i
 export function uploadReceipt(req, res, next) {
   receiptFile(req, res, (err) => {
     if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') return next(receiptTooLarge());
+    return next(err);
+  });
+}
+
+/** Wet-signed report scan (050): one PDF / JPEG / PNG / WebP up to 15 MB (field "file"), the limits of the signed-reports bucket. */
+const signedCopyFile = make(SIGNED_COPY_MAX_BYTES, ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'], 'file', SIGNED_FILE_MESSAGE);
+export function uploadSignedCopy(req, res, next) {
+  signedCopyFile(req, res, (err) => {
+    if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') return next(new HttpError(400, SIGNED_SIZE_MESSAGE, [{ field: 'file', message: SIGNED_SIZE_MESSAGE }]));
     return next(err);
   });
 }

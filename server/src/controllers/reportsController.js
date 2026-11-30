@@ -5,6 +5,7 @@
  *   GET /reports/projects/:id/audit.pdf   full audit report of one project
  * Filters (query): flag (flagged report only: default yellow+red; "all" for every project, or one
  * colour), municipality_id, agency_id, contractor_id, status (as the project list).
+ * Wet signing (050): loadReport is shared with signedReportsController ("Download for signing").
  * Every PDF ends with Prepared by (the signed-in user: name, position, date and time in Manila)
  * and the Checked by / Approved by set by the System Administrator (system_settings
  * `report_signatories`). The CSV and Excel exports were removed (28 Nov 2026).
@@ -91,23 +92,41 @@ export async function loadFlagged(req) {
   return { projects, findingsByProject: group(findings), reviewsByProject: group(reviews.map(({ auditor, ...r }) => ({ ...r, auditor_name: auditor?.full_name }))), flag };
 }
 
-export async function flaggedPdf(req, res) {
-  const [{ projects, findingsByProject, reviewsByProject, flag }, { signatories }] = await Promise.all([loadFlagged(req), getReportSignatories(req.db)]);
-  sendPdf(
-    res,
-    `ipmats-flagged-projects-${stamp()}.pdf`,
-    buildFlaggedProjectsPdf({ projects, findingsByProject, reviewsByProject, filters: reportFilterText(req.query, projects, flag), preparedBy: preparedBy(req.user), signatories }),
-  );
-}
+/**
+ * Load one report's data (read as the caller) and return how to draw it. Used by the normal downloads
+ * and by "Download for signing" (signedReportsController), so a signed copy shows the same figures.
+ *   type       'flagged' | 'financial' | 'project_audit'
+ *   query      the report filters (flagged / financial)
+ *   projectId  the project (project_audit); 404 when the caller cannot see it
+ * @returns {Promise<{ filename: string, filterText: string|null, project: object|null, build: (signing?: { refNo: string }) => PDFKit.PDFDocument }>}
+ */
+export async function loadReport(req, type, { query = {}, projectId = null } = {}) {
+  const ctx = { db: req.db, user: req.user, query };
+  const by = preparedBy(req.user);
+  if (type === 'flagged') {
+    const [{ projects, findingsByProject, reviewsByProject, flag }, { signatories }] = await Promise.all([loadFlagged(ctx), getReportSignatories(req.db)]);
+    const filters = reportFilterText(query, projects, flag);
+    return {
+      filename: `ipmats-flagged-projects-${stamp()}.pdf`,
+      filterText: filters,
+      project: null,
+      build: (signing) => buildFlaggedProjectsPdf({ projects, findingsByProject, reviewsByProject, filters, preparedBy: by, signatories, signing }),
+    };
+  }
+  if (type === 'financial') {
+    // the same rows and totals as GET /finance/overview
+    const [{ rows, totals }, { signatories }] = await Promise.all([loadFinanceOverview(req.db, query), getReportSignatories(req.db)]);
+    const filters = reportFilterText(query, rows);
+    return {
+      filename: `ipmats-financial-report-${stamp()}.pdf`,
+      filterText: filters,
+      project: null,
+      build: (signing) => buildFinancialPdf({ rows, totals, filters, preparedBy: by, signatories, signing }),
+    };
+  }
+  if (type !== 'project_audit') throw notFound('Report not found');
 
-export async function financialPdf(req, res) {
-  // the same rows and totals as GET /finance/overview
-  const [{ rows, totals }, { signatories }] = await Promise.all([loadFinanceOverview(req.db, req.query), getReportSignatories(req.db)]);
-  sendPdf(res, `ipmats-financial-report-${stamp()}.pdf`, buildFinancialPdf({ rows, totals, filters: reportFilterText(req.query, rows), preparedBy: preparedBy(req.user), signatories }));
-}
-
-export async function projectAuditPdf(req, res) {
-  const { id } = req.params;
+  const id = projectId;
   const project = unwrap(await req.db.from('v_project_summary').select('*').eq('id', id).maybeSingle());
   if (!project) throw notFound('Project not found');
   const [phases, findings, reviews, records, history, receipts, verifications, { signatories }] = await Promise.all([
@@ -122,19 +141,31 @@ export async function projectAuditPdf(req, res) {
   ]);
   // the same figures as GET /projects/:id/finance and GET /projects/:id/completion-verification
   const summary = summarizeFinance(project, records);
-  sendPdf(
-    res,
-    `audit-report-${project.project_code}-${stamp()}.pdf`,
-    buildAuditReportPdf({
-      project,
-      phases,
-      findings,
-      reviews: reviews.map(({ auditor, ...r }) => ({ ...r, auditor_name: auditor?.full_name })),
-      history,
-      finance: { summary, liquidation: projectLiquidation(records, receipts, summary.revised_contract_amount) },
-      verification: verificationState(project, verifications),
-      preparedBy: preparedBy(req.user),
-      signatories,
-    }),
-  );
+  return {
+    filename: `audit-report-${project.project_code}-${stamp()}.pdf`,
+    filterText: null,
+    project,
+    build: (signing) =>
+      buildAuditReportPdf({
+        project,
+        phases,
+        findings,
+        reviews: reviews.map(({ auditor, ...r }) => ({ ...r, auditor_name: auditor?.full_name })),
+        history,
+        finance: { summary, liquidation: projectLiquidation(records, receipts, summary.revised_contract_amount) },
+        verification: verificationState(project, verifications),
+        preparedBy: by,
+        signatories,
+        signing,
+      }),
+  };
 }
+
+async function sendReport(req, res, type, opts) {
+  const { filename, build } = await loadReport(req, type, opts);
+  sendPdf(res, filename, build());
+}
+
+export const flaggedPdf = (req, res) => sendReport(req, res, 'flagged', { query: req.query });
+export const financialPdf = (req, res) => sendReport(req, res, 'financial', { query: req.query });
+export const projectAuditPdf = (req, res) => sendReport(req, res, 'project_audit', { projectId: req.params.id });

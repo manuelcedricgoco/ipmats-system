@@ -1,0 +1,227 @@
+import { Download, ExternalLink, PenLine, RotateCcw, ShieldCheck, Undo2, Upload } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Pill } from '../common/Badges.jsx';
+import Button from '../common/Button.jsx';
+import { Card, CardBody, CardHeader } from '../common/Card.jsx';
+import ConfirmDialog from '../common/ConfirmDialog.jsx';
+import { ErrorState, Skeleton } from '../common/Feedback.jsx';
+import { Field, Select, Textarea } from '../common/Form.jsx';
+import UploadSignedCopyModal from './UploadSignedCopyModal.jsx';
+import { useToast } from '../../context/ToastContext.jsx';
+import { useApi } from '../../hooks/useApi.js';
+import { api } from '../../lib/api.js';
+import { dateTime } from '../../lib/format.js';
+import { SIGNING_STATUS_OPTIONS, signingStatusMeta } from '../../lib/signedReports.js';
+
+const linkCls = 'inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-semibold text-brand-700 ring-1 ring-inset ring-slate-300 hover:bg-slate-50';
+
+function ScanLine({ c, ref_no: refNo }) {
+  const meta = signingStatusMeta(c.status);
+  return (
+    <div className="text-xs text-slate-600">
+      <p className="flex flex-wrap items-center gap-2">
+        <Pill className={meta.cls}>{meta.label}</Pill>
+        <span>Uploaded by {c.uploaded_by_name || '—'} · {dateTime(c.created_at)}</span>
+        {c.status === 'accepted' && <span>· Accepted{c.reviewed_by_name ? ` by ${c.reviewed_by_name}` : ''} {dateTime(c.reviewed_at)}</span>}
+        {c.url ? (
+          <a href={c.url} target="_blank" rel="noopener noreferrer" className="font-semibold text-brand-700 hover:underline">
+            Signed scan<span className="sr-only"> of {refNo} (new tab)</span>
+          </a>
+        ) : (
+          <span className="text-slate-400">File not available</span>
+        )}
+      </p>
+      {c.status === 'returned' && c.review_note && (
+        <p className="mt-1 break-words rounded bg-red-50 px-2 py-1 text-red-800">
+          <span className="font-semibold">Returned{c.reviewed_by_name ? ` by ${c.reviewed_by_name}` : ''}:</span> {c.review_note}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The signed copies of reports (presentational). `readOnly` (Flags tab) keeps only the links to the original
+ * and the scans; otherwise each action follows the API's per-viewer flags (can_upload, can_review, can_withdraw).
+ */
+export function SignedCopyList({ signings = [], readOnly = false, onUpload, onAccept, onReturn, onWithdraw, onOpenOriginal, busyId, emptyText = 'No signed copies yet.' }) {
+  if (!signings.length) return <p className="text-sm text-slate-500">{emptyText}</p>;
+  return (
+    <ul className="divide-y divide-slate-100 rounded-lg bg-white ring-1 ring-slate-200">
+      {signings.map((s) => {
+        const meta = signingStatusMeta(s.status);
+        const [latest, ...earlier] = s.copies || [];
+        const busy = busyId === s.id || busyId === latest?.id;
+        return (
+          <li key={s.id} className="flex flex-wrap items-start gap-3 px-3 py-3 text-sm">
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <p className="flex flex-wrap items-center gap-2">
+                <span className="font-mono text-xs font-semibold text-slate-900">{s.ref_no}</span>
+                <Pill className={meta.cls}>{meta.label}</Pill>
+                <span className="font-semibold text-slate-800">{s.report_label}</span>
+                {s.project_code && <span className="text-slate-600">· {s.project_code}{s.project_name ? ` – ${s.project_name}` : ''}</span>}
+              </p>
+              {s.filter_text && <p className="text-xs text-slate-500">Filters: {s.filter_text}</p>}
+              <p className="text-[11px] text-slate-400">Prepared by {s.generated_by_name || '—'} · downloaded for signing {dateTime(s.created_at)}</p>
+              {latest && <ScanLine c={latest} ref_no={s.ref_no} />}
+              {earlier.length > 0 && (
+                <details className="text-xs">
+                  <summary className="cursor-pointer text-slate-500">Earlier scans ({earlier.length})</summary>
+                  <div className="mt-1.5 space-y-1.5 border-l-2 border-slate-200 pl-3">
+                    {earlier.map((c) => <ScanLine key={c.id} c={c} ref_no={s.ref_no} />)}
+                  </div>
+                </details>
+              )}
+            </div>
+            <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+              <button type="button" onClick={() => onOpenOriginal?.(s)} className={linkCls}>
+                <Download className="h-3.5 w-3.5" aria-hidden /> Original PDF<span className="sr-only"> of {s.ref_no}</span>
+              </button>
+              {latest?.url && (
+                <a href={latest.url} target="_blank" rel="noopener noreferrer" className={linkCls}>
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden /> Open scan<span className="sr-only"> of {s.ref_no} (new tab)</span>
+                </a>
+              )}
+              {!readOnly && s.can_upload && (
+                <Button size="sm" icon={Upload} disabled={busy} onClick={() => onUpload?.(s)}>Upload signed scan</Button>
+              )}
+              {!readOnly && latest?.can_review && (
+                <>
+                  <button type="button" disabled={busy} onClick={() => onAccept?.(s, latest)} className="inline-flex h-8 items-center gap-1 rounded-lg bg-emerald-700 px-2.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50">
+                    <ShieldCheck className="h-3.5 w-3.5" aria-hidden />Accept
+                  </button>
+                  <button type="button" disabled={busy} onClick={() => onReturn?.(s, latest)} className="inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-semibold text-red-700 ring-1 ring-inset ring-red-200 hover:bg-red-50 disabled:opacity-50">
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden />Return
+                  </button>
+                </>
+              )}
+              {!readOnly && latest?.can_withdraw && (
+                <button type="button" disabled={busy} onClick={() => onWithdraw?.(s, latest)} className="inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-semibold text-slate-600 ring-1 ring-inset ring-slate-300 hover:bg-slate-50 disabled:opacity-50">
+                  <Undo2 className="h-3.5 w-3.5" aria-hidden /> Withdraw
+                </button>
+              )}
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+const noteProblemOf = (note) => (note.trim().length < 5 || note.trim().length > 500 ? 'Give a reason (5–500 characters).' : null);
+
+/**
+ * Wet-signed reports (050): the signed copies card. On the Reports page (every staff role) DPWH Personnel upload
+ * the scan of a report they downloaded for signing and the Auditor accepts or returns it. On a project's Flags tab
+ * (`projectId`, `readOnly`) it lists that project's audit-report copies. `refreshKey` reloads the list (after a
+ * new download for signing).
+ */
+export default function SignedCopies({ projectId = null, readOnly = false, refreshKey = 0 }) {
+  const toast = useToast();
+  const [status, setStatus] = useState('');
+  const query = { ...(status ? { status } : {}), ...(projectId ? { project_id: projectId, report_type: 'project_audit' } : {}) };
+  const list = useApi('/reports/signings', query, { select: (r) => r.data });
+  const [uploading, setUploading] = useState(null);
+  const [review, setReview] = useState(null); // { signing, copy, decision: 'accept' | 'return' | 'withdraw' }
+  const [note, setNote] = useState('');
+  const [busyId, setBusyId] = useState(null);
+  const reload = list.reload;
+  useEffect(() => {
+    if (refreshKey) reload?.();
+  }, [refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const openOriginal = async (s) => {
+    setBusyId(s.id);
+    try {
+      await api.download(`/reports/signings/${s.id}/original.pdf`, undefined, `${s.ref_no}.pdf`);
+    } catch (e) {
+      toast.error(e.message);
+    } finally {
+      setBusyId(null);
+    }
+  };
+  const start = (decision) => (signing, copy) => {
+    setNote('');
+    setReview({ signing, copy, decision });
+  };
+  const decide = async () => {
+    const { signing, copy, decision } = review;
+    if (decision === 'withdraw') await api.del(`/reports/signed-copies/${copy.id}`);
+    else await api.post(`/reports/signed-copies/${copy.id}/${decision}`, decision === 'return' ? { note: note.trim() } : {});
+    toast.success(decision === 'accept' ? `Signed copy of ${signing.ref_no} accepted.` : decision === 'return' ? `Signed copy of ${signing.ref_no} returned.` : 'Signed scan withdrawn.');
+    setReview(null);
+    reload();
+  };
+  const noteProblem = review?.decision === 'return' ? noteProblemOf(note) : null;
+
+  let body;
+  if (list.loading && !list.data) body = <Skeleton className="h-24 w-full" />;
+  else if (list.error) body = <ErrorState error={list.error} onRetry={reload} />;
+  else
+    body = (
+      <SignedCopyList
+        signings={list.data || []}
+        readOnly={readOnly}
+        busyId={busyId}
+        onOpenOriginal={openOriginal}
+        onUpload={setUploading}
+        onAccept={start('accept')}
+        onReturn={start('return')}
+        onWithdraw={start('withdraw')}
+        emptyText={projectId ? 'No signed copies of this project’s audit report yet.' : 'No signed copies yet.'}
+      />
+    );
+
+  return (
+    <Card className={projectId ? '' : 'lg:col-span-2'}>
+      <CardHeader
+        title={projectId ? 'Signed audit reports' : 'Signed copies'}
+        description={
+          projectId
+            ? 'Audit reports of this project that were downloaded for signing, signed by hand and uploaded as a scan.'
+            : 'Reports downloaded for signing: print them, sign by hand (Prepared, Checked and Approved by), scan and upload. The Auditor compares the scan with the original and accepts or returns it.'
+        }
+        actions={
+          <Field label="Status" className="w-44">
+            {(a) => (
+              <Select {...a} value={status} onChange={(e) => setStatus(e.target.value)}>
+                <option value="">All</option>
+                {SIGNING_STATUS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </Select>
+            )}
+          </Field>
+        }
+      />
+      <CardBody>{body}</CardBody>
+      <UploadSignedCopyModal
+        open={Boolean(uploading)}
+        signing={uploading}
+        onClose={() => setUploading(null)}
+        onUploaded={() => {
+          setUploading(null);
+          toast.success('Signed copy uploaded. It waits for the Auditor.');
+          reload();
+        }}
+      />
+      <ConfirmDialog
+        open={Boolean(review)}
+        onClose={() => setReview(null)}
+        title={review?.decision === 'accept' ? 'Accept this signed copy?' : review?.decision === 'return' ? 'Return this signed copy?' : 'Withdraw this signed scan?'}
+        description={review ? `${review.signing.report_label} · Ref. ${review.signing.ref_no}` : ''}
+        confirmLabel={review?.decision === 'accept' ? 'Accept' : review?.decision === 'return' ? 'Return' : 'Withdraw'}
+        confirmVariant={review?.decision === 'accept' ? 'primary' : 'danger'}
+        confirmIcon={review?.decision === 'accept' ? ShieldCheck : review?.decision === 'return' ? RotateCcw : PenLine}
+        confirmDisabled={Boolean(noteProblem)}
+        onConfirm={decide}
+      >
+        {review?.decision === 'accept' && <p>Check that the scan matches the original PDF and that Prepared by, Checked by and Approved by signed it. An accepted copy is final.</p>}
+        {review?.decision === 'withdraw' && <p>The scan is removed so you can upload a corrected one.</p>}
+        {review?.decision === 'return' && (
+          <Field label="Reason for returning" required hint="Tell the uploader what to fix (5–500 characters). They can upload a new scan." error={note.trim() ? noteProblem : null}>
+            {(a) => <Textarea {...a} value={note} onChange={(e) => setNote(e.target.value)} rows={3} maxLength={500} autoFocus />}
+          </Field>
+        )}
+      </ConfirmDialog>
+    </Card>
+  );
+}
