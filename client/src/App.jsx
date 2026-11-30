@@ -46,6 +46,7 @@ const ContractorsPage = lazy(() => import('./pages/dpwh/ContractorsPage.jsx'));
 const AgenciesPage = lazy(() => import('./pages/dpwh/AgenciesPage.jsx'));
 const UsersPage = lazy(() => import('./pages/admin/UsersPage.jsx'));
 const AccountPage = lazy(() => import('./pages/shared/AccountPage.jsx'));
+const UserGuidePage = lazy(() => import('./pages/shared/UserGuidePage.jsx'));
 // PACC portal (Presidential Anti-Corruption Commission)
 const PaccDashboardPage = lazy(() => import('./pages/pacc/PaccDashboardPage.jsx'));
 const PaccAlertsPage = lazy(() => import('./pages/pacc/PaccAlertsPage.jsx'));
@@ -72,6 +73,7 @@ export default function App() {
           <Route path="/projects" element={<PublicProjectsPage />} />
           <Route path="/map" element={<PublicMapPage />} />
           <Route path="/about" element={<AboutPage />} />
+          <Route path="/guide" element={<UserGuidePage role="public" />} />
           <Route path="/report-status" element={<CheckReportPage />} />
         </Route>
         {/* Earlier portal addresses keep working */}
@@ -105,6 +107,7 @@ export default function App() {
               <Route path="documents" element={<DocumentsTab />} />
             </Route>
             <Route path="account" element={<AccountPage />} />
+            <Route path="guide" element={<UserGuidePage role="active" />} />
             <Route element={<ProtectedRoute roles={EDITORS} />}>
               <Route path="projects/new" element={<ProjectFormPage />} />
               <Route path="projects/:id/edit" element={<ProjectFormPage />} />
@@ -141,6 +144,7 @@ export default function App() {
             <Route path="members" element={<PaccMembersPage />} />
             <Route path="activity" element={<PaccActivityPage />} />
             <Route path="account" element={<AccountPage />} />
+            <Route path="guide" element={<UserGuidePage role="pacc" />} />
             <Route path="*" element={<NotFoundPage homeTo="/pacc" homeLabel="Back to the dashboard" />} />
           </Route>
         </Route>

@@ -10,6 +10,7 @@ const TITLES = [
   [/^\/projects\/?$/, 'Infrastructure projects in Occidental Mindoro'],
   [/^\/map\/?$/, 'Project map of Occidental Mindoro'],
   [/^\/about\/?$/, 'About this system'],
+  [/^\/guide\/?$/, 'Public user guide'],
   [/^\/report-status\/?$/, 'Check a citizen report'],
   [/^\/login\/?$/, 'Sign in'],
   [/^\/register\/?$/, 'Request an account'],

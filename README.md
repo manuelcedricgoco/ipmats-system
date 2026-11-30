@@ -94,6 +94,8 @@ PACC is the body that receives citizen reports about projects and decides what t
 
 ## Setup
 
+For role-based screens and step-by-step portal instructions, see the [InfraWatch PH User Guide](docs/USER-GUIDE.md).
+
 ### Prerequisites
 
 - Node.js 22 or later (the server uses `node --env-file`)
