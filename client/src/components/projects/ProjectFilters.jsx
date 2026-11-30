@@ -1,5 +1,6 @@
 import { RotateCcw } from 'lucide-react';
 import { PROJECT_TYPES, STATUS_META } from '../../lib/constants.js';
+import { activeImplementingOffices } from '../../lib/agency.js';
 import { Field, Select } from '../common/Form.jsx';
 
 /**
@@ -8,6 +9,7 @@ import { Field, Select } from '../common/Form.jsx';
 export default function ProjectFilters({ reference: refData, filters, onChange, compact = false }) {
   const set = (k) => (e) => onChange({ ...filters, [k]: e.target.value, ...(k === 'municipality_id' ? { barangay_id: '' } : {}) });
   const barangays = (refData?.barangays || []).filter((b) => String(b.municipality_id) === String(filters.municipality_id));
+  const offices = activeImplementingOffices(refData?.agencies);
   const active = Object.values(filters).some(Boolean);
   const grid = compact ? 'grid grid-cols-2 gap-3' : 'grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6';
 
@@ -42,7 +44,7 @@ export default function ProjectFilters({ reference: refData, filters, onChange, 
           {(a) => (
             <Select {...a} value={filters.agency_id || ''} onChange={set('agency_id')}>
               <option value="">All offices</option>
-              {refData?.agencies.map((o) => (
+              {offices.map((o) => (
                 <option key={o.id} value={o.id}>
                   {o.name.replace('DPWH ', '')}
                 </option>

@@ -8,6 +8,7 @@ import { Select } from '../../components/common/Form.jsx';
 import UtilizationBar from '../../components/common/UtilizationBar.jsx';
 import { useApi } from '../../hooks/useApi.js';
 import { useReference } from '../../hooks/useReference.js';
+import { activeImplementingOffices } from '../../lib/agency.js';
 import { STATUS_META } from '../../lib/constants.js';
 import { peso, pesoCompact, pct } from '../../lib/format.js';
 
@@ -36,6 +37,7 @@ export default function FinancePage() {
   if (error) return <ErrorState error={error} onRetry={reload} />;
   const t = data.totals;
   const rows = [...data.data].map((r) => ({ ...r, remaining_balance: Number(r.remaining_balance), total_disbursed: Number(r.total_disbursed), overall_progress: Number(r.overall_progress) })).sort(SORTS[sort][1]);
+  const offices = activeImplementingOffices(ref?.agencies);
   const set = (k) => (e) => setFilters((f) => ({ ...f, [k]: e.target.value }));
 
   return (
@@ -68,7 +70,7 @@ export default function FinancePage() {
           </Select>
           <Select aria-label="Office" value={filters.agency_id} onChange={set('agency_id')}>
             <option value="">All offices</option>
-            {ref?.agencies.map((a) => <option key={a.id} value={a.id}>{a.name.replace(/^DPWH /, '')}</option>)}
+            {offices.map((a) => <option key={a.id} value={a.id}>{a.name.replace(/^DPWH /, '')}</option>)}
           </Select>
           <Select aria-label="Status" value={filters.status} onChange={set('status')}>
             <option value="">Any status</option>

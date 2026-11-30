@@ -6,6 +6,7 @@ import ProjectMap, { MapLegend } from '../../components/map/ProjectMap.jsx';
 import ProjectPanel from '../../components/map/ProjectPanel.jsx';
 import { useApi } from '../../hooks/useApi.js';
 import { useReference } from '../../hooks/useReference.js';
+import { activeImplementingOffices } from '../../lib/agency.js';
 import { FLAG_META, STATUS_META } from '../../lib/constants.js';
 
 const KEYS = ['municipality_id', 'barangay_id', 'agency_id', 'contractor_id', 'status', 'flag', 'system_flag'];
@@ -33,6 +34,7 @@ export default function MapPage({ pacc = false }) {
   // choosing another municipality clears the barangay
   const setMunicipality = (e) => update({ ...filters, municipality_id: e.target.value, barangay_id: '', project: selectedId });
   const barangays = (ref?.barangays || []).filter((b) => String(b.municipality_id) === String(filters.municipality_id));
+  const offices = activeImplementingOffices(ref?.agencies);
   const count = projects?.length ?? 0;
 
   return (
@@ -58,7 +60,7 @@ export default function MapPage({ pacc = false }) {
         </Select>
         <Select aria-label="Implementing office" value={filters.agency_id || ''} onChange={set('agency_id')}>
           <option value="">All offices / DEOs</option>
-          {ref?.agencies.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+          {offices.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
         </Select>
         <Select aria-label="Contractor" value={filters.contractor_id || ''} onChange={set('contractor_id')}>
           <option value="">All contractors</option>
