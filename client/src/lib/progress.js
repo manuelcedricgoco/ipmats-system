@@ -20,17 +20,10 @@ export const COMPLETED_VERIFIED_LABEL = 'Completed – verified';
 export const VERIFIED_LOCK_MESSAGE = "This project's completion was verified; its progress and photos can no longer change.";
 export const PACC_OPEN_CASE_MESSAGE = 'Close the PACC case before verifying completion.';
 export const MAX_PHOTOS_PER_PHASE = 3;
-export const MAX_REPORT_PHOTOS = 15;
 export const MAX_REFERENCE_PHOTO_BYTES = 10 * 1024 * 1024;
 export const REFERENCE_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
-export const PHASE_NOTE_MIN = 5;
-export const PHASE_NOTE_MAX = 500;
 export const NOT_YET_NOTE_MIN = 5;
 export const NOT_YET_NOTE_MAX = 500;
-export const NO_CHANGE_MESSAGE = 'Change the points of at least one phase.';
-export const REPORT_PHOTOS_LIMIT_MESSAGE = `At most ${MAX_REPORT_PHOTOS} photos per report: report fewer phases at a time.`;
-export const phasePhotosMessage = (name) => `Attach 1 to ${MAX_PHOTOS_PER_PHASE} photos that show the work done in "${name}".`;
-export const phaseNoteMessage = (name) => `Say what was finished in "${name}" (at least ${PHASE_NOTE_MIN} characters).`;
 
 const clamp = (n) => Math.min(100, Math.max(0, Number(n) || 0));
 
@@ -87,37 +80,6 @@ export function phasePlanReady(rows = []) {
   return rows.length > 0 && planWeightTotal(rows) === 100 && rows.every((r) => !planWeightProblem(r) && String(r.name || '').trim().length >= 2);
 }
 
-/** Progress form rows from GET /projects/:id/phases: the last points are kept to show changes. */
-export function progressFormRows(phases = []) {
-  return phases.map((ph) => ({
-    phase_id: ph.id,
-    name: ph.name,
-    weight: Number(ph.weight),
-    previous: phasePoints(ph),
-    points: phasePoints(ph),
-    note: '',
-    files: [],
-  }));
-}
-
-/** A form row whose points changed (it then needs a note and 1–3 photos). */
-export const rowChanged = (row) => Number(row.points) !== row.previous;
-
-/** The `phases` of a progress report: only the changed phases, with their points and note. */
-export function progressPayloadPhases(rows = []) {
-  return rows.filter(rowChanged).map((r) => ({ phase_id: r.phase_id, points: Number(r.points), note: String(r.note || '').trim() }));
-}
-
-/** Fewer points than the last report somewhere: the remarks must explain it. */
-export const progressDecreased = (rows = []) => rows.some((r) => Number(r.points) < r.previous);
-
-/** Why a row's points cannot be saved, or null (whole number, 0 to the weight). */
-export function pointsProblem(row) {
-  const v = Number(row.points);
-  if (String(row.points).trim() === '' || !Number.isInteger(v) || v < 0 || v > row.weight) return `"${row.name}" has ${row.weight} points: enter 0 to ${row.weight}.`;
-  return null;
-}
-
 /** Why one picked file cannot be a photo, or null. */
 export function referencePhotoProblem(file) {
   if (!file || !REFERENCE_PHOTO_TYPES.includes(file.type)) return 'The file is not a JPEG, PNG or WebP image.';
@@ -136,30 +98,6 @@ export function addReferencePhotos(current = [], picked = [], max = MAX_PHOTOS_P
     else files.push(f);
   }
   return { files, error };
-}
-
-/** The first thing a progress report still needs (same messages as the API), or null. */
-export function progressFormProblem({ rows = [], completionDate = '' }) {
-  for (const r of rows) {
-    const p = pointsProblem(r);
-    if (p) return p;
-  }
-  const changed = rows.filter(rowChanged);
-  if (!changed.length && !completionDate) return NO_CHANGE_MESSAGE;
-  for (const r of changed) {
-    if (String(r.note || '').trim().length < PHASE_NOTE_MIN) return phaseNoteMessage(r.name);
-    if (r.files.length < 1 || r.files.length > MAX_PHOTOS_PER_PHASE) return phasePhotosMessage(r.name);
-  }
-  if (changed.reduce((s, r) => s + r.files.length, 0) > MAX_REPORT_PHOTOS) return REPORT_PHOTOS_LIMIT_MESSAGE;
-  return null;
-}
-
-/** The multipart body of POST /projects/:id/progress: the fields as JSON in "payload", each changed phase's photos in "photos_<phase id>". */
-export function progressFormData(fields, rows = []) {
-  const fd = new FormData();
-  fd.append('payload', JSON.stringify({ ...fields, phases: progressPayloadPhases(rows) }));
-  for (const r of rows.filter(rowChanged)) for (const f of r.files) fd.append(`photos_${r.phase_id}`, f);
-  return fd;
 }
 
 /** "Completed – verified" / "Completed – awaiting verification" for a Completed project; otherwise null. */

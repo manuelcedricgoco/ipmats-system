@@ -5,9 +5,8 @@ import Button from '../../../components/common/Button.jsx';
 import { Card, CardHeader, StatCard } from '../../../components/common/Card.jsx';
 import { Alert, EmptyState, ErrorState } from '../../../components/common/Feedback.jsx';
 import { TabSkeleton } from '../../../components/common/RouteSkeleton.jsx';
-import { Field, Input, Textarea } from '../../../components/common/Form.jsx';
+import { Input } from '../../../components/common/Form.jsx';
 import Modal from '../../../components/common/Modal.jsx';
-import ReferencePhotosInput from '../../../components/progress/ReferencePhotosInput.jsx';
 import { PhaseChanges, SnapshotBreakdown } from '../../../components/progress/ReportPhotos.jsx';
 import { useToast } from '../../../context/ToastContext.jsx';
 import { useApi } from '../../../hooks/useApi.js';
@@ -15,23 +14,12 @@ import { api } from '../../../lib/api.js';
 import { byLabel } from '../../../lib/permissions.js';
 import { date, pct, todayIso } from '../../../lib/format.js';
 import {
-  MAX_PHOTOS_PER_PHASE,
-  PHASE_NOTE_MAX,
-  PHASE_NOTE_MIN,
   VERIFIED_LOCK_MESSAGE,
-  officialProgress,
-  overallPoints,
   phasePlanPayload,
   phasePlanReady,
   planWeightProblem,
   planWeightTotal,
-  pointsProblem,
   pointsText,
-  progressDecreased,
-  progressFormData,
-  progressFormProblem,
-  progressFormRows,
-  rowChanged,
 } from '../../../lib/progress.js';
 
 /** Server errors: the main message plus every detail the checks returned. */
@@ -58,7 +46,6 @@ export default function ProgressTab() {
   const toast = useToast();
   const phases = useApi(`/projects/${project.id}/phases`, undefined, { select: (r) => r.data });
   const history = useApi(`/projects/${project.id}/progress`, undefined, { select: (r) => r.data });
-  const [reporting, setReporting] = useState(false);
   const [planning, setPlanning] = useState(false);
   const [openRow, setOpenRow] = useState(null);
 
@@ -71,7 +58,6 @@ export default function ProgressTab() {
   const canReport = canReportAny && !locked;
 
   const saved = (message) => {
-    setReporting(false);
     setPlanning(false);
     toast.success(message);
     phases.reload();
@@ -129,7 +115,7 @@ export default function ProgressTab() {
             (canEdit || canReport) && (
               <>
                 {canEdit && <Button size="sm" variant="secondary" icon={Wrench} onClick={() => setPlanning(true)}>Edit phase plan</Button>}
-                {canReport && <Button size="sm" icon={TrendingUp} onClick={() => setReporting(true)}>Submit progress update</Button>}
+                {canReport && <Button size="sm" icon={TrendingUp} to={`/app/projects/${project.id}/liquidation`}>Report progress in Liquidation</Button>}
               </>
             )
           }
@@ -257,7 +243,6 @@ export default function ProgressTab() {
         )}
       </Card>
 
-      <ProgressModal open={reporting} onClose={() => setReporting(false)} project={project} phases={d.phases} lastReport={reports[0]} canConfirmCompletion={canConfirmCompletion} onSaved={(r) => saved(`Progress update saved. Overall completion is now ${pct(r.overall_progress)}.`)} />
       <PhasePlanModal open={planning} onClose={() => setPlanning(false)} project={project} phases={d.phases} onSaved={() => saved('Phase plan updated.')} />
     </div>
   );
@@ -271,177 +256,6 @@ export function phasePlannedPoints(ph, today = todayIso()) {
   const e = new Date(`${ph.planned_end}T00:00:00Z`);
   const share = t <= s ? 0 : t >= e ? 1 : (t - s) / (e - s);
   return Math.round(Number(ph.weight) * share);
-}
-
-/**
- * WEEK 2 — Progress update form for DPWH personnel (Tracy Ann Milaflores).
- * 035: points done per phase (whole numbers, 0 to the weight). Every phase whose points change needs a short note of
- * what was finished and 1–3 photos that prove it (multipart: the fields as JSON in "payload", the photos in
- * "photos_<phase id>").
- */
-export function ProgressModal({ open, onClose, project, phases, lastReport, canConfirmCompletion = false, onSaved }) {
-  const [rows, setRows] = useState(() => progressFormRows(phases));
-  const [reportDate, setReportDate] = useState(todayIso());
-  const [remarks, setRemarks] = useState('');
-  const [completion, setCompletion] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [err, setErr] = useState(null);
-  const [tried, setTried] = useState(false);
-
-  useEffect(() => {
-    if (!open) {
-      setRows((rs) => rs.map((r) => ({ ...r, files: [] }))); // closing the form drops the photos (their previews are revoked)
-      return;
-    }
-    setRows(progressFormRows(phases));
-    setReportDate(todayIso());
-    setRemarks('');
-    setCompletion(project.actual_completion_date || '');
-    setErr(null);
-    setTried(false);
-  }, [open, phases, project]);
-
-  const valid = rows.every((r) => !pointsProblem(r));
-  const computed = valid ? overallPoints(rows) : null;
-  // What will be stored and shown: at most 99% until the Auditor and PACC verify (030).
-  const overall = computed == null ? null : officialProgress(computed, project.completion_verified_at);
-  const previous = officialProgress(overallPoints(rows.map((r) => ({ ...r, points: r.previous }))), project.completion_verified_at);
-  const allDone = valid && rows.length > 0 && rows.every((r) => Number(r.points) >= r.weight);
-  const completionDate = canConfirmCompletion && allDone ? completion : '';
-  const decreased = progressDecreased(rows);
-  const problem = progressFormProblem({ rows, completionDate });
-  const setRow = (i, patch) => setRows((rs) => rs.map((x, j) => (j === i ? { ...x, ...patch } : x)));
-
-  const submit = async (e) => {
-    e.preventDefault();
-    setTried(true);
-    if (problem) {
-      setErr({ message: problem });
-      return;
-    }
-    setSaving(true);
-    setErr(null);
-    try {
-      const fd = progressFormData({ report_date: reportDate, remarks: remarks.trim() || undefined, actual_completion_date: completionDate || undefined }, rows);
-      const res = await api.post(`/projects/${project.id}/progress`, fd);
-      onSaved(res.data);
-    } catch (e2) {
-      setErr(e2);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      size="lg"
-      title="Submit progress update"
-      description={lastReport ? `Last report: ${date(lastReport.report_date)} (${pct(lastReport.overall_progress)})` : 'First progress report for this project'}
-      footer={
-        <>
-          <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button type="submit" form="progress-form" loading={saving}>Save progress update</Button>
-        </>
-      }
-    >
-      <form id="progress-form" onSubmit={submit} className="space-y-4">
-        <ServerError err={err} title="The update was not saved" />
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field label="Report date" required hint="Cannot be in the future or before the last report">
-            {(a) => <Input {...a} type="date" value={reportDate} max={todayIso()} min={lastReport?.report_date || project.notice_to_proceed || undefined} onChange={(e) => setReportDate(e.target.value)} required />}
-          </Field>
-          <div className="flex items-end">
-            <div className="w-full rounded-md bg-brand-50 px-3 py-2">
-              <p className="text-xs text-brand-700">Overall completion (sum of the points)</p>
-              <p className="text-xl font-bold tabular-nums text-brand-900">
-                {overall == null ? '—' : `${overall}%`}
-                {overall != null && overall !== previous && <span className={`ml-2 text-sm ${overall > previous ? 'text-emerald-700' : 'text-red-700'}`}>{overall > previous ? '+' : ''}{overall - previous}</span>}
-              </p>
-              {overall != null && overall < computed && <p className="text-[11px] text-brand-700">Computed {computed}%; shown as 99% until the Auditor and PACC verify the completion.</p>}
-            </div>
-          </div>
-        </div>
-        <fieldset>
-          <legend className="mb-1 text-sm font-medium text-slate-700">Points done per phase</legend>
-          <p className="mb-2 text-xs text-slate-500">
-            Change only the phases with new work. Each changed phase needs a short note of what was finished and 1 to {MAX_PHOTOS_PER_PHASE} photos that prove the points.
-          </p>
-          <div className="divide-y divide-slate-100 rounded-md border border-slate-200">
-            {rows.map((r, i) => {
-              const changed = valid && rowChanged(r);
-              const bad = pointsProblem(r);
-              const noteLen = String(r.note || '').trim().length;
-              return (
-                <div key={r.phase_id} className={`px-3 py-3 ${changed ? 'bg-brand-50/40' : ''}`}>
-                  <div className="grid grid-cols-1 items-center gap-2 sm:grid-cols-[1fr_auto]">
-                    <label htmlFor={`pts-${r.phase_id}`} className="text-sm">
-                      <span className="font-medium text-slate-900">{r.name}</span>
-                      <span className="block text-xs text-slate-500">Weight {r.weight} points · last report {pointsText(r.previous, r.weight)}</span>
-                    </label>
-                    <div className="flex items-center gap-2">
-                      <Input
-                        id={`pts-${r.phase_id}`}
-                        type="number"
-                        inputMode="numeric"
-                        min={0}
-                        max={r.weight}
-                        step={1}
-                        value={r.points}
-                        onChange={(e) => setRow(i, { points: e.target.value })}
-                        className="w-20 text-right"
-                        invalid={Boolean(bad) || Number(r.points) < r.previous}
-                        aria-describedby={bad ? `pts-${r.phase_id}-err` : undefined}
-                      />
-                      <span className="whitespace-nowrap text-sm tabular-nums text-slate-600">/ {r.weight}</span>
-                    </div>
-                  </div>
-                  {bad && <p id={`pts-${r.phase_id}-err`} className="mt-1 text-xs font-medium text-red-700">{bad}</p>}
-                  {changed && (
-                    <div className="mt-3 space-y-3 border-l-2 border-brand-200 pl-3">
-                      <Field label="What was finished" required hint={`${noteLen}/${PHASE_NOTE_MAX} · at least ${PHASE_NOTE_MIN} characters`}>
-                        {(a) => (
-                          <Textarea
-                            {...a}
-                            rows={2}
-                            maxLength={PHASE_NOTE_MAX}
-                            value={r.note}
-                            onChange={(e) => setRow(i, { note: e.target.value })}
-                            placeholder="e.g. Cleared and grubbed 1.2 km of the right of way."
-                            invalid={tried && noteLen < PHASE_NOTE_MIN}
-                          />
-                        )}
-                      </Field>
-                      <ReferencePhotosInput
-                        label={`Photos of ${r.name}`}
-                        files={r.files}
-                        onChange={(files) => setRow(i, { files })}
-                        invalid={tried && (r.files.length < 1 || r.files.length > MAX_PHOTOS_PER_PHASE)}
-                        disabled={saving}
-                      />
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </fieldset>
-        {allDone && !canConfirmCompletion && (
-          <Alert tone="info">Every phase has all its points done. DPWH Personnel confirm the actual completion date and the final as-built 360° image.</Alert>
-        )}
-        {allDone && canConfirmCompletion && (
-          <Field label="Actual completion date" hint="Every phase has all its points done. Enter the completion date; the project becomes Completed once a final as-built 360° image is also uploaded.">
-            {(a) => <Input {...a} type="date" value={completion} max={todayIso()} onChange={(e) => setCompletion(e.target.value)} />}
-          </Field>
-        )}
-        <Field label="Remarks" required={decreased} hint={decreased ? 'A phase has fewer points than the last report: explain the correction (at least 10 characters).' : 'Issues, weather delays…'}>
-          {/* not blocked here on purpose: the server rule (validationRules.js) answers if remarks are missing */}
-          {(a) => <Textarea {...a} value={remarks} onChange={(e) => setRemarks(e.target.value)} invalid={decreased && remarks.trim().length < 10} />}
-        </Field>
-      </form>
-    </Modal>
-  );
 }
 
 /** Plan editor rows from the API phases (or the template). */
