@@ -66,11 +66,11 @@ function seed() {
     // the case of SECRET is not public: pacc_public_status stays null
     projects: staffRows.map(({ pacc_case_status: _c, ...r }) => ({ ...r, pacc_public_status: null })),
     project_pacc_status: staffRows.filter((r) => r.pacc_case_status).map((r) => ({ project_id: r.id, case_status: r.pacc_case_status })),
-    // the public flag is shown only once reviewed: WATCH's Yellow is still under review
+    // the public flag is shown right away (051), reviewed or not: only a never-evaluated project has none
     v_public_projects: [
       { id: P_GOOD, contractor_id: GOOD, public_flag: 'green', pacc_public_status: null, name: 'Road' },
       { id: 'w1', contractor_id: WATCH, public_flag: 'green', pacc_public_status: null },
-      { id: 'w2', contractor_id: WATCH, public_flag: null, pacc_public_status: null },
+      { id: 'w2', contractor_id: WATCH, public_flag: 'yellow', pacc_public_status: null },
       { id: 's1', contractor_id: SECRET, public_flag: 'green', pacc_public_status: null },
     ],
     site_images: [],
@@ -146,10 +146,10 @@ describe('standingsFor: each audience is judged on what it may already see', () 
     assert.deepEqual(reads.admin.map((r) => r.table), ['projects', 'project_pacc_status']);
     assert.equal(reads.admin[0].cols, 'id, contractor_id, current_flag');
   });
-  it('public: reviewed flags and published cases only (anon, v_public_projects): a confidential case stays hidden', async () => {
+  it('public: public flags and published cases only (anon, v_public_projects): a confidential case stays hidden', async () => {
     const m = await svc.standingsFor('public', ids);
     assert.equal(m.get(SECRET).standing, 'good', 'the unpublished case is not revealed');
-    assert.equal(m.get(WATCH).standing, 'good', 'a Yellow still under review is not public yet');
+    assert.equal(m.get(WATCH).standing, 'watch', 'an unreviewed Yellow is public too (051)');
     assert.equal(reads.admin.length, 0, 'never the service role');
     assert.deepEqual(reads.anon.map((r) => r.table), ['v_public_projects']);
     assert.match(reads.anon[0].cols, /public_flag, pacc_public_status/);

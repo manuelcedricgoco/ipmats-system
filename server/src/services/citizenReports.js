@@ -47,15 +47,27 @@ export function reporterStatusLabel(status) {
 
 /**
  * Why a project is in the PACC inbox. `systemFlag` is the automatic flag (projects.auto_flag): a system Red goes to PACC
- * at once, without waiting for the Auditor; `publicFlag` is the reviewed flag (Red once the Auditor confirms it).
+ * at once, without waiting for the Auditor; `reviewedFlag` is the Auditor-reviewed flag (reviewedFlagOf: Red once the
+ * Auditor confirms it). Since 051 the public flag is no longer the reviewed flag, so it is not used here.
  */
-export function referralReasons({ systemFlag = null, publicFlag, openReports, hasOpenCase }) {
+export function referralReasons({ systemFlag = null, reviewedFlag, openReports, hasOpenCase }) {
   const reasons = [];
   if (systemFlag === 'red') reasons.push('system_red');
-  if (publicFlag === 'red') reasons.push('auditor_red');
+  if (reviewedFlag === 'red') reasons.push('auditor_red');
   if (openReports >= CITIZEN_REPORT_THRESHOLD) reasons.push('citizen_reports');
   if (hasOpenCase) reasons.push('open_case');
   return reasons;
+}
+
+/** Flag review states that mean an Auditor or Admin has decided on the flag. */
+export const REVIEWED_STATUSES = Object.freeze(['confirmed', 'overridden']);
+
+/**
+ * The Auditor-reviewed flag of a project row (current_flag + flag_review_status): its flag when an Auditor or Admin
+ * has confirmed or overridden it and nothing changed since, otherwise null. (Until 051 this was projects.public_flag.)
+ */
+export function reviewedFlagOf(project) {
+  return REVIEWED_STATUSES.includes(project?.flag_review_status) ? (project.current_flag ?? null) : null;
 }
 
 const TRANSITIONS = {

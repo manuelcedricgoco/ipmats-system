@@ -24,7 +24,7 @@ export function Pill({ children, className = 'bg-slate-100 text-slate-700' }) {
   return <span className={`inline-flex items-center whitespace-nowrap rounded px-2 py-0.5 text-xs font-medium ${className}`}>{children}</span>;
 }
 
-/** WEEK 3 — Green / Yellow / Red flag. `flag` null = not evaluated (or, on the portal, under review). */
+/** WEEK 3 — Green / Yellow / Red flag. `flag` null = not evaluated. */
 export function FlagBadge({ flag, long = false, size = 'md', emptyLabel = 'Not evaluated' }) {
   const sz = size === 'sm' ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs';
   if (!flag) return <span className={`inline-flex items-center whitespace-nowrap rounded-full bg-slate-100 font-semibold text-slate-600 ring-1 ring-inset ring-slate-300 ${sz}`}>{emptyLabel}</span>;

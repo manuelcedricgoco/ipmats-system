@@ -88,7 +88,7 @@ export default function PaccInboxPage() {
                         </div>
                       </td>
                       <td className="px-4 py-3"><FlagBadge flag={p.system_flag} size="sm" /></td>
-                      <td className="px-4 py-3"><FlagBadge flag={p.public_flag} size="sm" emptyLabel="Not reviewed" /></td>
+                      <td className="px-4 py-3"><FlagBadge flag={p.reviewed_flag} size="sm" emptyLabel="Not reviewed" /></td>
                       <td className="px-4 py-3 text-right font-semibold tabular-nums">{number(p.open_reports)}</td>
                       <td className="whitespace-nowrap px-4 py-3">{p.last_report_on ? date(p.last_report_on) : '—'}</td>
                       <td className="px-4 py-3">

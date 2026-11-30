@@ -29,8 +29,8 @@ the account is known.
 
 The portal exists for transparency: anyone can see where DPWH projects in Occidental Mindoro are, who builds them,
 what they cost and how far along they are, without signing in. It shows only public fields. A project's flag is
-shown only after an auditor has confirmed or overridden it ("Under review" before that). The automatic flag and its
-reasons, audit findings, finance records, phases, progress reports and logs are never sent to it (enforced by the database, see
+shown as soon as DPWH personnel upload or update the project (051): the automatic flag, or the auditor's decision
+once reviewed; there is no "Under review" state. The flag's reasons and review status, audit findings, finance records, phases, progress reports and logs are never sent to it (enforced by the database, see
 [roles-and-permissions](roles-and-permissions.md#3-row-level-security-the-real-enforcement-point-for-reads)).
 The one finance exception (031) is the project's **liquidation**: the summary and the receipts the Auditor accepted,
 computed by the API (see the drawer below).
@@ -72,9 +72,10 @@ Anyone can also report a problem on a project to PACC, anonymously and with phot
 - **Why:** shows where the money is being spent, on a map of the province.
 - **Who:** everyone.
 - **What it does:**
-  - **Map:** an OpenStreetMap map with one pin per project, coloured by the **auditor-reviewed flag** (Green,
-    Yellow, Red), or gray "Under review" while no auditor has reviewed the current flag, and a colour legend. The
-    flag comes from `projects.public_flag` (migration 021); the unreviewed automatic flag never reaches the portal.
+  - **Map:** an OpenStreetMap map with one pin per project, coloured by the **project's flag** (Green, Yellow,
+    Red), and a colour legend of those three. The flag comes from `projects.public_flag` (migration 051:
+    `current_flag`), so it shows right away after an upload or update; once an auditor has reviewed it, it is the
+    auditor's decision. A project never evaluated yet (no flag) has a gray "Not yet evaluated" pin, not in the legend.
     The project cards and the drawer show the same flag next to the status.
   - **Project drawer:** clicking a pin opens a drawer over the map (a bottom sheet on phones). The map stays
     usable, the selected pin is highlighted, and the map centres on it. The drawer shows:
@@ -91,7 +92,7 @@ Anyone can also report a problem on a project to PACC, anonymously and with phot
       uploader, the reviewer or the review note. "No accepted receipts yet." when there are none. If the call fails,
       the rest of the drawer still shows, with a "Try again" link.
     - Location, office and contractor, with the contractor's standing badge and its reason (Good standing, Under
-      watch, Red record, No record yet), judged on the public data only: reviewed flags and the PACC cases PACC
+      watch, Red record, No record yet), judged on the public data only: public flags and the PACC cases PACC
       made public ([Contractors](#contractors)).
     - **PACC case status**, only when PACC switched "show status to public" on for the project's open case:
       "Under PACC investigation" or "Case filed", next to the status and flag. Nothing else about the case is
@@ -450,7 +451,8 @@ Sidebar items appear only for the roles that can use them. "All staff" = Admin, 
   - **Review:** confirm the flag, or override it with another colour. A reason is always required. An override
     also needs an evidence file (PDF or photo). The auditor's decision is sticky: editing the project can never
     lower a reviewed flag. If the automatic flag changes later, the flag becomes the worse of the new automatic
-    flag and the auditor's decision, and goes back to "pending" for another review.
+    flag and the auditor's decision, and goes back to "pending" for another review. The public portal shows the
+    flag before the review too (051); the review decides what it shows afterwards.
   - **Audit findings:** severity, description, recommendation and due date, and an optional assignment of the
     corrective action to a DPWH personnel account. The assigned person reports progress on their dashboard; the
     auditor closes the finding.
@@ -501,7 +503,7 @@ Sidebar items appear only for the roles that can use them. "All staff" = Admin, 
      filters. Summary cards (listed, Red, Yellow, Green, awaiting review), a donut of the flags, the flags per
      municipality (stacked bars), the table with coloured flag badges and the portal status label ("Completed –
      awaiting verification" / "Completed – verified"), then each project's reasons, latest auditor decision, what the
-     public portal shows (the reviewed flag or "Under review") and findings.
+     public portal shows (the current flag, 051) and findings.
   2. **Financial report** (landscape): the same rows and totals as `GET /finance/overview`, with the project
      filters. Summary cards (contract, revised contract, disbursed, expenses, liquidated, unliquidated, % liquidated),
      a grouped bar chart of the top 8 projects by revised contract amount (revised contract vs disbursed + expenses vs
@@ -709,7 +711,8 @@ abolished in 2022, so this is a modelled role.
 - **In the UI:** "Inbox" (`/pacc/inbox`).
 - **What it does:** lists the projects **referred** to PACC, with the reason: **System Red (automatic)** — the
   system flag is Red, sent at once **without waiting for the Auditor**; **Auditor-confirmed Red**; **Citizen reports
-  (10+)**; or **Open case**. Each row shows the system flag, the reviewed flag, the open report count, the last
+  (10+)**; or **Open case**. Each row shows the system flag, the reviewed flag (the auditor's decision, from `current_flag` and
+  `flag_review_status`; since 051 not `public_flag`), the open report count, the last
   report date (a date, never a time) and the case status. Computed live. A row opens the investigation page.
 - **Touches:** `pages/pacc/PaccInboxPage.jsx`; `GET /pacc/inbox`; `citizen_reports`, `pacc_cases`, `projects`.
 

@@ -82,7 +82,7 @@ export default function ProjectCardGrid({ onOpen, showSearch = false, pageSize =
                       <span className="font-mono text-xs text-brand-700">{p.project_code} · {PROJECT_TYPES[p.project_type] || p.project_type}</span>
                       <span className="flex flex-col items-end gap-1">
                         <StatusBadge status={p.status} verifiedAt={p.completion_verified_at} />
-                        <FlagBadge flag={p.public_flag} size="sm" emptyLabel="Under review" />
+                        <FlagBadge flag={p.public_flag} size="sm" emptyLabel="Not yet evaluated" />
                       </span>
                     </div>
                     <h3 className="mt-2 line-clamp-2 font-semibold text-slate-900 group-hover:text-brand-800">{p.name}</h3>

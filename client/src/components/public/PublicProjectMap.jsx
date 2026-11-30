@@ -8,8 +8,8 @@ const HEADER = 64; // sticky top bar height (px)
 const wide = () => typeof window !== 'undefined' && window.matchMedia('(min-width: 640px)').matches;
 
 /**
- * PUBLIC PORTAL — map of every project with coordinates (pins coloured by the auditor-reviewed flag,
- * gray while under review) with the project
+ * PUBLIC PORTAL — map of every project with coordinates (pins coloured by the project's flag, shown
+ * right away: lib/publicFlag.js; gray only before the first evaluation) with the project
  * drawer laid over it. Opening a project (pin or card) brings the map into view; clicking the
  * empty map, the X or Escape closes the drawer.
  */
@@ -53,7 +53,7 @@ export default function PublicProjectMap({ openId, onOpen, onClose, className = 
         <ProjectDrawer projectId={openId} onClose={onClose} onRecenter={() => setRecenterKey((k) => k + 1)} />
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-700">
-        <span className="font-medium text-slate-500">Flag after audit review:</span>
+        <span className="font-medium text-slate-500">Project flag:</span>
         {PUBLIC_FLAG_LEGEND.map((m) => (
           <span key={m.key} className="inline-flex items-center gap-1.5">
             <span className="h-3 w-3 rounded-full ring-2 ring-white" style={{ background: m.color }} aria-hidden />

@@ -32,8 +32,8 @@ const severityStyle = {
 };
 /** Status as the portal shows it: "Completed – awaiting verification" / "Completed – verified" for a Completed project. */
 const statusText = (p) => completionLabel(p) ?? fmt.label(p.status);
-/** The flag the public portal shows (migration 021): the reviewed flag, else "Under review". */
-const publicFlagText = (p) => (['confirmed', 'overridden'].includes(p.flag_review_status) && p.current_flag ? FLAG_STYLE[p.current_flag].label : 'Under review');
+/** The flag the public portal shows (migration 051): the current flag right away (the Auditor's decision once reviewed). */
+const publicFlagText = (p) => (p.current_flag ? FLAG_STYLE[p.current_flag].label : 'Not evaluated');
 const FLAG_SERIES = [
   { key: 'red', label: 'Red', color: FLAG_FILL.red },
   { key: 'yellow', label: 'Yellow', color: FLAG_FILL.yellow },

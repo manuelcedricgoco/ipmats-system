@@ -79,15 +79,15 @@ describe('helpers', () => {
   });
 
   it('referral reasons', () => {
-    assert.deepEqual(referralReasons({ publicFlag: 'red', openReports: 0, hasOpenCase: false }), ['auditor_red']);
-    assert.deepEqual(referralReasons({ publicFlag: 'yellow', openReports: 10, hasOpenCase: false }), ['citizen_reports']);
-    assert.deepEqual(referralReasons({ publicFlag: 'yellow', openReports: 9, hasOpenCase: false }), []);
-    assert.deepEqual(referralReasons({ publicFlag: null, openReports: 0, hasOpenCase: true }), ['open_case']);
-    assert.deepEqual(referralReasons({ publicFlag: 'red', openReports: 12, hasOpenCase: true }), ['auditor_red', 'citizen_reports', 'open_case']);
+    assert.deepEqual(referralReasons({ reviewedFlag: 'red', openReports: 0, hasOpenCase: false }), ['auditor_red']);
+    assert.deepEqual(referralReasons({ reviewedFlag: 'yellow', openReports: 10, hasOpenCase: false }), ['citizen_reports']);
+    assert.deepEqual(referralReasons({ reviewedFlag: 'yellow', openReports: 9, hasOpenCase: false }), []);
+    assert.deepEqual(referralReasons({ reviewedFlag: null, openReports: 0, hasOpenCase: true }), ['open_case']);
+    assert.deepEqual(referralReasons({ reviewedFlag: 'red', openReports: 12, hasOpenCase: true }), ['auditor_red', 'citizen_reports', 'open_case']);
     // a system Red goes to PACC at once, without the Auditor's confirmation
-    assert.deepEqual(referralReasons({ systemFlag: 'red', publicFlag: 'yellow', openReports: 0, hasOpenCase: false }), ['system_red']);
-    assert.deepEqual(referralReasons({ systemFlag: 'red', publicFlag: 'red', openReports: 0, hasOpenCase: false }), ['system_red', 'auditor_red']);
-    assert.deepEqual(referralReasons({ systemFlag: 'yellow', publicFlag: null, openReports: 0, hasOpenCase: false }), []);
+    assert.deepEqual(referralReasons({ systemFlag: 'red', reviewedFlag: 'yellow', openReports: 0, hasOpenCase: false }), ['system_red']);
+    assert.deepEqual(referralReasons({ systemFlag: 'red', reviewedFlag: 'red', openReports: 0, hasOpenCase: false }), ['system_red', 'auditor_red']);
+    assert.deepEqual(referralReasons({ systemFlag: 'yellow', reviewedFlag: null, openReports: 0, hasOpenCase: false }), []);
   });
 
   it('case transitions', () => {
