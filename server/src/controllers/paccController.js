@@ -146,7 +146,7 @@ export async function projectView(req, res) {
   const [reportRows, history, reviews, findings, cases, phases, progress, financial, imageRows, documentRows, verifications, receiptRows, bidding] = await Promise.all([
     req.db
       .from('citizen_reports')
-      .select('id, category, description, status, outcome, case_id, submitted_on')
+      .select('id, category, description, status, outcome, case_id, submitted_on, latitude, longitude')
       .eq('project_id', id)
       .order('submitted_on', { ascending: false })
       .order('id')

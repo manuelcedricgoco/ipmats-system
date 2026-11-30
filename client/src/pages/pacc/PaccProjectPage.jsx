@@ -282,6 +282,19 @@ function ReportItem({ report: r, caseOf, onClose }) {
         {!closed && <Button size="sm" variant="secondary" onClick={onClose}>Close…</Button>}
       </div>
       <p className={`mt-2 whitespace-pre-line break-words ${closed ? 'text-slate-500' : 'text-slate-700'}`}>{r.description}</p>
+      {r.latitude != null && r.longitude != null && (
+        <p className="mt-2 text-xs text-slate-600">
+          Device location shared by reporter:{' '}
+          <a
+            href={`https://www.google.com/maps?q=${encodeURIComponent(`${r.latitude},${r.longitude}`)}`}
+            target="_blank"
+            rel="noreferrer"
+            className="font-medium text-brand-700 underline underline-offset-2"
+          >
+            {Number(r.latitude).toFixed(5)}, {Number(r.longitude).toFixed(5)} (open map)
+          </a>
+        </p>
+      )}
       {r.files?.length > 0 && (
         <ul className="mt-3 flex flex-wrap gap-2" aria-label="Proof photos">
           {r.files.map((f, i) =>
