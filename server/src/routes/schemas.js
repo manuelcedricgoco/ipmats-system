@@ -443,6 +443,7 @@ export const trackingCodeParam = z.object({
 
 // PACC: close a citizen report (or every open report of a project) with an outcome.
 export const reportClose = z.object({ outcome: z.enum(['valid', 'invalid', 'duplicate'], { message: 'Choose an outcome: valid, invalid or duplicate.' }) });
+export const reportLocationReview = z.object({ status: z.enum(['verified', 'mismatch']) });
 
 // PACC cases. A case names at least one respondent: a contractor and/or officials as free text.
 export const CASE_STATUSES = ['under_investigation', 'case_filed', 'resolved', 'dismissed'];
