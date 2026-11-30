@@ -519,16 +519,37 @@ Sidebar items appear only for the roles that can use them. "All staff" = Admin, 
   set by the Admin in System Settings). An empty name or title prints a blank line so it can be filled in by hand.
   Charts are pdfkit vector shapes in the portal's colours; their geometry (`services/pdfCharts.js`) never divides by
   zero, and long names are cut with "…". Each person can download at most 30 reports per 10 minutes.
+
+  **Wet-signed copies (050).** Signatures are handwritten, never digital. On each report card DPWH Personnel also
+  get **Download for signing**: the API saves the report with a reference number (`RPT-<year>-<6 digits>`, e.g.
+  `RPT-2026-000123`, made by the database), stores that exact PDF as the **original**, and the browser downloads it.
+  The signing copy is the same report with the ref no. in its header and, first in the closing note, "Print, sign by
+  hand (Prepared, Checked and Approved by), scan and upload this copy in IPMATS under reference no. …". The person
+  prints it, has it signed by hand, scans it and uploads the scan (PDF, JPEG, PNG or WebP, at most 15 MB; the bytes
+  are checked) in the **Signed copies** card of the same page. Only the Personnel who downloaded it can upload its
+  scan, and not while a scan waits for the Auditor or was accepted. The **Auditor** opens the original next to the
+  scan and **accepts** it (final) or **returns** it with a reason (5–500 characters); after a return the Personnel
+  uploads a new scan and the earlier ones stay as history. The uploader can withdraw a scan while it is still
+  submitted. Status chips: Awaiting upload, Submitted, Accepted, Returned (with the reason). Every staff role sees
+  the list (filter by status) and can open the originals and scans; the project's **Flags** tab shows that project's
+  signed audit reports read-only. Normal downloads are unchanged (no ref no.). Signed copies do not change
+  liquidation, flags or completion. Every download for signing, upload, withdraw, accept and return is in the
+  activity log with the ref no.
 - **Touches:**
-  - Pages: `pages/auditor/ReportsPage.jsx`.
+  - Pages: `pages/auditor/ReportsPage.jsx`; `components/reports/SignedCopies.jsx`, `UploadSignedCopyModal.jsx`
+    (also on `pages/dpwh/project/FlagsTab.jsx`, read-only); `lib/signedReports.js`.
   - API: `GET /reports/flagged.pdf`, `/reports/financial.pdf`, `/reports/projects/:id/audit.pdf`;
-    `GET /settings/report-signatories` (staff).
-  - Server code: `controllers/reportsController.js`, `services/report.js`, `pdfLayout.js`, `pdfCharts.js`;
+    `GET /settings/report-signatories` (staff). Wet-signed copies (050): `POST /reports/signings`,
+    `GET /reports/signings`, `GET /reports/signings/:id/original.pdf`, `POST /reports/signings/:id/copies`,
+    `DELETE /reports/signed-copies/:copyId`, `POST /reports/signed-copies/:copyId/accept` and `/return`.
+  - Server code: `controllers/reportsController.js` (`loadReport`, shared with signing),
+    `controllers/signedReportsController.js`, `services/signedReports.js`, `services/report.js`, `pdfLayout.js`, `pdfCharts.js`;
     loaders reused from `financeController.js` (`loadFinanceOverview`, `loadReceipts`) and
     `completionController.js` (`loadVerifications`).
   - Data: `v_project_summary`, `audit_findings`, `flag_reviews`, `flag_history`, `project_phases`,
     `financial_records`, `finance_receipts`, `completion_verifications`,
-    `system_settings` (`report_signatories`).
+    `system_settings` (`report_signatories`); `report_signings`, `report_signed_copies` and the private
+    `signed-reports` bucket (050).
 
 ### Contractors
 - **In the UI:** "Contractors" (`/app/contractors`).

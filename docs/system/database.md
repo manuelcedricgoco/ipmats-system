@@ -444,6 +444,42 @@ Supporting documents of a project. The files are in the private `project-documen
 | uploaded_by | uuid | yes | — | Who uploaded it |
 | created_at | timestamptz | no | now() | When |
 
+### report_signings
+Wet-signed reports (050): one row per "Download for signing" by DPWH Personnel. Readable by staff (RLS); written
+only by the API (service role). The original PDF is stored in the private `signed-reports` bucket.
+
+| Column | Type | Null | Default | Meaning |
+|---|---|---|---|---|
+| id | uuid | no | gen_random_uuid() | Key |
+| ref_no | text | no | `RPT-<year in Manila>-<6-digit sequence>` (`report_signing_ref_seq`) | Reference number printed on the PDF (unique) |
+| report_type | text | no | — | `flagged`, `financial` or `project_audit` |
+| project_id | uuid | yes | — | The project (exactly for `project_audit`; cascade) |
+| filters | jsonb | no | {} | The report filters used |
+| filter_text | text | yes | — | The "Filters" line printed on the PDF (≤ 1000) |
+| original_path | text | no | — | `<id>/original.pdf` in `signed-reports` (unique) |
+| generated_by | uuid | yes | — | Who downloaded it (Prepared by) |
+| created_at | timestamptz | no | now() | When |
+
+### report_signed_copies
+The uploaded scans of a signing (050), like `finance_receipts`: `submitted` → `accepted` | `returned` by the
+Auditor, a reason of 5–500 characters when returned, reviewed exactly when not submitted. An accepted copy is final:
+trigger `report_signed_copies_guard` refuses changing or deleting it (except by cascade) and any status change that
+is not from `submitted`. A signing's status is its newest copy's status, or "awaiting upload". Readable by staff.
+
+| Column | Type | Null | Default | Meaning |
+|---|---|---|---|---|
+| id | uuid | no | gen_random_uuid() | Key |
+| signing_id | uuid | no | — | The signing (cascade) |
+| storage_path | text | no | — | `<signing_id>/<uuid>.<ext>` in `signed-reports` (unique) |
+| file_name | text | no | — | Original file name (1–200) |
+| mime_type | text | no | — | PDF, JPEG, PNG or WebP |
+| size_bytes | integer | no | — | > 0 and ≤ 15 MB |
+| status | text | no | submitted | `submitted`, `accepted`, `returned` |
+| review_note | text | yes | — | Reason when returned (≤ 500) |
+| reviewed_by / reviewed_at | uuid / timestamptz | yes | — | The Auditor's decision |
+| uploaded_by | uuid | yes | — | Who uploaded it |
+| created_at / updated_at | timestamptz | no | now() | When |
+
 ### system_settings
 Configuration values. The live database has one row: `flag_rules`, the thresholds of the automatic flags.
 A second key, `report_signatories` (`{ checked_by: { name, title }, approved_by: { name, title } }`, the Checked by /
@@ -866,6 +902,7 @@ write files. It hands out signed links that expire (1 hour by default, `SIGNED_U
 | `pacc-case-documents` | PACC case documents (024) | 25 MB | PDF, JPEG, PNG, WebP |
 | `progress-photos` | Reference photos of progress reports, stored as uploaded (030); shown to staff, PACC and the project's contractor | 10 MB | JPEG, PNG, WebP |
 | `finance-receipts` | Receipts of disbursements and expenses, stored as uploaded (031); shown to staff, PACC and the project's contractor, and **accepted** ones to the public (10-minute links) | 15 MB | PDF, JPEG, PNG, WebP |
+| `signed-reports` | Wet-signed reports (050): the stored original of each download for signing and the uploaded scans; staff only, through signed links | 15 MB | PDF, JPEG, PNG, WebP |
 | `phase-material-photos` | Private photos attached to dated phase-material entries (043); staff only | 10 MB | JPEG, PNG, WebP |
 
 > **Drift between the files and the live database:** only `avatars` (003), `citizen-reports` and
@@ -946,4 +983,5 @@ Rules the project follows:
 | 032 | bidding | Tables `bidding_rounds` (round number unique per project, status `open` / `evaluated` / `awarded` / `failed`, opening date, ABC snapshot, notes ≤ 1000, failure reason 5–500 when failed, award bid / time / actor; at most one open-or-evaluated and one awarded round per project) and `bids` (one per contractor per round, amount > 0, eligibility `pending` / `passed` / `failed` with a note of 5–500 when failed; contractor restrict); triggers `bidding_rounds_guard` and `bids_guard` (status order, final rounds and their bids never changed, bids only while open, no pass above the ABC, evaluate only with every bid decided, award only to the unique lowest passed bid) and `projects_award_lock` (after an award the project's contractor and contract amount stay as awarded); function `public.award_bidding_round` (service role only: round awarded + project contractor and contract amount in one transaction); staff, PACC and contractor read policies (no anon grant). Additive only. Dropped by 049. |
 | 041 | financial_record_order | Adds `financial_records.display_order` for the saved, shared project-wide finance record order |
 | 042 | phase_material_quantities | Adds per-phase material plans and append-only dated usage/adjustment entries; staff-read RLS and service-role-only atomic entry RPC; prevents deleting phases/materials with history |
+| 050 | signed_reports | Sequence `report_signing_ref_seq`; tables `report_signings` (ref no. `RPT-<year>-<6 digits>`, report type `flagged` / `financial` / `project_audit` with a project exactly for the audit report, filters, the stored original) and `report_signed_copies` (scans: PDF / JPEG / PNG / WebP ≤ 15 MB, submitted → accepted / returned with a reason of 5–500); trigger `report_signed_copies_guard` (accepted copies never changed or deleted except by cascade); staff read policies, no client writes; bucket `signed-reports` (private, 15 MB). Additive only: apply before deploying the API that uses it |
 | 043 | receipt_material_itemization | Adds same-project item lines, private site-photo metadata and bucket; staff-read RLS; adds an 8-argument service-role RPC overload while retaining the 042 overload. Upload validation requires item lines when a receipt is marked as a material purchase |
