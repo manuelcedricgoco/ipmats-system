@@ -7,6 +7,7 @@ import FlagReasons from '../../../components/audit/FlagReasons.jsx';
 import ReviewFlagModal from '../../../components/audit/ReviewFlagModal.jsx';
 import { FlagBadge, Pill, StatusBadge } from '../../../components/common/Badges.jsx';
 import CompletionVerificationCard from '../../../components/progress/CompletionVerificationCard.jsx';
+import SignedCopies from '../../../components/reports/SignedCopies.jsx';
 import Button from '../../../components/common/Button.jsx';
 import { Card, CardBody, CardHeader } from '../../../components/common/Card.jsx';
 import { ErrorState } from '../../../components/common/Feedback.jsx';
@@ -220,6 +221,9 @@ export default function FlagsTab() {
           </table>
         </div>
       </Card>
+
+      {/* 050: this project's audit reports signed by hand (read-only here; uploads and reviews on the Reports page) */}
+      {isStaff && <SignedCopies projectId={project.id} readOnly />}
 
       <ReviewFlagModal project={project} open={reviewing} onClose={() => setReviewing(false)} onSaved={saved} />
       <CorrectiveActionModal finding={acting} open={Boolean(acting)} onClose={() => setActing(null)} onSaved={saved} />
