@@ -13,7 +13,8 @@
     "dev": "node --watch src/server.js",
     "test": "node --test \"src/tests/*.test.js\"",
     "flags:recheck": "node --env-file=.env src/jobs/dailyFlagCheck.js --run-now",
-    "seed:images": "node --env-file=.env scripts/seed-week3-images.mjs"
+    "seed:images": "node --env-file=.env scripts/seed-week3-images.mjs",
+    "seed:demo": "node --env-file=.env scripts/seed-demo.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.4",
