@@ -6,6 +6,8 @@ dist/
 *.log
 .DS_Store
 coverage/
+# Claude Code local files (worktrees, local settings)
+.claude/
 /docs/*
 !/docs/system/
 /docs/system/*
