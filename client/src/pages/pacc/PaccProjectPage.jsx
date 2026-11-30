@@ -34,7 +34,6 @@ export default function PaccProjectPage() {
   // { report } closes one report, { all: true } closes every open report of the project.
   const [closing, setClosing] = useState(null);
   const [opening, setOpening] = useState(false);
-  const [reviewingLocation, setReviewingLocation] = useState(null);
 
   if (loading && !data) return <PageLoader label="Loading the project…" />;
   if (error) {
@@ -68,19 +67,6 @@ export default function PaccProjectPage() {
     }
     setClosing(null);
     reload();
-  };
-
-  const reviewLocation = async (reportId, status) => {
-    setReviewingLocation(reportId);
-    try {
-      await api.post(`/pacc/reports/${reportId}/location-review`, { status });
-      toast.success(status === 'verified' ? 'Report location marked as verified.' : 'Report location marked as a mismatch.');
-      reload();
-    } catch (e) {
-      toast.error(e.message || 'Could not update the location review.');
-    } finally {
-      setReviewingLocation(null);
-    }
   };
 
   return (
@@ -161,8 +147,6 @@ export default function PaccProjectPage() {
                   report={r}
                   caseOf={cases.find((c) => c.id === r.case_id)}
                   onClose={() => setClosing({ report: r })}
-                  onReviewLocation={(status) => reviewLocation(r.id, status)}
-                  reviewingLocation={reviewingLocation === r.id}
                 />
               ))}
             </ul>
@@ -289,7 +273,7 @@ export default function PaccProjectPage() {
   );
 }
 
-function ReportItem({ report: r, caseOf, onClose, onReviewLocation, reviewingLocation }) {
+function ReportItem({ report: r, caseOf, onClose }) {
   const closed = r.status === 'closed';
   return (
     <li className={`px-5 py-4 text-sm ${closed ? 'bg-slate-50/60' : ''}`}>
@@ -303,24 +287,6 @@ function ReportItem({ report: r, caseOf, onClose, onReviewLocation, reviewingLoc
         {!closed && <Button size="sm" variant="secondary" onClick={onClose}>Close…</Button>}
       </div>
       <p className={`mt-2 whitespace-pre-line break-words ${closed ? 'text-slate-500' : 'text-slate-700'}`}>{r.description}</p>
-      {r.latitude != null && r.longitude != null && (
-        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-600">
-          <span>Reporter’s device location:</span>
-          <a
-            href={`https://www.google.com/maps?q=${encodeURIComponent(`${r.latitude},${r.longitude}`)}`}
-            target="_blank"
-            rel="noreferrer"
-            className="font-medium text-brand-700 underline underline-offset-2"
-          >
-            {Number(r.latitude).toFixed(5)}, {Number(r.longitude).toFixed(5)} (open map)
-          </a>
-          <Pill className={r.location_review === 'verified' ? 'bg-emerald-50 text-emerald-800' : r.location_review === 'mismatch' ? 'bg-red-50 text-red-800' : 'bg-amber-50 text-amber-800'}>
-            Location {r.location_review === 'verified' ? 'verified' : r.location_review === 'mismatch' ? 'mismatch' : 'pending review'}
-          </Pill>
-          <Button size="sm" variant="secondary" loading={reviewingLocation} disabled={reviewingLocation} onClick={() => onReviewLocation('verified')}>Verify location</Button>
-          <Button size="sm" variant="ghost" loading={reviewingLocation} disabled={reviewingLocation} onClick={() => onReviewLocation('mismatch')}>Mark mismatch</Button>
-        </div>
-      )}
       {r.files?.length > 0 && (
         <ul className="mt-3 flex flex-wrap gap-2" aria-label="Proof photos">
           {r.files.map((f, i) =>

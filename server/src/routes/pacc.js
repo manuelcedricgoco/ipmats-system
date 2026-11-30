@@ -23,7 +23,6 @@ r.get('/reports', h(o.listReports));
 r.get('/alerts', h(o.listAlerts));
 r.get('/projects/:id', h(c.projectView));
 r.post('/reports/:reportId/close', requireWriteAccess, validate(s.reportClose), h(c.closeReport));
-r.post('/reports/:reportId/location-review', requireWriteAccess, validate(s.reportLocationReview), h(c.reviewReportLocation));
 r.post('/projects/:id/reports/close-all', requireWriteAccess, validate(s.reportClose), h(c.closeAllReports));
 // 030: PACC verifies a Completed project's completion (refused while a PACC case is open), or records "Not yet".
 r.post('/projects/:id/completion-verification', requireWriteAccess, validate(s.completionVerification), h(verifyAsPacc));

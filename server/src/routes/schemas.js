@@ -431,11 +431,6 @@ export const flagRulesUpdate = z
 export const citizenReport = z.object({
   category: z.enum(REPORT_CATEGORIES, { message: 'Choose what kind of problem this is.' }),
   description: z.string().trim().min(20, 'Describe the problem in at least 20 characters.').max(2000),
-  latitude: z.coerce.number().min(-90).max(90).optional(),
-  longitude: z.coerce.number().min(-180).max(180).optional(),
-}).refine((r) => (r.latitude == null) === (r.longitude == null), {
-  message: 'Location must include both latitude and longitude.',
-  path: ['latitude'],
 });
 export const trackingCodeParam = z.object({
   code: z.string().transform((v) => normalizeTrackingCode(v)).refine((v) => v !== null, 'Enter the 10-character tracking code.'),
@@ -443,7 +438,6 @@ export const trackingCodeParam = z.object({
 
 // PACC: close a citizen report (or every open report of a project) with an outcome.
 export const reportClose = z.object({ outcome: z.enum(['valid', 'invalid', 'duplicate'], { message: 'Choose an outcome: valid, invalid or duplicate.' }) });
-export const reportLocationReview = z.object({ status: z.enum(['verified', 'mismatch']) });
 
 // PACC cases. A case names at least one respondent: a contractor and/or officials as free text.
 export const CASE_STATUSES = ['under_investigation', 'case_filed', 'resolved', 'dismissed'];

@@ -30,8 +30,6 @@ export default function ReportProblemModal({ project, onClose }) {
   const [photos, setPhotos] = useState([]); // { id, file, url }
   const [cameraOpen, setCameraOpen] = useState(false);
   const [cameraError, setCameraError] = useState('');
-  const [deviceLocation, setDeviceLocation] = useState(null);
-  const [locationStatus, setLocationStatus] = useState('idle');
   const [sending, setSending] = useState(false);
   const [err, setErr] = useState(null);
   const [code, setCode] = useState(null);
@@ -87,20 +85,6 @@ export default function ReportProblemModal({ project, onClose }) {
 
   const openCamera = async () => {
     setCameraError('');
-    setDeviceLocation(null);
-    if (navigator.geolocation) {
-      setLocationStatus('requesting');
-      navigator.geolocation.getCurrentPosition(
-        ({ coords }) => {
-          setDeviceLocation({ latitude: coords.latitude, longitude: coords.longitude });
-          setLocationStatus('found');
-        },
-        () => setLocationStatus('unavailable'),
-        { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
-      );
-    } else {
-      setLocationStatus('unavailable');
-    }
     if (!navigator.mediaDevices?.getUserMedia) {
       setCameraError('Camera access is unavailable in this browser. Try opening this page over HTTPS or use Upload photo.');
       return;
@@ -151,7 +135,6 @@ export default function ReportProblemModal({ project, onClose }) {
     if (length > REPORT_DESCRIPTION_MAX) return `Keep the description to ${REPORT_DESCRIPTION_MAX} characters or fewer.`;
     if (!photos.length) return 'Attach at least one photo as proof.';
     if (cameraOpen) return 'Capture or close the camera before sending the report.';
-    if (locationStatus === 'requesting') return 'Wait while your location is being detected, or deny location access to continue without it.';
     return null;
   };
 
@@ -162,10 +145,6 @@ export default function ReportProblemModal({ project, onClose }) {
     const body = new FormData();
     body.append('category', category);
     body.append('description', description.trim());
-    if (deviceLocation) {
-      body.append('latitude', String(deviceLocation.latitude));
-      body.append('longitude', String(deviceLocation.longitude));
-    }
     photos.forEach((p) => body.append('proof', p.file));
     setSending(true);
     setErr(null);
@@ -210,7 +189,7 @@ export default function ReportProblemModal({ project, onClose }) {
     >
       <form id="report-problem-form" onSubmit={submit} className="space-y-4" noValidate>
         <Alert tone="info" title="Anonymous">
-          <p>No name or account is saved. When you open the camera, your browser may ask to share your device location. If allowed, it is attached to this report for PACC and is not shown publicly. Photo metadata is removed.</p>
+          <p>No name or account is saved. No location is collected, and photo metadata is removed.</p>
           <p className="mt-1">Your report goes only to PACC and is never shown on the public portal. False reports may be dismissed.</p>
         </Alert>
 
@@ -244,9 +223,6 @@ export default function ReportProblemModal({ project, onClose }) {
             Proof photos<span className="ml-0.5 text-red-600" aria-hidden>*</span>
           </legend>
           <p className="mb-2 text-xs text-slate-500">1 to {REPORT_PROOF_MAX_FILES} photos: JPEG, PNG or WebP, up to 10 MB each. Upload an existing photo or take one with your camera.</p>
-          {locationStatus === 'requesting' && <p role="status" className="mb-2 text-xs text-slate-600">Detecting your location…</p>}
-          {locationStatus === 'found' && <p role="status" className="mb-2 text-xs text-emerald-700">Location detected; it will be shared with PACC with this report.</p>}
-          {locationStatus === 'unavailable' && <p role="status" className="mb-2 text-xs text-slate-600">Location unavailable or permission denied. You can still send your report.</p>}
           <ul className="grid grid-cols-3 gap-2">
             {photos.map((p, i) => (
               <li key={p.id} className="relative aspect-square overflow-hidden rounded-lg bg-slate-100 ring-1 ring-slate-200">

@@ -36,7 +36,7 @@ const COPY = {
     ],
     categoriesTitle: 'Report categories',
     categories: ['Site does not match the photos', 'Substandard materials', 'Overpricing or ghost project', 'Work not being done', 'Other'],
-    privacy: 'Reports are anonymous: your name and account are not collected. If you allow location access when opening the camera, your device coordinates are attached to the report for PACC; otherwise no location is included. Photo GPS metadata is removed. Reports go to PACC and are not published on the public portal. Describe what you actually observed and do not include names or contact details.',
+    privacy: 'Reports are anonymous: your name and account are not collected. No device location is collected, and photo GPS metadata is removed. Reports go to PACC and are not published on the public portal. Describe what you actually observed and do not include names or contact details.',
     reportStatusTitle: 'Report status',
     reportStatuses: [
       ['Received', 'PACC received the report but has not reviewed it yet.'],
@@ -77,7 +77,7 @@ const COPY = {
     ],
     categoriesTitle: 'Mga kategorya ng report',
     categories: ['Hindi tugma ang lugar sa mga litrato', 'Substandard na materyales', 'Sobrang presyo o ghost project', 'Hindi ginagawa ang trabaho', 'Iba pa'],
-    privacy: 'Anonymous ang report: hindi kinokolekta ang pangalan o account mo. Kapag pinayagan mo ang location access sa pagbukas ng camera, isasama sa report ang coordinates ng device mo para sa PACC; kung hindi, walang location na isasama. Inaalis ang GPS metadata ng mga litrato. Sa PACC ipinapadala ang report at hindi ito inilalathala sa public portal. Ilarawan ang aktuwal mong nakita at huwag magsama ng pangalan o contact details.',
+    privacy: 'Anonymous ang report: hindi kinokolekta ang pangalan o account mo. Hindi kinukuha ang location ng device mo, at inaalis ang GPS metadata ng mga litrato. Sa PACC ipinapadala ang report at hindi ito inilalathala sa public portal. Ilarawan ang aktuwal mong nakita at huwag magsama ng pangalan o contact details.',
     reportStatusTitle: 'Status ng report',
     reportStatuses: [
       ['Received · Natanggap', 'Natanggap na ng PACC ang report pero hindi pa ito nasusuri.'],

@@ -146,7 +146,7 @@ export async function projectView(req, res) {
   const [reportRows, history, reviews, findings, cases, phases, progress, financial, imageRows, documentRows, verifications, receiptRows, bidding] = await Promise.all([
     req.db
       .from('citizen_reports')
-      .select('id, category, description, status, outcome, case_id, submitted_on, latitude, longitude, location_review')
+      .select('id, category, description, status, outcome, case_id, submitted_on')
       .eq('project_id', id)
       .order('submitted_on', { ascending: false })
       .order('id')
@@ -259,23 +259,6 @@ export async function closeReport(req, res) {
     details: { outcome },
   });
   res.json({ data: { id: rep.id, status: 'closed', outcome } });
-}
-
-export async function reviewReportLocation(req, res) {
-  const { status } = req.body;
-  const rep = unwrap(await adminClient.from('citizen_reports').select('id, project_id, project_code, latitude, longitude').eq('id', req.params.reportId).maybeSingle());
-  if (!rep) throw notFound('Report not found.');
-  if (rep.latitude == null || rep.longitude == null) throw badRequest('This report has no shared device location.');
-  unwrap(await adminClient.from('citizen_reports').update({ location_review: status }).eq('id', rep.id));
-  await logPacc(req, {
-    action: 'report.location_review',
-    entityType: 'citizen_report',
-    entityId: rep.id,
-    projectId: rep.project_id,
-    summary: `Reviewed the reported location for ${rep.project_code}: ${status}.`,
-    details: { status },
-  });
-  res.json({ data: { id: rep.id, location_review: status } });
 }
 
 export async function closeAllReports(req, res) {
