@@ -3,7 +3,7 @@ import { FLAG_META } from './constants.js';
 import { NOT_EVALUATED, PUBLIC_FLAG_LEGEND, publicFlagMarker } from './publicFlag.js';
 
 describe('publicFlagMarker', () => {
-  it('uses the flag colour right away, reviewed or not (052)', () => {
+  it('uses the flag colour right away, reviewed or not (051)', () => {
     expect(publicFlagMarker({ public_flag: 'red' })).toEqual({ color: FLAG_META.red.color, label: 'Red · For investigation' });
     expect(publicFlagMarker({ public_flag: 'green' }).color).toBe(FLAG_META.green.color);
     expect(publicFlagMarker({ public_flag: 'yellow' }).label).toBe('Yellow · Needs attention');

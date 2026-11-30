@@ -29,7 +29,7 @@ the account is known.
 
 The portal exists for transparency: anyone can see where DPWH projects in Occidental Mindoro are, who builds them,
 what they cost and how far along they are, without signing in. It shows only public fields. A project's flag is
-shown as soon as DPWH personnel upload or update the project (052): the automatic flag, or the auditor's decision
+shown as soon as DPWH personnel upload or update the project (051): the automatic flag, or the auditor's decision
 once reviewed; there is no "Under review" state. The flag's reasons and review status, audit findings, finance records, phases, progress reports and logs are never sent to it (enforced by the database, see
 [roles-and-permissions](roles-and-permissions.md#3-row-level-security-the-real-enforcement-point-for-reads)).
 The one finance exception (031) is the project's **liquidation**: the summary and the receipts the Auditor accepted,
@@ -73,7 +73,7 @@ Anyone can also report a problem on a project to PACC, anonymously and with phot
 - **Who:** everyone.
 - **What it does:**
   - **Map:** an OpenStreetMap map with one pin per project, coloured by the **project's flag** (Green, Yellow,
-    Red), and a colour legend of those three. The flag comes from `projects.public_flag` (migration 052:
+    Red), and a colour legend of those three. The flag comes from `projects.public_flag` (migration 051:
     `current_flag`), so it shows right away after an upload or update; once an auditor has reviewed it, it is the
     auditor's decision. A project never evaluated yet (no flag) has a gray "Not yet evaluated" pin, not in the legend.
     The project cards and the drawer show the same flag next to the status.
@@ -452,7 +452,7 @@ Sidebar items appear only for the roles that can use them. "All staff" = Admin, 
     also needs an evidence file (PDF or photo). The auditor's decision is sticky: editing the project can never
     lower a reviewed flag. If the automatic flag changes later, the flag becomes the worse of the new automatic
     flag and the auditor's decision, and goes back to "pending" for another review. The public portal shows the
-    flag before the review too (052); the review decides what it shows afterwards.
+    flag before the review too (051); the review decides what it shows afterwards.
   - **Audit findings:** severity, description, recommendation and due date, and an optional assignment of the
     corrective action to a DPWH personnel account. The assigned person reports progress on their dashboard; the
     auditor closes the finding.
@@ -503,7 +503,7 @@ Sidebar items appear only for the roles that can use them. "All staff" = Admin, 
      filters. Summary cards (listed, Red, Yellow, Green, awaiting review), a donut of the flags, the flags per
      municipality (stacked bars), the table with coloured flag badges and the portal status label ("Completed –
      awaiting verification" / "Completed – verified"), then each project's reasons, latest auditor decision, what the
-     public portal shows (the current flag, 052) and findings.
+     public portal shows (the current flag, 051) and findings.
   2. **Financial report** (landscape): the same rows and totals as `GET /finance/overview`, with the project
      filters. Summary cards (contract, revised contract, disbursed, expenses, liquidated, unliquidated, % liquidated),
      a grouped bar chart of the top 8 projects by revised contract amount (revised contract vs disbursed + expenses vs
@@ -712,7 +712,7 @@ abolished in 2022, so this is a modelled role.
 - **What it does:** lists the projects **referred** to PACC, with the reason: **System Red (automatic)** — the
   system flag is Red, sent at once **without waiting for the Auditor**; **Auditor-confirmed Red**; **Citizen reports
   (10+)**; or **Open case**. Each row shows the system flag, the reviewed flag (the auditor's decision, from `current_flag` and
-  `flag_review_status`; since 052 not `public_flag`), the open report count, the last
+  `flag_review_status`; since 051 not `public_flag`), the open report count, the last
   report date (a date, never a time) and the case status. Computed live. A row opens the investigation page.
 - **Touches:** `pages/pacc/PaccInboxPage.jsx`; `GET /pacc/inbox`; `citizen_reports`, `pacc_cases`, `projects`.
 

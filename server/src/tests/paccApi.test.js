@@ -46,7 +46,7 @@ describe('PACC API guards', () => {
 });
 
 describe('inbox assembly', () => {
-  it('shows the system flag and the Auditor-reviewed flag (052: not public_flag, which the public now sees unreviewed)', () => {
+  it('shows the system flag and the Auditor-reviewed flag (051: not public_flag, which the public now sees unreviewed)', () => {
     const rows = [{ id: 'p1', e: { open_reports: 10, last_report_on: '2026-11-01', open_case: null }, reasons: ['citizen_reports'] }];
     const info = new Map([['p1', { project_code: 'X1', name: 'Road' }]]);
     const [row] = assembleInbox(rows, info, new Map([['p1', { current_flag: 'yellow', flag_review_status: 'overridden', auto_flag: 'red' }]]));

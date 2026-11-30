@@ -32,7 +32,7 @@ const severityStyle = {
 };
 /** Status as the portal shows it: "Completed – awaiting verification" / "Completed – verified" for a Completed project. */
 const statusText = (p) => completionLabel(p) ?? fmt.label(p.status);
-/** The flag the public portal shows (migration 052): the current flag right away (the Auditor's decision once reviewed). */
+/** The flag the public portal shows (migration 051): the current flag right away (the Auditor's decision once reviewed). */
 const publicFlagText = (p) => (p.current_flag ? FLAG_STYLE[p.current_flag].label : 'Not evaluated');
 const FLAG_SERIES = [
   { key: 'red', label: 'Red', color: FLAG_FILL.red },

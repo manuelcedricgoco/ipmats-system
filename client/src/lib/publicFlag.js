@@ -1,6 +1,6 @@
 /**
  * PUBLIC PORTAL — flag shown to visitors. `public_flag` comes from the database (projects.public_flag,
- * migration 052): the project's flag as soon as DPWH Personnel upload or update it (the automatic flag,
+ * migration 051): the project's flag as soon as DPWH Personnel upload or update it (the automatic flag,
  * or the Auditor's decision once reviewed). There is no "Under review" state any more; null only means the
  * project has not been evaluated yet (a brand-new project), shown as a neutral gray pin that is not in the legend.
  */

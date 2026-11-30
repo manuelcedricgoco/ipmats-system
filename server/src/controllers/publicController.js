@@ -3,7 +3,7 @@
  *
  * Every query runs as the ANONYMOUS role (the publishable key, `anonClient`), so Row Level
  * Security and the column grants of migrations 016 and 021 decide what comes back. The only flag
- * sent is `public_flag` (052): the project's flag as soon as it is evaluated (the automatic flag,
+ * sent is `public_flag` (051): the project's flag as soon as it is evaluated (the automatic flag,
  * or the Auditor's decision once reviewed); null only before the first evaluation. The automatic
  * flag's own column, its reasons, the review status, audit findings, finances, phases,
  * progress reports and activity logs are staff-only: they are not selected here and anon could
@@ -39,7 +39,7 @@ export const STAT_GROUPS = Object.freeze({
 const CARD_COLUMNS =
   'id, project_code, name, project_type, status, municipality_id, municipality_name, barangay_name, agency_name, contractor_name, ' +
   'contract_amount, overall_progress, notice_to_proceed, target_completion_date, actual_completion_date, image_count, latitude, longitude, updated_at, public_flag, completion_verified_at';
-// public_flag (migration 052): current_flag, shown right away (no "Under review"); the Auditor's decision once reviewed.
+// public_flag (migration 051): current_flag, shown right away (no "Under review"); the Auditor's decision once reviewed.
 // completion_verified_at (030): a Completed project is "Completed – verified" (100%) when set, else "Completed – awaiting verification" (99%).
 const PIN_COLUMNS = 'id, project_code, name, project_type, status, latitude, longitude, municipality_name, barangay_name, overall_progress, contract_amount, public_flag, completion_verified_at';
 const SORTS = ['updated_at', 'name', 'project_code', 'overall_progress', 'contract_amount', 'target_completion_date'];

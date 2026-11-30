@@ -59,7 +59,7 @@ export async function loadInbox(db) {
     allRows(() => db.from('citizen_reports').select('id, project_id, submitted_on').neq('status', 'closed').not('project_id', 'is', null).order('id')),
     allRows(() => db.from('pacc_cases').select('id, project_id, status').in('status', OPEN_CASE).not('project_id', 'is', null).order('id')),
     allRows(() => db.from('projects').select('id').eq('auto_flag', 'red').order('id')),
-    // Auditor-confirmed Red: reviewed and Red (not the public flag, which since 052 is shown before any review).
+    // Auditor-confirmed Red: reviewed and Red (not the public flag, which since 051 is shown before any review).
     allRows(() => db.from('projects').select('id').eq('current_flag', 'red').in('flag_review_status', REVIEWED_STATUSES).order('id')),
   ]);
 

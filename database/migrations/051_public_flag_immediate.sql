@@ -1,5 +1,5 @@
 -- =============================================================================
--- 052 — The public portal shows a project's flag right away (no more "Under review")
+-- 051 — The public portal shows a project's flag right away (no more "Under review")
 --
 -- Until now (021) projects.public_flag was NULL until an Auditor or Admin had confirmed or
 -- overridden the automatic flag, and the portal said "Under review" meanwhile. Decision

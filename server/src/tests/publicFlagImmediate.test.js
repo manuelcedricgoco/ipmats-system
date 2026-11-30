@@ -1,4 +1,4 @@
-// Migration 052: the public portal shows a project's flag right away (current_flag), no more "Under review".
+// Migration 051: the public portal shows a project's flag right away (current_flag), no more "Under review".
 // The Auditor still reviews flags, and 100% still needs both the Auditor and PACC (030).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -7,7 +7,7 @@ import { reviewedFlagOf } from '../services/citizenReports.js';
 import { isFullyVerified, currentVerifications } from '../services/completionVerification.js';
 import { officialProgress } from '../services/completion.js';
 
-const sql = readFileSync(new URL('../../../database/migrations/052_public_flag_immediate.sql', import.meta.url), 'utf8');
+const sql = readFileSync(new URL('../../../database/migrations/051_public_flag_immediate.sql', import.meta.url), 'utf8');
 const sql030 = readFileSync(new URL('../../../database/migrations/030_progress_rules.sql', import.meta.url), 'utf8');
 /** The SELECT of the v_public_projects definition that follows `head` (line endings normalised). */
 const viewBody = (code, head) => {
@@ -17,7 +17,7 @@ const viewBody = (code, head) => {
   return text.slice(start, text.indexOf(';', start)).split(' as\n').slice(1).join(' as\n').trim();
 };
 
-describe('052 public flag shown right away', () => {
+describe('051 public flag shown right away', () => {
   it('public_flag is generated as current_flag (no review condition)', () => {
     assert.match(sql, /add column public_flag public\.flag_color\s+generated always as \(current_flag\) stored;/);
     assert.doesNotMatch(sql.replace(/--.*$/gm, ''), /flag_review_status/);

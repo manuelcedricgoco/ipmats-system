@@ -50,7 +50,7 @@ describe('system Red goes straight to the PACC inbox', () => {
         { id: 'p-red', auto_flag: 'red', current_flag: 'yellow', flag_review_status: 'overridden', public_flag: 'yellow' },
         { id: 'p-both', auto_flag: 'red', current_flag: 'red', flag_review_status: 'confirmed', public_flag: 'red' },
         { id: 'p-ok', auto_flag: 'yellow', current_flag: 'yellow', flag_review_status: 'confirmed', public_flag: 'yellow' },
-        // Unreviewed Red: the public sees it (052), but it is not "Auditor-confirmed".
+        // Unreviewed Red: the public sees it (051), but it is not "Auditor-confirmed".
         { id: 'p-new', auto_flag: 'red', current_flag: 'red', flag_review_status: 'pending', public_flag: 'red' },
       ],
       v_project_summary: [
