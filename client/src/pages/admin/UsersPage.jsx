@@ -18,7 +18,7 @@ import { useRowBusy } from '../../hooks/useRowBusy.js';
 import { api } from '../../lib/api.js';
 import { notifyAccessRequestsChanged } from '../../lib/accessRequestEvents.js';
 import { ROLE_LABELS } from '../../lib/constants.js';
-import { userAccountPayload } from '../../lib/permissions.js';
+import { ASSIGNABLE_ROLES, userAccountPayload } from '../../lib/permissions.js';
 import { date, dateTime } from '../../lib/format.js';
 
 const USER_ROLE_TABS = [
