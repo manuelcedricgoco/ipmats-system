@@ -48,7 +48,8 @@ describe('API guards (Weeks 1–3)', () => {
     for (const path of [`/api/projects/${id}/phases`, `/api/projects/${id}/progress`, `/api/projects/${id}/finance`, '/api/finance/overview']) {
       assert.equal((await request(app).get(path)).status, 401, path);
     }
-    assert.equal((await request(app).post(`/api/projects/${id}/progress`).send({})).status, 401);
+    assert.equal((await request(app).get(`/api/projects/${id}/checklist`)).status, 401);
+    assert.equal((await request(app).post(`/api/projects/${id}/checklist/${id}/check`).send({})).status, 401);
     assert.equal((await request(app).post(`/api/projects/${id}/finance`).send({})).status, 401);
     assert.equal((await request(app).put(`/api/projects/${id}/phases`).send({})).status, 401);
   });

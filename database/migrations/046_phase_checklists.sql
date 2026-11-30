@@ -40,8 +40,11 @@ create table if not exists public.phase_checklist_items (
   note               text check (char_length(note) <= 500),
   created_at         timestamptz not null default now(),
   constraint phase_checklist_items_order unique (phase_id, sequence_no) deferrable initially deferred,
-  -- Ticked exactly when it has a report and a date.
-  constraint phase_checklist_items_checked check ((checked_at is null) = (progress_update_id is null))
+  -- Ticked exactly when it has a report and a date (the legacy item may predate any report).
+  constraint phase_checklist_items_checked check (
+    (checked_at is null) = (progress_update_id is null)
+    or (is_legacy and checked_at is not null)
+  )
 );
 create index if not exists phase_checklist_items_phase_idx on public.phase_checklist_items (phase_id, sequence_no);
 comment on table public.phase_checklist_items is

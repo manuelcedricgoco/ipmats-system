@@ -48,6 +48,41 @@ describe('migration 046 — phase checklists and the 100% phase lock', () => {
   });
 });
 
+describe('checklist request schemas', async () => {
+  const s = await import('../routes/schemas.js');
+  const ID = '9f343767-8d98-5863-903c-3bc97288d015';
+
+  it('a checklist save: 1–20 items with a description and whole points, an optional id', () => {
+    const ok = { items: [{ id: ID, description: 'Cleared the whole site', points: '4' }, { description: 'Installed the billboard', points: 6 }] };
+    const parsed = s.checklistSave.parse(ok);
+    assert.equal(parsed.items[0].points, 4);
+    assert.equal(s.checklistSave.safeParse({ items: [] }).success, false);
+    assert.equal(s.checklistSave.safeParse({ items: Array.from({ length: 21 }, () => ok.items[1]) }).success, false);
+    assert.equal(s.checklistSave.safeParse({ items: [{ description: 'Cleared the whole site', points: 1.5 }] }).success, false);
+    assert.equal(s.checklistSave.safeParse({ items: [{ id: 'nope', description: 'Cleared the whole site', points: 1 }] }).success, false);
+  });
+
+  it('a tick: a report date and an optional note of at most 500 characters', () => {
+    assert.equal(s.checklistCheck.safeParse({ report_date: '2026-11-25' }).success, true);
+    assert.equal(s.checklistCheck.safeParse({ report_date: '2026-11-25', note: '' }).success, true);
+    assert.equal(s.checklistCheck.safeParse({ report_date: '2026-02-31' }).success, false);
+    assert.equal(s.checklistCheck.safeParse({ report_date: '2026-11-25', note: 'x'.repeat(501) }).success, false);
+  });
+
+  it('an untick: a reason of 10–500 characters', () => {
+    assert.equal(s.checklistUncheck.safeParse({ reason: 'Ticked the wrong item.' }).success, true);
+    assert.equal(s.checklistUncheck.safeParse({ reason: 'too short' }).success, false);
+    assert.equal(s.checklistUncheck.safeParse({ reason: 'x'.repeat(501) }).success, false);
+  });
+
+  it('the old typed-points report is gone', () => {
+    assert.equal(s.progressSubmit, undefined);
+    const routes = readFileSync(new URL('../routes/progress.js', import.meta.url), 'utf8');
+    assert.doesNotMatch(routes, /'\/projects\/:id\/progress',\s*requireAuth,\s*reporters/);
+    assert.doesNotMatch(routes, /submitProgress/);
+  });
+});
+
 describe('checklist rules (services/checklist.js)', async () => {
   const c = await import('../services/checklist.js');
   const NOW = new Date('2026-11-30T04:00:00Z');
@@ -145,6 +180,32 @@ describe('checklist rules (services/checklist.js)', async () => {
     assert.equal(c.checkUntick({ phase: phase({ points: 20 }), item: ticked, reason: 'Wrong item ticked.' })[0].message, c.PHASE_LOCK_MESSAGE);
   });
 
+  it('a tick adds the item points, fills the dates and, on the last item of the project, the completion date', () => {
+    const phases = [
+      { id: 'a', name: 'Site Preparation', weight: 10, points: 10, accomplishment: 100, actual_start: '2026-02-01', actual_end: '2026-03-01' },
+      { id: 'b', name: 'Earthworks', weight: 90, points: 85, accomplishment: 94.44, actual_start: '2026-03-02', actual_end: null },
+    ];
+    const last = item({ id: 'x', description: 'Subgrade preparation and cross-slope shaping', points: 5 });
+    const out = c.tickPatch({ phases, phase: phases[1], item: last, reportDate: '2026-11-25', note: 'Passed FDT' });
+    assert.deepEqual(out.phasePatches, [['b', { points: 90, actual_end: '2026-11-25' }]]);
+    assert.deepEqual(out.changes, [{ phase: phases[1], from: 85, to: 90, note: 'Subgrade preparation and cross-slope shaping — Passed FDT' }]);
+    assert.equal(out.actualCompletionDate, '2026-11-25');
+    assert.equal(out.phases[1].points, 90);
+    assert.equal(out.phases[1].accomplishment, 100);
+    assert.equal(phases[1].points, 85, 'the input is not changed');
+
+    const first = c.tickPatch({ phases: [{ id: 'c', name: 'Earthworks', weight: 20, points: 0, actual_start: null }], phase: { id: 'c', name: 'Earthworks', weight: 20, points: 0, actual_start: null }, item: item(), reportDate: '2026-11-25' });
+    assert.deepEqual(first.phasePatches, [['c', { points: 5, actual_start: '2026-11-25' }]]);
+    assert.equal(first.actualCompletionDate, null);
+  });
+
+  it('an untick takes the item points off and clears the actual end date', () => {
+    const ph = { id: 'b', name: 'Earthworks', weight: 20, points: 10, actual_start: '2026-03-02', actual_end: null };
+    const out = c.untickPatch({ phases: [ph], phase: ph, item: item({ checked_at: '2026-11-01', points: 5 }) });
+    assert.deepEqual(out.phasePatches, [['b', { points: 5, actual_end: null }]]);
+    assert.deepEqual(out.changes, [{ phase: ph, from: 10, to: 5, note: 'Undone: Executed roadway excavation' }]);
+  });
+
   it('a new weight re-splits the unticked items, or is refused when they cannot each keep a point', () => {
     const items = [item({ points: 8, checked_at: '2026-11-01' }), item({ id: 'i2', points: 6 }), item({ id: 'i3', points: 6 })];
     assert.ok(c.respreadForWeight({ items, newWeight: 9 }).problem);
@@ -152,5 +213,24 @@ describe('checklist rules (services/checklist.js)', async () => {
     const { items: out } = c.respreadForWeight({ items, newWeight: 12 });
     assert.deepEqual(out.map((i) => i.points), [8, 2, 2]);
     assert.equal(out[0].id, 'i1');
+  });
+});
+
+describe('checklist routes', async () => {
+  process.env.SUPABASE_URL ||= 'http://127.0.0.1:9';
+  process.env.SUPABASE_ANON_KEY ||= 'test-anon';
+  const router = (await import('../routes/progress.js')).default;
+  const role = await import('../middleware/role.js');
+  const upload = await import('../middleware/upload.js');
+
+  it('a tick: lock check before the photo upload, the upload before the validation', () => {
+    const layer = router.stack.find((l) => l.route?.path === '/projects/:id/checklist/:itemId/check' && l.route.methods.post);
+    const names = layer.route.stack.map((s) => s.handle);
+    assert.ok(names.indexOf(role.requireUnlockedProject) > -1);
+    assert.ok(names.indexOf(role.requireUnlockedProject) < names.indexOf(upload.uploadChecklistPhotos));
+  });
+
+  it('staff read the checklist', () => {
+    assert.ok(router.stack.some((l) => l.route?.path === '/projects/:id/checklist' && l.route.methods.get));
   });
 });

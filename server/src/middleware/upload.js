@@ -92,6 +92,27 @@ export function uploadPhaseMaterialPhotos(req, res, next) {
   });
 }
 
+/** Photos that prove a ticked checklist item (046): 1–3 JPEG / PNG / WebP images, 10 MB each (field "photos"). */
+const checklistPhotos = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * MB, files: 3 },
+  fileFilter: (_req, file, cb) => {
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) return cb(badRequest('The file is not a JPEG, PNG or WebP image.'));
+    return cb(null, true);
+  },
+}).array('photos', 3);
+export function uploadChecklistPhotos(req, res, next) {
+  checklistPhotos(req, res, (err) => {
+    if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
+      return next(badRequest('Each photo can be at most 10 MB.', [{ field: 'photos', message: 'Each photo can be at most 10 MB.' }]));
+    }
+    if (err instanceof multer.MulterError && (err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE')) {
+      return next(badRequest('Attach 1 to 3 photos that prove this item.', [{ field: 'photos', message: 'Attach 1 to 3 photos that prove this item.' }]));
+    }
+    return next(err);
+  });
+}
+
 /** Citizen report proof: 1-3 JPEG / PNG / WebP photos up to 10 MB each (field "proof"). */
 export const uploadProof = multer({
   storage: multer.memoryStorage(),

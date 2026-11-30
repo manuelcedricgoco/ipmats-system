@@ -3,7 +3,8 @@
  *   GET  /projects/:id/phases     phases (weight and points done) + overall, planned and slippage
  *   PUT  /projects/:id/phases     set up / change the phase plan
  *   GET  /projects/:id/progress   progress report history (what changed per phase, its photos, breakdown)
- *   POST /projects/:id/progress   submit a progress update → recomputes overall completion
+ *   (046) progress is reported by ticking checklist items (checklistController.js), each tick saved
+ *   as a progress report through saveProgressReport below.
  * Every write runs Manuel's checks (services/validationRules.js) before saving.
  *
  * 035: a phase's weight is its share in whole points and its progress is the points done
@@ -22,7 +23,6 @@ import {
   computePlannedProgress,
   computeSlippage,
   officialProgress,
-  percentFromPoints,
   phasePoints,
   planFromTemplate,
 } from '../services/completion.js';
@@ -30,20 +30,21 @@ import { assertNotLocked } from '../services/completionVerification.js';
 import { assertImageFormat } from '../services/imageFormat.js';
 import { reevaluate } from '../services/projectEvaluation.js';
 import { signedUrls } from '../services/storage.js';
-import { applyProgressUpdate, assertValid, changedPhases, checkPhasePlan, checkProgressUpdate } from '../services/validationRules.js';
-import { photosByPhase } from '../middleware/upload.js';
-import { HttpError, conflict, notFound, unwrap } from '../utils/httpError.js';
+import { assertValid, checkPhasePlan } from '../services/validationRules.js';
+import { isPhaseComplete, PHASE_LOCK_MESSAGE, respreadForWeight } from '../services/checklist.js';
+import { ensureChecklists, loadItems } from '../services/checklistStore.js';
+import { HttpError, badRequest, conflict, notFound, unwrap } from '../utils/httpError.js';
 
 export const PHOTO_BUCKET = 'progress-photos';
 const EXT = { jpeg: 'jpg', png: 'png', webp: 'webp' };
 const PROJECT_COLS = 'id, project_type, status, notice_to_proceed, duration_days, target_completion_date, actual_completion_date, overall_progress, completed_at, completion_verified_at';
 
-async function loadProject(db, id) {
+export async function loadProject(db, id) {
   const p = unwrap(await db.from('projects').select(PROJECT_COLS).eq('id', id).maybeSingle());
   if (!p) throw notFound('Project not found');
   return p;
 }
-const loadPhases = async (db, id) => unwrap(await db.from('project_phases').select('*').eq('project_id', id).order('sequence_no'));
+export const loadPhases = async (db, id) => unwrap(await db.from('project_phases').select('*').eq('project_id', id).order('sequence_no'));
 
 /** A phase as the API returns it: weight and points as whole numbers. */
 export const phaseOut = (p) => ({ ...p, weight: Number(p.weight), points: phasePoints(p) });
@@ -84,6 +85,31 @@ export async function replacePhases(req, res) {
   const byId = new Map(existing.map((p) => [p.id, p]));
   const keep = new Set(req.body.phases.filter((p) => p.id).map((p) => p.id));
   const remove = existing.filter((p) => !keep.has(p.id)).map((p) => p.id);
+
+  // 046: a complete phase keeps its name, weight and planned dates; a removed phase has no ticked item;
+  // a new weight re-splits the unticked checklist items.
+  const items = await loadItems(adminClient, existing.map((p) => p.id));
+  const itemsOf = (phaseId) => items.filter((i) => i.phase_id === phaseId);
+  const day = (v) => (v ? String(v).slice(0, 10) : null);
+  const respread = [];
+  for (const p of req.body.phases.filter((x) => x.id && byId.has(x.id))) {
+    const old = byId.get(p.id);
+    const changed = p.name !== old.name || p.weight !== Number(old.weight) || day(p.planned_start) !== day(old.planned_start) || day(p.planned_end) !== day(old.planned_end);
+    if (isPhaseComplete(old) && changed) throw conflict(`"${old.name}": ${PHASE_LOCK_MESSAGE}`);
+    if (p.weight !== Number(old.weight) && itemsOf(p.id).length) {
+      const out = respreadForWeight({ items: itemsOf(p.id), newWeight: p.weight });
+      if (out.problem) throw badRequest(`"${old.name}": ${out.problem}`, [{ field: 'phases', message: `"${old.name}": ${out.problem}` }]);
+      respread.push(...out.items.filter((i) => !i.checked_at));
+    }
+  }
+  for (const phaseId of remove) {
+    const own = itemsOf(phaseId);
+    if (own.some((i) => i.checked_at)) throw conflict(`"${byId.get(phaseId).name}" has ticked checklist items and cannot be removed.`);
+  }
+  if (remove.length) {
+    const unticked = items.filter((i) => remove.includes(i.phase_id)).map((i) => i.id);
+    if (unticked.length) unwrap(await adminClient.from('phase_checklist_items').delete().in('id', unticked));
+  }
   if (remove.length) {
     const trackedMaterials = unwrap(
       await adminClient.from('phase_materials').select('phase_id').in('phase_id', remove).limit(1),
@@ -105,6 +131,10 @@ export async function replacePhases(req, res) {
     if (p.id) unwrap(await adminClient.from('project_phases').update(row).eq('id', p.id));
     else unwrap(await adminClient.from('project_phases').insert(row));
   }
+  for (const it of respread) {
+    unwrap(await adminClient.from('phase_checklist_items').update({ points: it.points }).eq('id', it.id));
+  }
+  await ensureChecklists(project);
 
   const phases = await loadPhases(adminClient, id);
   const { overall } = await saveOverall(project, phases, { updated_by: req.user.id });
@@ -168,16 +198,16 @@ export function photoFormats(files = []) {
 
 /**
  * Store the photos as uploaded (no re-encoding) under <project_id>/<report_id>/<uuid>.<ext>; removes what it stored
- * on failure. `photos`: [{ phaseId, file, format }].
+ * on failure. `photos`: [{ phaseId, itemId, file, format }].
  */
 async function storePhotos(projectId, reportId, photos) {
   const stored = [];
   try {
-    for (const { phaseId, file, format } of photos) {
+    for (const { phaseId, itemId, file, format } of photos) {
       const path = `${projectId}/${reportId}/${randomUUID()}.${EXT[format]}`;
       const { error } = await adminClient.storage.from(PHOTO_BUCKET).upload(path, file.buffer, { contentType: `image/${format}`, upsert: false });
       if (error) throw Object.assign(new HttpError(500, 'Storage upload failed'), { cause: error });
-      stored.push({ path, size: file.buffer.length, phaseId });
+      stored.push({ path, size: file.buffer.length, phaseId, itemId });
     }
     return stored;
   } catch (err) {
@@ -186,46 +216,17 @@ async function storePhotos(projectId, reportId, photos) {
   }
 }
 
-export async function submitProgress(req, res) {
-  const { id } = req.params;
-  const project = await loadProject(adminClient, id);
-  assertNotLocked(project);
-  const [phases, last] = await Promise.all([
-    loadPhases(adminClient, id),
-    adminClient.from('progress_updates').select('report_date').eq('project_id', id).order('report_date', { ascending: false }).limit(1).then(unwrap),
-  ]);
-  const update = req.body;
-  const byPhase = photosByPhase(req.files);
-  const photoCounts = new Map([...byPhase].map(([phaseId, files]) => [phaseId, files.length]));
-  assertValid(checkProgressUpdate({ project, phases, lastReportDate: last[0]?.report_date, update, photoCounts }));
-  const photos = [...byPhase].flatMap(([phaseId, files]) => {
-    const formats = photoFormats(files);
-    return files.map((file, i) => ({ phaseId, file, format: formats[i] }));
-  });
-
-  // Work out every new value first; nothing is written until the report and its photos are stored.
-  const changes = changedPhases({ phases, update });
-  const points = applyProgressUpdate({ phases, update });
-  const listed = new Map(update.phases.map((u) => [u.phase_id, u]));
-  const phasePatches = [];
-  for (const ph of phases) {
-    const u = listed.get(ph.id);
-    const value = points.get(ph.id);
-    if (!u && value === phasePoints(ph)) continue;
-    const done = value >= Number(ph.weight);
-    const patch = { points: value };
-    // Fill in actual start / end dates automatically when they were not given.
-    if (u?.actual_start !== undefined) patch.actual_start = u.actual_start;
-    else if (!ph.actual_start && value > 0) patch.actual_start = update.report_date;
-    if (u?.actual_end !== undefined) patch.actual_end = u.actual_end;
-    else if (done && !ph.actual_end) patch.actual_end = update.report_date;
-    if (!done) patch.actual_end = null;
-    if (u?.remarks !== undefined) patch.remarks = u.remarks;
-    phasePatches.push([ph.id, patch]);
-    Object.assign(ph, patch, { accomplishment: percentFromPoints(value, ph.weight) });
-  }
+/**
+ * Save one progress report (046: every tick or untick of a checklist item is one). `phases` are the phases
+ * after the change, `changes` [{ phase, from, to, note }], `photos` [{ phaseId, itemId, file, format }],
+ * `phasePatches` [[phaseId, patch]]. `beforePhases(reportId)` runs once the report and its photos are
+ * stored and before the phases change (the checklist item is written there); if it throws, the report
+ * and its photos are removed again. Then the phases are patched, overall completion recomputed, the
+ * project re-evaluated and the activity logged.
+ */
+export async function saveProgressReport({ req, project, phases, reportDate, remarks = null, changes, photos = [], phasePatches, actualCompletionDate = null, beforePhases }) {
+  const id = project.id;
   const overall = officialProgress(computeOverallProgress(phases), project.completion_verified_at);
-
   const reportId = randomUUID();
   const stored = await storePhotos(id, reportId, photos);
   let reportSaved = false;
@@ -234,22 +235,23 @@ export async function submitProgress(req, res) {
       await adminClient.from('progress_updates').insert({
         id: reportId,
         project_id: id,
-        report_date: update.report_date,
+        report_date: reportDate,
         overall_progress: overall,
         phase_snapshot: phases.map((p) => ({ phase_id: p.id, sequence_no: p.sequence_no, name: p.name, weight: Number(p.weight), points: phasePoints(p), accomplishment: Number(p.accomplishment) })),
         phase_changes: changes.map((c) => ({ phase_id: c.phase.id, sequence_no: c.phase.sequence_no, name: c.phase.name, weight: Number(c.phase.weight), from: c.from, to: c.to, note: c.note })),
-        remarks: update.remarks || null,
+        remarks: remarks || null,
         submitted_by: req.user.id,
       }),
     );
     reportSaved = true;
     if (stored.length) {
       unwrap(
-        await adminClient
-          .from('progress_photos')
-          .insert(stored.map((s) => ({ progress_update_id: reportId, project_id: id, phase_id: s.phaseId, storage_path: s.path, size_bytes: s.size, uploaded_by: req.user.id }))),
+        await adminClient.from('progress_photos').insert(
+          stored.map((s) => ({ progress_update_id: reportId, project_id: id, phase_id: s.phaseId, checklist_item_id: s.itemId ?? null, storage_path: s.path, size_bytes: s.size, uploaded_by: req.user.id })),
+        ),
       );
     }
+    if (beforePhases) await beforePhases(reportId);
   } catch (err) {
     // Never leave a report without its photos, or files without a report.
     try {
@@ -265,7 +267,7 @@ export async function submitProgress(req, res) {
     unwrap(await adminClient.from('project_phases').update(patch).eq('id', phaseId));
   }
   const extra = { updated_by: req.user.id };
-  if (update.actual_completion_date) extra.actual_completion_date = update.actual_completion_date;
+  if (actualCompletionDate) extra.actual_completion_date = actualCompletionDate;
   await saveOverall(project, phases, extra);
 
   const evaluation = await reevaluate(id, 'progress_update', req.user.id);
@@ -275,25 +277,23 @@ export async function submitProgress(req, res) {
     entityType: 'progress_update',
     entityId: reportId,
     projectId: id,
-    summary: `Submitted progress report of ${await projectCode(id)} as of ${update.report_date}: ${previous}% → ${overall}% (${changes.length} phase${changes.length === 1 ? '' : 's'}, ${stored.length} photo${stored.length === 1 ? '' : 's'})`,
+    summary: `Submitted progress report of ${await projectCode(id)} as of ${reportDate}: ${previous}% → ${overall}% (${changes.map((c) => c.note).join('; ')}, ${stored.length} photo${stored.length === 1 ? '' : 's'})`,
     details: {
-      report_date: update.report_date,
+      report_date: reportDate,
       previous,
       overall,
-      phases: changes.map((c) => ({ name: c.phase.name, from: c.from, to: c.to, weight: Number(c.phase.weight) })),
+      phases: changes.map((c) => ({ name: c.phase.name, from: c.from, to: c.to, weight: Number(c.phase.weight), note: c.note })),
       photos: stored.length,
       flag: evaluation?.flag ?? null,
     },
   });
-  res.status(201).json({
-    data: {
-      id: reportId,
-      overall_progress: overall,
-      previous_progress: previous,
-      planned_progress: computePlannedProgress(project, phases, update.report_date),
-      status: evaluation?.status ?? project.status,
-      photos: stored.length,
-      evaluation,
-    },
-  });
+  return {
+    id: reportId,
+    overall_progress: overall,
+    previous_progress: previous,
+    planned_progress: computePlannedProgress(project, phases, reportDate),
+    status: evaluation?.status ?? project.status,
+    photos: stored.length,
+    evaluation,
+  };
 }

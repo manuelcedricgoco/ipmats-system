@@ -44,7 +44,7 @@ import {
   phasePhotosMessage,
 } from '../services/validationRules.js';
 import { MAX_REPORT_PHOTOS, REPORT_PHOTOS_LIMIT_MESSAGE, parseJsonPayload, photosByPhase, uploadProgressPhotos } from '../middleware/upload.js';
-import { completionVerification, phasesReplace, progressSubmit } from '../routes/schemas.js';
+import { completionVerification, phasesReplace } from '../routes/schemas.js';
 import { errorHandler } from '../middleware/errorHandler.js';
 
 const ID = '9f343767-8d98-5863-903c-3bc97288d015';
@@ -370,7 +370,10 @@ describe('the lock', () => {
   });
   it('guards progress, the phase plan and every 360° photo write; not finance or documents', () => {
     const has = (router, method, path) => router.stack.find((l) => l.route?.path === path && l.route.methods[method]).route.stack.some((s) => s.handle === role.requireUnlockedProject);
-    assert.equal(has(routers.progress, 'post', '/projects/:id/progress'), true);
+    assert.equal(routers.progress.stack.some((l) => l.route?.path === '/projects/:id/progress' && l.route.methods.post), false);
+    for (const [method, path] of [['put', '/projects/:id/phases/:phaseId/checklist'], ['post', '/projects/:id/checklist/:itemId/check'], ['post', '/projects/:id/checklist/:itemId/uncheck']]) {
+      assert.equal(has(routers.progress, method, path), true, path);
+    }
     assert.equal(has(routers.progress, 'put', '/projects/:id/phases'), true);
     assert.equal(has(routers.images, 'post', '/projects/:id/images'), true);
     assert.equal(has(routers.images, 'patch', '/projects/:id/images/:imageId'), true);
@@ -383,7 +386,9 @@ describe('the lock', () => {
   });
   it('the controllers check it again, and a verified completion date cannot be changed', () => {
     const src = readFileSync(new URL('../controllers/phasesController.js', import.meta.url), 'utf8');
-    assert.equal(src.match(/assertNotLocked\(project\);/g).length, 2); // replacePhases, submitProgress
+    assert.equal(src.match(/assertNotLocked\(project\);/g).length, 1); // replacePhases (ticks: checklistController)
+    const checklist = readFileSync(new URL('../controllers/checklistController.js', import.meta.url), 'utf8');
+    assert.equal(checklist.match(/assertNotLocked\(project\);/g).length, 3); // save, tick, untick
     const locked = { completion_verified_at: '2026-11-28T00:00:00Z', actual_completion_date: '2026-11-15' };
     assert.throws(() => assertCompletionDateEditable(locked, { actual_completion_date: null }), (e) => e.status === 409 && e.message === VERIFIED_LOCK_MESSAGE);
     assert.throws(() => assertCompletionDateEditable(locked, { actual_completion_date: '2026-11-16' }), (e) => e.status === 409);
@@ -534,14 +539,6 @@ describe('checkProgressUpdate (points, a note and 1–3 photos per changed phase
     assert.deepEqual(check({ phases: [up({ points: 15, actual_end: '2026-11-15' })] }), []);
     assert.match(messages(check({ actual_completion_date: '2026-11-15', phases: [up({ points: 15 })] })), /every phase has all its points done/);
   });
-  it('the schema: whole points, an optional note, no description', () => {
-    const base = { report_date: '2026-11-15', phases: [{ phase_id: ID, points: 8, note: 'Cleared the site.' }] };
-    assert.equal(progressSubmit.safeParse(base).success, true);
-    assert.equal(progressSubmit.parse({ ...base, phases: [{ phase_id: ID, points: '8' }] }).phases[0].points, 8);
-    for (const points of [-1, 8.5, 101]) assert.equal(progressSubmit.safeParse({ ...base, phases: [{ phase_id: ID, points }] }).success, false, String(points));
-    assert.equal(progressSubmit.safeParse({ ...base, phases: [{ phase_id: ID, points: 8, note: 'x'.repeat(501) }] }).success, false);
-    assert.equal(progressSubmit.parse({ ...base, description: 'ignored' }).description, undefined);
-  });
 });
 
 describe('report photos', () => {
@@ -563,7 +560,7 @@ describe('report photos', () => {
     assert.equal(phasesController.PHOTO_BUCKET, 'progress-photos');
     assert.match(src, /const path = `\$\{projectId\}\/\$\{reportId\}\/\$\{randomUUID\(\)\}\.\$\{EXT\[format\]\}`;/);
     assert.match(src, /upload\(path, file\.buffer, /);
-    assert.match(src, /phase_id: s\.phaseId, storage_path: s\.path/);
+    assert.match(src, /phase_id: s\.phaseId, checklist_item_id: s\.itemId \?\? null, storage_path: s\.path/);
     assert.doesNotMatch(src, /sharp/);
     // a failure removes the stored files and the report
     assert.match(src, /await adminClient\.storage\.from\(PHOTO_BUCKET\)\.remove\(stored\.map\(\(s\) => s\.path\)\);\s+if \(reportSaved\) await adminClient\.from\('progress_updates'\)\.delete\(\)\.eq\('id', reportId\);/);
@@ -610,13 +607,6 @@ describe('the multipart contract', () => {
     assert.equal(bad.status, 400);
     assert.match(bad.body.error.message, /not valid JSON/);
     assert.equal((await request(app()).post('/r').field('payload', '[1,2]')).status, 400);
-  });
-  it('the route order: lock, upload, payload, validation, controller', () => {
-    const layer = routers.progress.stack.find((l) => l.route?.path === '/projects/:id/progress' && l.route.methods.post);
-    const names = layer.route.stack.map((s) => s.handle);
-    const at = (fn) => names.indexOf(fn);
-    assert.ok(at(role.requireUnlockedProject) < at(uploadProgressPhotos));
-    assert.equal(names[at(uploadProgressPhotos) + 1], parseJsonPayload);
   });
 });
 

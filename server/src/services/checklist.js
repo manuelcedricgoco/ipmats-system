@@ -6,7 +6,7 @@
  * Pure rules only (no database): templates, point splitting, seeding and the checks the API runs
  * before every write. The database trigger of 046 enforces the lock again.
  */
-import { isoDate, phasePoints } from './completion.js';
+import { isoDate, percentFromPoints, phasePoints } from './completion.js';
 
 export const PHASE_LOCK_MESSAGE = 'This phase is complete (100%); it can no longer be changed.';
 export const MAX_ITEM_PHOTOS = 3;
@@ -304,6 +304,47 @@ export function checkUntick({ phase, item, reason }) {
   const len = String(reason || '').trim().length;
   if (len < REASON_MIN || len > REASON_MAX) problems.push({ field: 'reason', message: `Explain why the tick is undone (${REASON_MIN}–${REASON_MAX} characters).` });
   return problems;
+}
+
+/** The phases with one phase's points changed (input untouched), and whether every phase is then complete. */
+function withPoints(phases, phase, points, patch) {
+  const next = phases.map((p) => (p.id === phase.id ? { ...p, ...patch, points, accomplishment: percentFromPoints(points, p.weight) } : p));
+  return { next, allComplete: next.length > 0 && next.every(isPhaseComplete) };
+}
+
+/**
+ * What a tick changes: the phase gains the item's points; its actual start (first points) and actual end
+ * (all points) are filled when missing; the last item of the project gives the actual completion date.
+ * Returns { phasePatches: [[phaseId, patch]], changes: [{ phase, from, to, note }], phases, actualCompletionDate }.
+ */
+export function tickPatch({ phases, phase, item, reportDate, note = '' }) {
+  const from = phasePoints(phase);
+  const to = from + Number(item.points);
+  const patch = { points: to };
+  if (!phase.actual_start) patch.actual_start = reportDate;
+  if (to >= Number(phase.weight) && !phase.actual_end) patch.actual_end = reportDate;
+  const { next, allComplete } = withPoints(phases, phase, to, patch);
+  const extra = String(note || '').trim();
+  return {
+    phasePatches: [[phase.id, patch]],
+    changes: [{ phase, from, to, note: extra ? `${item.description} — ${extra}` : item.description }],
+    phases: next,
+    actualCompletionDate: allComplete ? reportDate : null,
+  };
+}
+
+/** What an untick changes: the phase loses the item's points and is no longer finished. Same shape as tickPatch. */
+export function untickPatch({ phases, phase, item }) {
+  const from = phasePoints(phase);
+  const to = Math.max(0, from - Number(item.points));
+  const patch = { points: to, actual_end: null };
+  const { next } = withPoints(phases, phase, to, patch);
+  return {
+    phasePatches: [[phase.id, patch]],
+    changes: [{ phase, from, to, note: `Undone: ${item.description}` }],
+    phases: next,
+    actualCompletionDate: null,
+  };
 }
 
 /**

@@ -166,22 +166,25 @@ export const phasesReplace = z.object({
  * numbers, 0 to its weight); a changed phase also says what was finished (`note`). The rules that
  * need the project's data are in services/validationRules.js.
  */
-export const progressSubmit = z.object({
-  report_date: isoDate,
-  remarks: opt(text(2000)),
-  actual_completion_date: nullable(isoDate),
-  phases: z
+// 046 — phase checklists: progress is reported by ticking checklist items (1–3 photos each).
+export const checklistSave = z.object({
+  items: z
     .array(
       z.object({
-        phase_id: z.string().uuid(),
-        points: z.coerce.number().int('Points are whole numbers.').min(0, 'Points cannot be negative.').max(100, 'A phase has at most 100 points.'),
-        note: opt(text(500)),
-        actual_start: nullable(isoDate),
-        actual_end: nullable(isoDate),
-        remarks: nullable(text(1000)),
+        id: z.string().uuid().optional(),
+        description: text(300).min(10, 'Describe each item in 10 to 300 characters.'),
+        points: z.coerce.number().int('Points are whole numbers.').min(1, 'Each item is worth at least 1 point.').max(100),
       }),
     )
-    .max(20, 'At most 20 phases'),
+    .min(1, 'A checklist has at least 1 item.')
+    .max(20, 'A checklist has at most 20 items.'),
+});
+export const checklistCheck = z.object({
+  report_date: isoDate,
+  note: opt(text(500)),
+});
+export const checklistUncheck = z.object({
+  reason: text(500).min(10, 'Explain why the tick is undone (10–500 characters).'),
 });
 
 const FINANCE_TYPES = ['variation_order', 'obligation', 'disbursement', 'expense'];

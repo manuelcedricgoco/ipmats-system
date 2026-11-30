@@ -6,7 +6,8 @@ import { assertImageFormat } from '../services/imageFormat.js';
 import { fillMissingNames } from '../services/profileNames.js';
 import { signedUrls } from '../services/storage.js';
 import { readAllPages } from '../utils/pagination.js';
-import { HttpError, badRequest, notFound, unwrap } from '../utils/httpError.js';
+import { HttpError, badRequest, conflict, notFound, unwrap } from '../utils/httpError.js';
+import { isPhaseComplete, PHASE_LOCK_MESSAGE } from '../services/checklist.js';
 
 export const MATERIAL_PHOTO_BUCKET = 'phase-material-photos';
 const PHOTO_EXT = { jpeg: 'jpg', png: 'png', webp: 'webp' };
@@ -127,12 +128,13 @@ export async function createPhaseMaterial(req, res) {
   const phase = unwrap(
     await adminClient
       .from('project_phases')
-      .select('id, name')
+      .select('id, name, weight, points')
       .eq('id', req.body.phase_id)
       .eq('project_id', id)
       .maybeSingle(),
   );
   if (!phase) throw badRequest('The selected phase does not belong to this project.', [{ field: 'phase_id', message: 'Choose a phase of this project.' }]);
+  if (isPhaseComplete(phase)) throw conflict(PHASE_LOCK_MESSAGE);
 
   const row = unwrap(
     await adminClient
@@ -192,12 +194,13 @@ export async function addPhaseMaterialEntry(req, res) {
   const phase = unwrap(
     await adminClient
       .from('project_phases')
-      .select('id, name')
+      .select('id, name, weight, points')
       .eq('id', material.phase_id)
       .eq('project_id', id)
       .maybeSingle(),
   );
   if (!phase) throw notFound('Phase material not found');
+  if (isPhaseComplete(phase)) throw conflict(PHASE_LOCK_MESSAGE);
 
   const quantityDelta = req.body.entry_type === 'usage'
     ? req.body.quantity
