@@ -64,4 +64,18 @@ describe('a page switch keeps the frame (checklist #22)', () => {
     expect(html).toContain('<header');
     expect(html).toMatch(/<main[^>]*>[\s\S]*data-skeleton="map"[\s\S]*<\/main>/);
   });
+  it('admin: public links are hidden on About, while the user menu remains', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter initialEntries={['/about']}>
+        <Routes>
+          <Route element={<PublicLayout />}>
+            <Route path="/about" element={<div>About content</div>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(html).toContain('<header');
+    expect(html).not.toContain('aria-label="Public portal"');
+    expect(html).toContain('About content');
+  });
 });

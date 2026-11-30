@@ -1,6 +1,8 @@
 import { Clock3, FolderKanban, Home, Info, LogIn, Map, SearchCheck, XCircle } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.jsx';
+import Logo from './Logo.jsx';
+import UserMenu from './UserMenu.jsx';
 import WorkspaceShell from './WorkspaceShell.jsx';
 
 const SECTIONS = [
@@ -44,7 +46,27 @@ function ApprovalBanner() {
 }
 
 export default function PublicLayout() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, role } = useAuth();
+  const { pathname } = useLocation();
+  const normalizedPathname = pathname.replace(/\/+$/, '') || '/';
+  const hideNavigation = normalizedPathname === '/about' && ['admin', 'dpwh_personnel', 'auditor', 'pacc'].includes(role);
+
+  if (hideNavigation) {
+    return (
+      <div className="min-h-screen bg-slate-100/70">
+        <header className="sticky top-0 z-[900] border-b border-slate-200 bg-white shadow-sm">
+          <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
+            <Logo to="/" />
+            <UserMenu />
+          </div>
+        </header>
+        <main id="main" className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:py-8">
+          <Outlet />
+        </main>
+      </div>
+    );
+  }
+
   return (
     <WorkspaceShell
       homeTo="/"
