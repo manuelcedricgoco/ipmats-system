@@ -1,5 +1,8 @@
 import { Bell, FolderKanban, FolderSearch, History, Inbox, Info, LayoutDashboard, Map, MessageSquareWarning, UserRound, Users } from 'lucide-react';
+import { useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.jsx';
+import { useApi } from '../../hooks/useApi.js';
 import { ROLE_LABELS } from '../../lib/constants.js';
 import WorkspaceShell from './WorkspaceShell.jsx';
 
@@ -36,11 +39,35 @@ const FOOTER_LINKS = [{ to: '/about', label: 'About the system', icon: Info }];
 /** PACC portal (Presidential Anti-Corruption Commission): the same frame as the staff workspace. */
 export default function PaccLayout() {
   const { role, profile } = useAuth();
+  const { pathname } = useLocation();
+  const newReports = useApi(
+    '/pacc/reports',
+    { status: 'received', pageSize: 1, _: pathname },
+    { enabled: role === 'pacc', select: (response) => response.total },
+  );
+  useEffect(() => {
+    if (role !== 'pacc') return undefined;
+    const refreshVisiblePage = () => {
+      if (document.visibilityState === 'visible') newReports.reload();
+    };
+    const timer = window.setInterval(refreshVisiblePage, 15_000);
+    document.addEventListener('visibilitychange', refreshVisiblePage);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refreshVisiblePage);
+    };
+  }, [role, newReports.reload]);
+  const badges = { '/pacc/reports': newReports.data || 0 };
+  const sections = SECTIONS.map((section) => ({
+    ...section,
+    items: section.items.map((item) => ({ ...item, badge: badges[item.to] })),
+  }));
+
   return (
     <WorkspaceShell
       homeTo="/pacc"
       tag="PACC"
-      sections={SECTIONS}
+      sections={sections}
       footerLinks={FOOTER_LINKS}
       headerLeft={
         <p className="truncate">

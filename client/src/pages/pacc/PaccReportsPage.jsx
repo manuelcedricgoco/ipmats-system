@@ -1,12 +1,14 @@
-import { FolderOpen, Images } from 'lucide-react';
+import { FolderOpen, Images, RefreshCw } from 'lucide-react';
+import { useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Pill } from '../../components/common/Badges.jsx';
+import Button from '../../components/common/Button.jsx';
 import { Card, PageHeader } from '../../components/common/Card.jsx';
 import { EmptyState, ErrorState, PageLoader } from '../../components/common/Feedback.jsx';
 import { Select } from '../../components/common/Form.jsx';
 import Pagination from '../../components/common/Pagination.jsx';
 import { useApi } from '../../hooks/useApi.js';
-import { date } from '../../lib/format.js';
+import { date, number } from '../../lib/format.js';
 import { REPORT_CATEGORY_LABELS, REPORT_OUTCOME_LABELS, REPORT_STATUS_LABELS } from '../../lib/pacc.js';
 
 const STATUS_CLS = { received: 'bg-amber-50 text-amber-800', under_review: 'bg-brand-50 text-brand-800', closed: 'bg-slate-100 text-slate-700' };
@@ -27,10 +29,42 @@ export default function PaccReportsPage() {
     setParams(p, { replace: true });
   };
   const { data, loading, error, reload } = useApi('/pacc/reports', { status: status === 'all' ? '' : status, category, page, pageSize: 25 });
+  const newReports = useApi('/pacc/reports', { status: 'received', pageSize: 1 });
+  useEffect(() => {
+    const refreshVisiblePage = () => {
+      if (document.visibilityState !== 'visible') return;
+      reload();
+      newReports.reload();
+    };
+    const timer = window.setInterval(refreshVisiblePage, 15_000);
+    document.addEventListener('visibilitychange', refreshVisiblePage);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refreshVisiblePage);
+    };
+  }, [reload, newReports.reload]);
+  const refreshReports = () => {
+    reload();
+    newReports.reload();
+  };
+  const receivedCount = newReports.data?.total || 0;
 
   return (
     <>
       <PageHeader eyebrow="PACC" title="Citizen reports" description="Every report sent from the public portal. Reports are anonymous: nothing identifies the person who sent them. Open the project to review, close or attach reports to a case." />
+      {receivedCount > 0 && (
+        <Card className="mb-4 overflow-hidden border-amber-200">
+          <div className="flex flex-wrap items-center gap-3 bg-amber-50 px-5 py-3" role="status" aria-live="polite">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold text-amber-900">
+                {number(receivedCount)} new citizen report{receivedCount === 1 ? '' : 's'}
+              </p>
+              <p className="mt-0.5 text-xs text-amber-800">Not yet opened by PACC. This count refreshes automatically every 15 seconds.</p>
+            </div>
+            <Button size="sm" variant="secondary" icon={RefreshCw} loading={newReports.loading || loading} onClick={refreshReports}>Refresh reports</Button>
+          </div>
+        </Card>
+      )}
       <Card className="mb-4 grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 lg:w-2/3">
         <Select aria-label="Report status" value={status} onChange={(e) => setQuery({ status: e.target.value })}>
           <option value="open">Open (not closed)</option>
