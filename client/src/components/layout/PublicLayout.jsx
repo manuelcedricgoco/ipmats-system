@@ -1,4 +1,4 @@
-import { Clock3, FolderKanban, Home, Info, LogIn, Map, SearchCheck, XCircle } from 'lucide-react';
+import { Clock3, FolderKanban, Home, Info, LogIn, Map, SearchCheck, BookOpen, XCircle } from 'lucide-react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.jsx';
 import Logo from './Logo.jsx';
@@ -14,6 +14,7 @@ const SECTIONS = [
       { to: '/map', label: 'Project Map', icon: Map },
       { to: '/report-status', label: 'Check a report', icon: SearchCheck },
       { to: '/about', label: 'About this system', icon: Info },
+      { to: '/guide', label: 'User guide', icon: BookOpen },
     ],
   },
 ];
@@ -24,6 +25,7 @@ const DESKTOP_LINKS = [
   { to: '/map', label: 'Project Map' },
   { to: '/report-status', label: 'Check a report' },
   { to: '/about', label: 'About' },
+  { to: '/guide', label: 'User guide' },
 ];
 
 /** Accounts waiting for approval (or declined) see the portal like any visitor, with this notice. */

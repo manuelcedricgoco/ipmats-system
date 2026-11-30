@@ -1,4 +1,4 @@
-import { Bell, FolderKanban, FolderSearch, History, Inbox, Info, LayoutDashboard, Map, MessageSquareWarning, UserRound, Users } from 'lucide-react';
+import { Bell, BookOpen, FolderKanban, FolderSearch, History, Inbox, Info, LayoutDashboard, Map, MessageSquareWarning, UserRound, Users } from 'lucide-react';
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.jsx';
@@ -29,6 +29,7 @@ const SECTIONS = [
     items: [
       { to: '/pacc/members', label: 'Members', icon: Users },
       { to: '/pacc/activity', label: 'Activity log', icon: History },
+      { to: '/pacc/guide', label: 'User guide', icon: BookOpen },
       { to: '/pacc/account', label: 'My account', icon: UserRound },
     ],
   },

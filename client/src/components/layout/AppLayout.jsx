@@ -1,4 +1,4 @@
-import { Building2, ClipboardCheck, Coins, FileBarChart, FolderKanban, History, Info, Landmark, LayoutDashboard, Map, SlidersHorizontal, TrendingUp, Users } from 'lucide-react';
+import { Building2, BookOpen, ClipboardCheck, Coins, FileBarChart, FolderKanban, History, Info, Landmark, LayoutDashboard, Map, SlidersHorizontal, TrendingUp, Users } from 'lucide-react';
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.jsx';
@@ -23,6 +23,7 @@ const SECTIONS = [
       { to: '/app/reports', label: 'Reports', icon: FileBarChart, roles: ALL }, // Week 3
       { to: '/app/contractors', label: 'Contractors', icon: Building2, roles: ALL },
       { to: '/app/agencies', label: 'Offices & Agencies', icon: Landmark, roles: ALL },
+      { to: '/app/guide', label: 'User guide', icon: BookOpen, roles: ALL },
     ],
   },
   {
