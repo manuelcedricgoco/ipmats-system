@@ -306,46 +306,49 @@ export function checkUntick({ phase, item, reason }) {
   return problems;
 }
 
-/** The phases with one phase's points changed (input untouched), and whether every phase is then complete. */
-function withPoints(phases, phase, points, patch) {
-  const next = phases.map((p) => (p.id === phase.id ? { ...p, ...patch, points, accomplishment: percentFromPoints(points, p.weight) } : p));
-  return { next, allComplete: next.length > 0 && next.every(isPhaseComplete) };
+/** The phases with one phase's points changed (input untouched). */
+function withPoints(phases, phase, points) {
+  return phases.map((p) => (p.id === phase.id ? { ...p, points, accomplishment: percentFromPoints(points, p.weight) } : p));
 }
 
 /**
- * What a tick changes: the phase gains the item's points; its actual start (first points) and actual end
- * (all points) are filled when missing; the last item of the project gives the actual completion date.
- * Returns { phasePatches: [[phaseId, patch]], changes: [{ phase, from, to, note }], phases, actualCompletionDate }.
+ * What a tick changes, for the report: the phase gains the item's points. The phase itself is written by the
+ * database (048 trigger phase_checklist_items_points), never from this read, so two ticks at once both count.
+ * Returns { changes: [{ phase, from, to, note }], phases } (the phases as expected after the tick).
  */
-export function tickPatch({ phases, phase, item, reportDate, note = '' }) {
+export function tickPatch({ phases, phase, item, note = '' }) {
   const from = phasePoints(phase);
   const to = from + Number(item.points);
-  const patch = { points: to };
-  if (!phase.actual_start) patch.actual_start = reportDate;
-  if (to >= Number(phase.weight) && !phase.actual_end) patch.actual_end = reportDate;
-  const { next, allComplete } = withPoints(phases, phase, to, patch);
   const extra = String(note || '').trim();
   return {
-    phasePatches: [[phase.id, patch]],
     changes: [{ phase, from, to, note: extra ? `${item.description} — ${extra}` : item.description }],
-    phases: next,
-    actualCompletionDate: allComplete ? reportDate : null,
+    phases: withPoints(phases, phase, to),
   };
 }
 
-/** What an untick changes: the phase loses the item's points and is no longer finished. Same shape as tickPatch. */
+/** What an untick changes, for the report: the phase loses the item's points. Same shape as tickPatch. */
 export function untickPatch({ phases, phase, item }) {
   const from = phasePoints(phase);
   const to = Math.max(0, from - Number(item.points));
-  const patch = { points: to, actual_end: null };
-  const { next } = withPoints(phases, phase, to, patch);
   return {
-    phasePatches: [[phase.id, patch]],
     changes: [{ phase, from, to, note: `Undone: ${item.description}` }],
-    phases: next,
-    actualCompletionDate: null,
+    phases: withPoints(phases, phase, to),
   };
 }
+
+/** The changes restated from the phases as stored after the write: same step, the stored points as `to`. */
+export function restateChanges(changes, fresh) {
+  const byId = new Map(fresh.map((p) => [p.id, p]));
+  return changes.map((c) => {
+    const now = byId.get(c.phase.id);
+    if (!now) return c;
+    const to = phasePoints(now);
+    return { ...c, phase: now, from: to - (c.to - c.from), to };
+  });
+}
+
+/** The actual completion date a report gives: its date once every phase (as stored) has all its points. */
+export const completionDateFor = (phases, reportDate) => (phases.length > 0 && phases.every(isPhaseComplete) ? reportDate : null);
 
 /**
  * A phase-plan weight change: the unticked items share `newWeight − ticked points`, in order. Returns

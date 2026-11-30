@@ -4,7 +4,7 @@
 -- The Liquidation tab describes every construction phase as a checklist of completed activities
 -- ("Conducted initial site inspection, boundary verification, and topographic survey/staking", …).
 -- A phase's weight is split in whole points over its items; ticking an item (with 1–3 photos)
--- is a progress report that adds the item's points to the phase. The API keeps
+-- is a progress report that adds the item's points to the phase. A trigger (section 3) keeps
 -- project_phases.points = the points of the ticked items, and the items of a phase total its weight.
 --
 --   phase_checklist_items     The items of a phase. Ticked items say when, by whom and in which
@@ -190,3 +190,47 @@ drop trigger if exists project_phases_lock on public.project_phases;
 create trigger project_phases_lock
   before update or delete on public.project_phases
   for each row execute function private.lock_project_phases();
+
+-- ---------------------------------------------------------------------------
+-- 3. The phase points come from the ticked items (the database is the source of truth)
+-- ---------------------------------------------------------------------------
+-- Every write of a checklist item recomputes its phase: points = the points of the ticked items,
+-- actual_start = the first tick, actual_end = the last tick once every point is done (cleared
+-- otherwise). Two ticks at the same time therefore both count. Phases without a checklist are
+-- never touched. A phase already at these values is not updated (so a complete phase is never
+-- written and its lock is not hit when the API seeds its legacy item).
+create or replace function private.sync_phase_points_from_checklist()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_phase uuid;
+  v_sum integer;
+  v_date date;
+begin
+  for v_phase in
+    select distinct x from unnest(array[
+      case when tg_op <> 'INSERT' then old.phase_id end,
+      case when tg_op <> 'DELETE' then new.phase_id end
+    ]) as x where x is not null
+  loop
+    select coalesce(sum(i.points), 0), max(i.checked_at) into v_sum, v_date from public.phase_checklist_items i where i.phase_id = v_phase and i.checked_at is not null;
+    update public.project_phases ph
+      set points = v_sum,
+          actual_start = case when v_sum > 0 then coalesce(ph.actual_start, v_date) else ph.actual_start end,
+          actual_end = case when v_sum >= ph.weight then coalesce(ph.actual_end, v_date) else null end
+    where ph.id = v_phase
+      and (ph.points is distinct from v_sum
+        or (v_sum > 0 and ph.actual_start is null)
+        or (v_sum >= ph.weight and ph.actual_end is null)
+        or (v_sum < ph.weight and ph.actual_end is not null));
+  end loop;
+  return null;
+end;
+$$;
+
+drop trigger if exists phase_checklist_items_points on public.phase_checklist_items;
+create trigger phase_checklist_items_points
+  after insert or update or delete on public.phase_checklist_items
+  for each row execute function private.sync_phase_points_from_checklist();

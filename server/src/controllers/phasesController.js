@@ -31,7 +31,7 @@ import { assertImageFormat } from '../services/imageFormat.js';
 import { reevaluate } from '../services/projectEvaluation.js';
 import { signedUrls } from '../services/storage.js';
 import { assertValid, checkPhasePlan } from '../services/validationRules.js';
-import { isPhaseComplete, PHASE_LOCK_MESSAGE, respreadForWeight } from '../services/checklist.js';
+import { completionDateFor, isPhaseComplete, PHASE_LOCK_MESSAGE, respreadForWeight, restateChanges } from '../services/checklist.js';
 import { ensureChecklists, loadItems } from '../services/checklistStore.js';
 import { HttpError, badRequest, conflict, notFound, unwrap } from '../utils/httpError.js';
 
@@ -87,7 +87,9 @@ export async function replacePhases(req, res) {
   const remove = existing.filter((p) => !keep.has(p.id)).map((p) => p.id);
 
   // 048: a complete phase keeps its name, weight and planned dates; a removed phase has no ticked item;
-  // a new weight re-splits the unticked checklist items.
+  // a new weight re-splits the unticked checklist items. Seed first, so a phase whose project was never
+  // opened in Liquidation gets its checklist (and the weight rule) before its weight can change.
+  await ensureChecklists(project);
   const items = await loadItems(adminClient, existing.map((p) => p.id));
   const itemsOf = (phaseId) => items.filter((i) => i.phase_id === phaseId);
   const day = (v) => (v ? String(v).slice(0, 10) : null);
@@ -107,16 +109,17 @@ export async function replacePhases(req, res) {
     if (own.some((i) => i.checked_at)) throw conflict(`"${byId.get(phaseId).name}" has ticked checklist items and cannot be removed.`);
   }
   if (remove.length) {
-    const unticked = items.filter((i) => remove.includes(i.phase_id)).map((i) => i.id);
-    if (unticked.length) unwrap(await adminClient.from('phase_checklist_items').delete().in('id', unticked));
-  }
-  if (remove.length) {
     const trackedMaterials = unwrap(
       await adminClient.from('phase_materials').select('phase_id').in('phase_id', remove).limit(1),
     );
     if (trackedMaterials.length) {
       throw conflict('A phase with planned materials cannot be removed. Keep it in the phase plan so its quantity history remains available.');
     }
+  }
+  // Every check passed: only now is anything deleted.
+  if (remove.length) {
+    const unticked = items.filter((i) => remove.includes(i.phase_id)).map((i) => i.id);
+    if (unticked.length) unwrap(await adminClient.from('phase_checklist_items').delete().in('id', unticked).is('checked_at', null));
     unwrap(await adminClient.from('project_phases').delete().in('id', remove));
   }
   // Move kept phases out of the way first so re-ordering never collides on (project_id, sequence_no).
@@ -218,15 +221,20 @@ async function storePhotos(projectId, reportId, photos) {
 
 /**
  * Save one progress report (048: every tick or untick of a checklist item is one). `phases` are the phases
- * after the change, `changes` [{ phase, from, to, note }], `photos` [{ phaseId, itemId, file, format }],
- * `phasePatches` [[phaseId, patch]]. `beforePhases(reportId)` runs once the report and its photos are
- * stored and before the phases change (the checklist item is written there); if it throws, the report
- * and its photos are removed again. Then the phases are patched, overall completion recomputed, the
- * project re-evaluated and the activity logged.
+ * as expected after the change, `changes` [{ phase, from, to, note }], `photos` [{ phaseId, itemId, file, format }].
+ * `beforePhases(reportId)` runs once the report and its photos are stored; it writes the checklist item, and
+ * the 048 trigger then sets the phase points from the ticked items. If it throws, the report and its photos
+ * are removed again. The phases are then read back, so the report, the overall completion and the actual
+ * completion date (`setCompletionDate`: when every phase is done) follow what is really stored, even with two
+ * ticks at the same time. Then the project is re-evaluated and the activity logged.
  */
-export async function saveProgressReport({ req, project, phases, reportDate, remarks = null, changes, photos = [], phasePatches, actualCompletionDate = null, beforePhases }) {
+const snapshot = (phases) => phases.map((p) => ({ phase_id: p.id, sequence_no: p.sequence_no, name: p.name, weight: Number(p.weight), points: phasePoints(p), accomplishment: Number(p.accomplishment) }));
+const changeRows = (changes) => changes.map((c) => ({ phase_id: c.phase.id, sequence_no: c.phase.sequence_no, name: c.phase.name, weight: Number(c.phase.weight), from: c.from, to: c.to, note: c.note }));
+
+export async function saveProgressReport({ req, project, phases, reportDate, remarks = null, changes: expected, photos = [], setCompletionDate = false, beforePhases }) {
   const id = project.id;
-  const overall = officialProgress(computeOverallProgress(phases), project.completion_verified_at);
+  // Provisional (as expected); restated from the stored phases once the checklist item is written.
+  let overall = officialProgress(computeOverallProgress(phases), project.completion_verified_at);
   const reportId = randomUUID();
   const stored = await storePhotos(id, reportId, photos);
   let reportSaved = false;
@@ -237,8 +245,8 @@ export async function saveProgressReport({ req, project, phases, reportDate, rem
         project_id: id,
         report_date: reportDate,
         overall_progress: overall,
-        phase_snapshot: phases.map((p) => ({ phase_id: p.id, sequence_no: p.sequence_no, name: p.name, weight: Number(p.weight), points: phasePoints(p), accomplishment: Number(p.accomplishment) })),
-        phase_changes: changes.map((c) => ({ phase_id: c.phase.id, sequence_no: c.phase.sequence_no, name: c.phase.name, weight: Number(c.phase.weight), from: c.from, to: c.to, note: c.note })),
+        phase_snapshot: snapshot(phases),
+        phase_changes: changeRows(expected),
         remarks: remarks || null,
         submitted_by: req.user.id,
       }),
@@ -263,12 +271,20 @@ export async function saveProgressReport({ req, project, phases, reportDate, rem
     throw err;
   }
 
-  for (const [phaseId, patch] of phasePatches) {
-    unwrap(await adminClient.from('project_phases').update(patch).eq('id', phaseId));
-  }
+  // The phases as the database left them (the 048 trigger), and the report restated from them.
+  const fresh = await loadPhases(adminClient, id);
+  const changes = restateChanges(expected, fresh);
+  overall = officialProgress(computeOverallProgress(fresh), project.completion_verified_at);
+  unwrap(
+    await adminClient
+      .from('progress_updates')
+      .update({ overall_progress: overall, phase_snapshot: snapshot(fresh), phase_changes: changeRows(changes) })
+      .eq('id', reportId),
+  );
   const extra = { updated_by: req.user.id };
-  if (actualCompletionDate) extra.actual_completion_date = actualCompletionDate;
-  await saveOverall(project, phases, extra);
+  const completedOn = setCompletionDate ? completionDateFor(fresh, reportDate) : null;
+  if (completedOn && !project.actual_completion_date) extra.actual_completion_date = completedOn;
+  await saveOverall(project, fresh, extra);
 
   const evaluation = await reevaluate(id, 'progress_update', req.user.id);
   const previous = Number(project.overall_progress);
@@ -291,7 +307,8 @@ export async function saveProgressReport({ req, project, phases, reportDate, rem
     id: reportId,
     overall_progress: overall,
     previous_progress: previous,
-    planned_progress: computePlannedProgress(project, phases, reportDate),
+    planned_progress: computePlannedProgress(project, fresh, reportDate),
+    phases: fresh.map(phaseOut),
     status: evaluation?.status ?? project.status,
     photos: stored.length,
     evaluation,

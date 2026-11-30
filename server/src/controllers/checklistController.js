@@ -57,11 +57,15 @@ export async function getChecklist(req, res) {
   const items = await fillMissingNames(rows.map((r) => ({ ...r, checked_by_name: null, checked_by_role: null })), [{ id: 'checked_by', name: 'checked_by_name', role: 'checked_by_role' }]);
 
   const photoRows = items.length
-    ? unwrap(await req.db.from('progress_photos').select('id, checklist_item_id, storage_path, created_at').in('checklist_item_id', items.map((i) => i.id)).order('created_at'))
+    ? unwrap(await req.db.from('progress_photos').select('id, checklist_item_id, progress_update_id, storage_path, created_at').in('checklist_item_id', items.map((i) => i.id)).order('created_at'))
     : [];
-  const urls = photoRows.length ? await signedUrls(PHOTO_BUCKET, photoRows.map((r) => r.storage_path)) : {};
+  // Only the photos of the item's current tick: an undone tick keeps its photos in the report history only.
+  const current = new Map(items.map((i) => [i.id, i.progress_update_id]));
+  const stale = (r) => r.progress_update_id !== current.get(r.checklist_item_id);
+  const proof = photoRows.filter((r) => !stale(r));
+  const urls = proof.length ? await signedUrls(PHOTO_BUCKET, proof.map((r) => r.storage_path)) : {};
   const photos = new Map();
-  for (const r of photoRows) {
+  for (const r of proof) {
     const list = photos.get(r.checklist_item_id) ?? [];
     list.push({ id: r.id, url: urls[r.storage_path] ?? null });
     photos.set(r.checklist_item_id, list);
@@ -101,15 +105,19 @@ export async function saveChecklist(req, res) {
   assertValid(checkChecklistSave({ phase, existing, items }));
 
   const kept = new Set(items.filter((i) => i.id).map((i) => i.id));
+  const ticked = new Set(existing.filter((i) => i.checked_at).map((i) => i.id));
   const drop = existing.filter((i) => !kept.has(i.id)).map((i) => i.id);
-  if (drop.length) unwrap(await adminClient.from('phase_checklist_items').delete().in('id', drop));
+  // Only items still unticked: one ticked meanwhile is kept (the 048 trigger keeps the phase points right).
+  if (drop.length) unwrap(await adminClient.from('phase_checklist_items').delete().in('id', drop).is('checked_at', null));
   // Move kept items out of the way first so re-ordering never collides on (phase_id, sequence_no).
   for (const it of items.filter((i) => i.id)) {
     unwrap(await adminClient.from('phase_checklist_items').update({ sequence_no: 100 + items.indexOf(it) }).eq('id', it.id));
   }
   for (const [i, it] of items.entries()) {
     const row = { sequence_no: i + 1, description: it.description.trim(), points: it.points };
-    if (it.id) unwrap(await adminClient.from('phase_checklist_items').update(row).eq('id', it.id));
+    // A ticked item only moves; an unticked one is rewritten only if nobody ticked it meanwhile.
+    if (it.id && ticked.has(it.id)) unwrap(await adminClient.from('phase_checklist_items').update({ sequence_no: row.sequence_no }).eq('id', it.id));
+    else if (it.id) unwrap(await adminClient.from('phase_checklist_items').update(row).eq('id', it.id).is('checked_at', null));
     else unwrap(await adminClient.from('phase_checklist_items').insert({ ...row, phase_id: phaseId }));
   }
 
@@ -135,7 +143,7 @@ export async function checkItem(req, res) {
   assertValid(checkTick({ project, phase, item, lastReportDate: await lastReportDate(id), reportDate, photoCount: files.length, note }));
   const formats = photoFormats(files);
 
-  const t = tickPatch({ phases, phase, item, reportDate, note });
+  const t = tickPatch({ phases, phase, item, note });
   const report = await saveProgressReport({
     req,
     project,
@@ -143,8 +151,7 @@ export async function checkItem(req, res) {
     reportDate,
     changes: t.changes,
     photos: files.map((file, i) => ({ phaseId: phase.id, itemId: item.id, file, format: formats[i] })),
-    phasePatches: t.phasePatches,
-    actualCompletionDate: t.actualCompletionDate,
+    setCompletionDate: true,
     beforePhases: async (reportId) => {
       // Only an unticked item is ticked (two ticks at once: the second finds it ticked).
       const done = unwrap(
@@ -158,7 +165,7 @@ export async function checkItem(req, res) {
       if (!done.length) throw conflict('This item is already ticked.');
     },
   });
-  res.status(201).json({ data: { ...report, phase_complete: isPhaseComplete(t.phases.find((p) => p.id === phase.id)) } });
+  res.status(201).json({ data: { ...report, phase_complete: Boolean(report.phases.find((p) => p.id === phase.id)?.points >= Number(phase.weight)) } });
 }
 
 export async function uncheckItem(req, res) {
@@ -180,7 +187,6 @@ export async function uncheckItem(req, res) {
     reportDate,
     remarks: reason,
     changes: u.changes,
-    phasePatches: u.phasePatches,
     beforePhases: async () => {
       const done = unwrap(
         await adminClient

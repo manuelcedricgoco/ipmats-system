@@ -40,6 +40,13 @@ describe('migration 048 — phase checklists and the 100% phase lock', () => {
     assert.ok(sql().includes("tg_op = 'INSERT' and new.checked_at is not null"));
   });
 
+  it('derives the phase points (and actual dates) from its ticked items in the database, so concurrent ticks cannot lose points', () => {
+    const code = sql();
+    assert.match(code, /create trigger phase_checklist_items_points after insert or update or delete on public\.phase_checklist_items/);
+    assert.match(code, /select coalesce\(sum\(i\.points\), 0\), max\(i\.checked_at\) into v_sum, v_date from public\.phase_checklist_items i where i\.phase_id = v_phase and i\.checked_at is not null/);
+    assert.match(code, /set points = v_sum/);
+  });
+
   it('is readable by staff only, through RLS', () => {
     const code = sql();
     assert.match(code, /alter table public\.phase_checklist_items enable row level security/);
@@ -180,30 +187,38 @@ describe('checklist rules (services/checklist.js)', async () => {
     assert.equal(c.checkUntick({ phase: phase({ points: 20 }), item: ticked, reason: 'Wrong item ticked.' })[0].message, c.PHASE_LOCK_MESSAGE);
   });
 
-  it('a tick adds the item points, fills the dates and, on the last item of the project, the completion date', () => {
+  it('a tick describes the change; the phase points themselves are written by the database (048 trigger)', () => {
     const phases = [
-      { id: 'a', name: 'Site Preparation', weight: 10, points: 10, accomplishment: 100, actual_start: '2026-02-01', actual_end: '2026-03-01' },
-      { id: 'b', name: 'Earthworks', weight: 90, points: 85, accomplishment: 94.44, actual_start: '2026-03-02', actual_end: null },
+      { id: 'a', name: 'Site Preparation', weight: 10, points: 10 },
+      { id: 'b', name: 'Earthworks', weight: 90, points: 85 },
     ];
     const last = item({ id: 'x', description: 'Subgrade preparation and cross-slope shaping', points: 5 });
     const out = c.tickPatch({ phases, phase: phases[1], item: last, reportDate: '2026-11-25', note: 'Passed FDT' });
-    assert.deepEqual(out.phasePatches, [['b', { points: 90, actual_end: '2026-11-25' }]]);
+    assert.equal('phasePatches' in out, false, 'no absolute points are written from a stale read');
     assert.deepEqual(out.changes, [{ phase: phases[1], from: 85, to: 90, note: 'Subgrade preparation and cross-slope shaping — Passed FDT' }]);
-    assert.equal(out.actualCompletionDate, '2026-11-25');
     assert.equal(out.phases[1].points, 90);
-    assert.equal(out.phases[1].accomplishment, 100);
     assert.equal(phases[1].points, 85, 'the input is not changed');
-
-    const first = c.tickPatch({ phases: [{ id: 'c', name: 'Earthworks', weight: 20, points: 0, actual_start: null }], phase: { id: 'c', name: 'Earthworks', weight: 20, points: 0, actual_start: null }, item: item(), reportDate: '2026-11-25' });
-    assert.deepEqual(first.phasePatches, [['c', { points: 5, actual_start: '2026-11-25' }]]);
-    assert.equal(first.actualCompletionDate, null);
   });
 
-  it('an untick takes the item points off and clears the actual end date', () => {
-    const ph = { id: 'b', name: 'Earthworks', weight: 20, points: 10, actual_start: '2026-03-02', actual_end: null };
+  it('an untick describes the change as a correction', () => {
+    const ph = { id: 'b', name: 'Earthworks', weight: 20, points: 10 };
     const out = c.untickPatch({ phases: [ph], phase: ph, item: item({ checked_at: '2026-11-01', points: 5 }) });
-    assert.deepEqual(out.phasePatches, [['b', { points: 5, actual_end: null }]]);
+    assert.equal('phasePatches' in out, false);
     assert.deepEqual(out.changes, [{ phase: ph, from: 10, to: 5, note: 'Undone: Executed roadway excavation' }]);
+  });
+
+  it('after the write, the change is restated from the phases as the database left them', () => {
+    const ph = { id: 'b', name: 'Earthworks', weight: 20, points: 5 };
+    const changes = [{ phase: ph, from: 5, to: 10, note: 'Embankment filling' }];
+    // another tick of 5 points landed at the same time: the database has 15
+    assert.deepEqual(c.restateChanges(changes, [{ ...ph, points: 15 }]), [{ phase: { ...ph, points: 15 }, from: 10, to: 15, note: 'Embankment filling' }]);
+  });
+
+  it('the last item of the project gives the actual completion date, from the phases as stored', () => {
+    const done = [{ id: 'a', weight: 10, points: 10 }, { id: 'b', weight: 90, points: 90 }];
+    assert.equal(c.completionDateFor(done, '2026-11-25'), '2026-11-25');
+    assert.equal(c.completionDateFor([done[0], { id: 'b', weight: 90, points: 85 }], '2026-11-25'), null);
+    assert.equal(c.completionDateFor([], '2026-11-25'), null);
   });
 
   it('a new weight re-splits the unticked items, or is refused when they cannot each keep a point', () => {
@@ -232,5 +247,34 @@ describe('checklist routes', async () => {
 
   it('staff read the checklist', () => {
     assert.ok(router.stack.some((l) => l.route?.path === '/projects/:id/checklist' && l.route.methods.get));
+  });
+});
+
+describe('review fixes (source checks of the write order)', () => {
+  const src = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
+
+  it('a report reloads the phases after the checklist write and stores the fresh overall', () => {
+    const code = src('../controllers/phasesController.js');
+    assert.match(code, /if \(beforePhases\) await beforePhases\(reportId\);[\s\S]*const fresh = await loadPhases\(adminClient, id\);/);
+    assert.match(code, /from\('progress_updates'\)\s*\.update\(\{ overall_progress: overall, phase_snapshot: snapshot\(fresh\), phase_changes: /);
+  });
+
+  it('an item shows only the photos of its current tick', () => {
+    const code = src('../controllers/checklistController.js');
+    assert.match(code, /select\('id, checklist_item_id, progress_update_id, storage_path, created_at'\)/);
+    assert.match(code, /r\.progress_update_id !== current\.get\(r\.checklist_item_id\)/);
+  });
+
+  it('a checklist save never deletes or rewrites an item ticked meanwhile', () => {
+    const code = src('../controllers/checklistController.js');
+    assert.match(code, /\.delete\(\)\.in\('id', drop\)\.is\('checked_at', null\)/);
+  });
+
+  it('replacePhases seeds the checklists first and checks everything before deleting anything', () => {
+    const code = src('../controllers/phasesController.js');
+    const body = code.slice(code.indexOf('export async function replacePhases'));
+    const at = (t) => body.indexOf(t);
+    assert.ok(at('await ensureChecklists(project);') > -1 && at('await ensureChecklists(project);') < at('const items = await loadItems('));
+    assert.ok(at("throw conflict('A phase with planned materials cannot be removed.") < at(".from('phase_checklist_items').delete()"));
   });
 });
