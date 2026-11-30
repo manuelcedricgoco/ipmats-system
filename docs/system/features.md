@@ -374,7 +374,8 @@ Sidebar items appear only for the roles that can use them. "All staff" = Admin, 
   - **Completed and verified:** a Completed project shows "Completed – awaiting verification" (99 at most). Once
     verified the tab hides "Edit phase plan" and "Submit progress update" and shows the lock message.
   - **Phase materials & quantities (042–043):** the project "Materials" tab keeps planned quantities, quantities reported
-    on receipt item lines (043), and dated installed/used entries separate. Receipt items are linked to an existing planned
+    on receipt item lines (043), and dated installed/used entries separate. Receipts marked as including phase materials
+    must itemize at least one purchase line linked to an existing planned
     phase material (043) and displayed beside the receipt image and Auditor review controls in the Finance tab. A subtotal
     difference is a warning only; it does not decide the receipt or change liquidation. Personnel may attach up to
     three private site photos to an installed/used entry (043); signed links and thumbnails are staff-only.
@@ -417,11 +418,14 @@ Sidebar items appear only for the roles that can use them. "All staff" = Admin, 
     - **Receipts list:** status chip (Submitted, Accepted, Returned with the Auditor's reason), amount, receipt
       date, description, an inline receipt-image preview (or a PDF link), and an "Open" link (signed, one hour).
       Itemized lines show the phase, planned material, purchased quantity, unit price and line total next to the
-      image and review controls. A difference from the receipt amount is flagged for review, not rejected or
+      image and review controls. DPWH Personnel must identify whether each receipt includes phase materials; if yes,
+      at least one planned-material line is required. Other purchase/expense receipts can be marked as non-material.
+      A difference from the receipt amount is flagged for review, not rejected or
       auto-accepted. Itemization is staff-only and is not included in the public liquidation response.
     - **Upload receipt** (DPWH Personnel): file (PDF, JPEG, PNG or WebP, at most 15 MB), amount (more than 0),
-      receipt date (not in the future) and an optional description (at most 500 characters). Optional material
-      items link purchases to existing phase plans and do not increment installed/used quantities. The reminder
+      receipt date (not in the future), whether it includes phase materials, and an optional description (at most
+      500 characters). If it includes materials, one or more item lines are required and link purchases to existing
+      phase plans; they do not increment installed/used quantities. Other receipts can be marked as non-material. The reminder
       says "Before uploading, cover personal information such as names of private persons, TIN and home addresses.
       Accepted receipts are shown to the public." The API checks fields and file bytes; a new receipt is Submitted.
     - **Accept / Return** (the Auditor only, `permissions.can_review_receipts`) on Submitted receipts. Accepting

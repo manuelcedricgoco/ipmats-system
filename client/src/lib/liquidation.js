@@ -76,7 +76,7 @@ export const receiptUploader = (r) => byLabel(r?.uploaded_by_name, r?.uploaded_b
  * The upload dialog's checks: { field: message } (empty when the receipt can be sent).
  * `today` is YYYY-MM-DD (the visitor's local date, as in the date field's max).
  */
-export function checkReceiptForm({ file, amount, receipt_date: receiptDate, description, items = [] }, today) {
+export function checkReceiptForm({ file, amount, receipt_date: receiptDate, description, includes_materials: includesMaterials, items = [] }, today) {
   const errors = {};
   if (!receiptFileType(file)) errors.file = RECEIPT_FILE_MESSAGE;
   else if (file.size > RECEIPT_MAX_BYTES) errors.file = RECEIPT_SIZE_MESSAGE;
@@ -87,6 +87,11 @@ export function checkReceiptForm({ file, amount, receipt_date: receiptDate, desc
   if (!receiptDate) errors.receipt_date = 'Enter the receipt date.';
   else if (today && receiptDate > today) errors.receipt_date = RECEIPT_FUTURE_MESSAGE;
   if (String(description ?? '').trim().length > 500) errors.description = 'The description can be at most 500 characters.';
+  const materialSelectionValid = [true, false, 'true', 'false'].includes(includesMaterials);
+  const hasMaterials = includesMaterials === true || includesMaterials === 'true';
+  if (!materialSelectionValid) errors.includes_materials = 'Select whether this receipt includes phase materials.';
+  else if (hasMaterials && items.length === 0) errors.items = 'Add at least one material item for a receipt that includes phase materials.';
+  else if (!hasMaterials && items.length > 0) errors.items = 'Mark this receipt as including phase materials or remove its material items.';
   if (items.length > 100) errors.items = 'A receipt can have at most 100 material items.';
   if (items.some((item) => {
     const quantity = Number(item.purchase_quantity);
@@ -100,13 +105,14 @@ export function checkReceiptForm({ file, amount, receipt_date: receiptDate, desc
 }
 
 /** multipart/form-data for POST /projects/:id/finance/:recordId/receipts. */
-export function receiptFormData({ amount, receipt_date: receiptDate, description }, file, items = []) {
+export function receiptFormData({ amount, receipt_date: receiptDate, description, includes_materials: includesMaterials }, file, items = []) {
   const fd = new FormData();
   // A file the browser gave no type is sent with the type its extension names (the API refuses a part without one).
   const type = receiptFileType(file);
   fd.append('file', file && !file.type && type ? new File([file], file.name, { type }) : file);
   fd.append('amount', String(amount).trim());
   fd.append('receipt_date', receiptDate);
+  fd.append('includes_materials', String(includesMaterials));
   const text = String(description ?? '').trim();
   if (text) fd.append('description', text);
   if (items.length) {

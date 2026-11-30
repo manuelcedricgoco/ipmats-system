@@ -228,14 +228,14 @@ describe('receipt fields', () => {
     assert.equal(checkReceipt({ receipt_date: '2026-11-29' }, new Date('2026-11-28T10:00:00Z'))[0].message, RECEIPT_FUTURE_MESSAGE);
   });
   it('zod: amount > 0, a date, a description of at most 500 characters', () => {
-    const ok = receiptUpload.parse({ amount: '1250.50', receipt_date: '2026-11-02', description: '  Cement, 20 bags ' });
-    assert.deepEqual(ok, { amount: 1250.5, receipt_date: '2026-11-02', description: 'Cement, 20 bags' });
-    assert.equal(receiptUpload.parse({ amount: '5', receipt_date: '2026-11-02', description: '' }).description, null);
+    const ok = receiptUpload.parse({ amount: '1250.50', receipt_date: '2026-11-02', description: '  Cement, 20 bags ', includes_materials: 'false' });
+    assert.deepEqual(ok, { amount: 1250.5, receipt_date: '2026-11-02', description: 'Cement, 20 bags', includes_materials: false });
+    assert.equal(receiptUpload.parse({ amount: '5', receipt_date: '2026-11-02', description: '', includes_materials: 'false' }).description, null);
     for (const bad of [{ amount: '0' }, { amount: '-3' }, { amount: 'abc' }, { amount: '' }, { amount: '1e14' }]) {
-      assert.equal(receiptUpload.safeParse({ ...bad, receipt_date: '2026-11-02' }).success, false, JSON.stringify(bad));
+      assert.equal(receiptUpload.safeParse({ ...bad, receipt_date: '2026-11-02', includes_materials: 'false' }).success, false, JSON.stringify(bad));
     }
-    assert.equal(receiptUpload.safeParse({ amount: '5', receipt_date: '02/11/2026' }).success, false);
-    assert.equal(receiptUpload.safeParse({ amount: '5', receipt_date: '2026-11-02', description: 'x'.repeat(501) }).success, false);
+    assert.equal(receiptUpload.safeParse({ amount: '5', receipt_date: '02/11/2026', includes_materials: 'false' }).success, false);
+    assert.equal(receiptUpload.safeParse({ amount: '5', receipt_date: '2026-11-02', description: 'x'.repeat(501), includes_materials: 'false' }).success, false);
   });
   it('the file is recognised by its bytes (shared with PACC case documents)', () => {
     assert.deepEqual(detectDocumentFormat(PDF), { ext: 'pdf', mime: 'application/pdf' });
@@ -615,7 +615,7 @@ describe('dates and descriptions', () => {
   it('impossible dates are a 400 (zod), real ones pass', async () => {
     const { financialRecord, isoDate } = await import('../routes/schemas.js');
     for (const bad of ['2026-02-31', '2026-02-29', '2026-13-01', '2026-00-10', '2026-04-31']) {
-      assert.equal(receiptUpload.safeParse({ amount: '5', receipt_date: bad }).success, false, bad);
+      assert.equal(receiptUpload.safeParse({ amount: '5', receipt_date: bad, includes_materials: 'false' }).success, false, bad);
       assert.equal(isoDate.safeParse(bad).success, false, bad);
     }
     assert.equal(financialRecord.safeParse({ record_type: 'expense', amount: 5, record_date: '2026-02-30' }).success, false);
@@ -625,9 +625,9 @@ describe('dates and descriptions', () => {
     assert.deepEqual(isoDate.safeParse('2026-02-31').error.issues.map((i) => i.message), ['Enter a real date (YYYY-MM-DD).']);
   });
   it('a description of only spaces is stored as null', () => {
-    for (const blank of ['   ', '', '\t \n']) assert.equal(receiptUpload.parse({ amount: '5', receipt_date: '2026-11-02', description: blank }).description, null);
-    assert.equal(receiptUpload.parse({ amount: '5', receipt_date: '2026-11-02' }).description, undefined);
-    assert.equal(receiptUpload.parse({ amount: '5', receipt_date: '2026-11-02', description: ' Sand ' }).description, 'Sand');
+    for (const blank of ['   ', '', '\t \n']) assert.equal(receiptUpload.parse({ amount: '5', receipt_date: '2026-11-02', description: blank, includes_materials: 'false' }).description, null);
+    assert.equal(receiptUpload.parse({ amount: '5', receipt_date: '2026-11-02', includes_materials: 'false' }).description, undefined);
+    assert.equal(receiptUpload.parse({ amount: '5', receipt_date: '2026-11-02', description: ' Sand ', includes_materials: 'false' }).description, 'Sand');
   });
 });
 

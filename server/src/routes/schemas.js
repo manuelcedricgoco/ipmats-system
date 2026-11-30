@@ -271,6 +271,7 @@ const receiptItemsJson = (value) => {
 // Finance liquidation (031): a receipt of a disbursement or expense, sent as multipart/form-data
 // (the file in "file"). Amount in pesos with at most 2 decimals (numeric(15,2)).
 export const receiptUpload = z.object({
+  includes_materials: z.enum(['true', 'false']).transform((value) => value === 'true'),
   amount: z.preprocess(
     (v) => (v === '' || v === null ? undefined : v),
     z.coerce
@@ -283,6 +284,21 @@ export const receiptUpload = z.object({
   // Only spaces (or nothing) is stored as null, not ''.
   description: z.preprocess((v) => (typeof v === 'string' && !v.trim() ? null : v), text(500).nullable().optional()),
   items: z.preprocess(receiptItemsJson, z.array(receiptItem).max(100, 'A receipt can have at most 100 material items.').optional()),
+}).superRefine((receipt, ctx) => {
+  if (receipt.includes_materials && !receipt.items?.length) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['items'],
+      message: 'Add at least one material item for a receipt that includes phase materials.',
+    });
+  }
+  if (!receipt.includes_materials && receipt.items?.length) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['items'],
+      message: 'Mark this receipt as including phase materials or remove its material items.',
+    });
+  }
 });
 
 // Bidding (032): rounds and bids of a project's contract (rules in services/bidding.js).

@@ -57,15 +57,18 @@ describe('phase material validation', () => {
 });
 
 describe('receipt itemization validation', () => {
-  const receipt = { amount: '100', receipt_date: '2026-11-30' };
+  const receipt = { amount: '100', receipt_date: '2026-11-30', includes_materials: 'false' };
   const item = { phase_material_id: PROJECT_ID, purchase_quantity: '10.125', unit_price: '2.5000' };
 
-  it('accepts optional receipt line items and normalizes multipart JSON values', () => {
-    const parsed = receiptUpload.safeParse({ ...receipt, items: JSON.stringify([item]) });
+  it('requires lines for material receipts and normalizes multipart JSON values', () => {
+    const parsed = receiptUpload.safeParse({ ...receipt, includes_materials: 'true', items: JSON.stringify([item]) });
     assert.equal(parsed.success, true);
     assert.equal(parsed.data.items[0].purchase_quantity, 10.125);
     assert.equal(parsed.data.items[0].unit_price, 2.5);
     assert.equal(receiptUpload.safeParse(receipt).success, true);
+    assert.equal(receiptUpload.safeParse({ amount: receipt.amount, receipt_date: receipt.receipt_date }).success, false);
+    assert.equal(receiptUpload.safeParse({ ...receipt, includes_materials: 'true' }).success, false);
+    assert.equal(receiptUpload.safeParse({ ...receipt, items: JSON.stringify([item]) }).success, false);
   });
 
   it('rejects malformed, excessive precision, non-positive and oversized item lines', () => {
@@ -75,7 +78,7 @@ describe('receipt itemization validation', () => {
       JSON.stringify([{ ...item, unit_price: '0' }]),
       JSON.stringify([{ ...item, purchase_quantity: '99999999999', unit_price: '9999999999999' }]),
     ]) {
-      assert.equal(receiptUpload.safeParse({ ...receipt, items }).success, false, items);
+      assert.equal(receiptUpload.safeParse({ ...receipt, includes_materials: 'true', items }).success, false, items);
     }
   });
 });

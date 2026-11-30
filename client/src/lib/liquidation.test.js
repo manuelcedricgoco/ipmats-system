@@ -64,7 +64,7 @@ describe('uploader label', () => {
 });
 
 describe('upload validation', () => {
-  const ok = { amount: '1500.25', receipt_date: '2026-11-20', description: 'Cement, 40 bags' };
+  const ok = { amount: '1500.25', receipt_date: '2026-11-20', description: 'Cement, 40 bags', includes_materials: 'false' };
   const today = '2026-11-28';
   it('accepts a good receipt', () => {
     expect(checkReceiptForm({ ...ok, file: file() }, today)).toEqual({});
@@ -91,23 +91,27 @@ describe('upload validation', () => {
     expect(checkReceiptForm({ ...ok, description: 'x'.repeat(500), file: file() }, today)).toEqual({});
     expect(checkReceiptForm({ ...ok, description: 'x'.repeat(501), file: file() }, today).description).toBe('The description can be at most 500 characters.');
   });
-  it('validates optional receipt material items without requiring them on other receipts', () => {
+  it('requires itemization only when the receipt includes phase materials', () => {
     const item = { phase_material_id: 'm1', purchase_quantity: '10.125', unit_price: '2.5000' };
-    expect(checkReceiptForm({ ...ok, file: file(), items: [item] }, today)).toEqual({});
-    expect(checkReceiptForm({ ...ok, file: file(), items: [{ ...item, purchase_quantity: '1.0001' }] }, today).items).toMatch(/3 decimals/);
-    expect(checkReceiptForm({ ...ok, file: file(), items: [{ ...item, phase_material_id: '' }] }, today).items).toMatch(/planned material/);
+    expect(checkReceiptForm({ ...ok, includes_materials: 'true', file: file(), items: [item] }, today)).toEqual({});
+    expect(checkReceiptForm({ ...ok, includes_materials: 'true', file: file() }, today).items).toMatch(/at least one material item/);
+    expect(checkReceiptForm({ ...ok, file: file(), items: [item] }, today).items).toMatch(/Mark this receipt/);
+    expect(checkReceiptForm({ ...ok, includes_materials: '', file: file() }, today).includes_materials).toMatch(/Select whether/);
+    expect(checkReceiptForm({ ...ok, includes_materials: 'true', file: file(), items: [{ ...item, purchase_quantity: '1.0001' }] }, today).items).toMatch(/3 decimals/);
+    expect(checkReceiptForm({ ...ok, includes_materials: 'true', file: file(), items: [{ ...item, phase_material_id: '' }] }, today).items).toMatch(/planned material/);
     expect(checkReceiptForm({ ...ok, file: file() }, today)).toEqual({});
   });
   it('builds the multipart body (no empty description)', () => {
     const f = file();
-    const fd = receiptFormData({ amount: ' 1500.25 ', receipt_date: '2026-11-20', description: '  ' }, f);
+    const fd = receiptFormData({ amount: ' 1500.25 ', receipt_date: '2026-11-20', description: '  ', includes_materials: 'false' }, f);
     expect(fd.get('amount')).toBe('1500.25');
     expect(fd.get('receipt_date')).toBe('2026-11-20');
+    expect(fd.get('includes_materials')).toBe('false');
     expect(fd.has('description')).toBe(false);
     expect(fd.get('file')).toBeTruthy();
     expect(receiptFormData({ ...ok }, f).get('description')).toBe('Cement, 40 bags');
     const item = { phase_material_id: 'm1', purchase_quantity: '12.5', unit_price: '1.25' };
-    const itemized = receiptFormData(ok, f, [item]);
+    const itemized = receiptFormData({ ...ok, includes_materials: 'true' }, f, [item]);
     expect(JSON.parse(itemized.get('items'))).toEqual([{ phase_material_id: 'm1', purchase_quantity: 12.5, unit_price: 1.25 }]);
   });
 });
@@ -147,7 +151,7 @@ describe('a file the browser gives no type', () => {
     expect(receiptFileType(null)).toBe('');
   });
   it('is accepted by the form and sent with that type', () => {
-    const ok = { amount: '10', receipt_date: '2026-11-20' };
+    const ok = { amount: '10', receipt_date: '2026-11-20', includes_materials: 'false' };
     expect(checkReceiptForm({ ...ok, file: named('scan.pdf') }, '2026-11-28')).toEqual({});
     expect(checkReceiptForm({ ...ok, file: named('scan.txt') }, '2026-11-28').file).toBe('Attach a PDF, JPEG, PNG or WebP file.');
     const sent = receiptFormData(ok, named('scan.pdf')).get('file');

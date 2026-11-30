@@ -186,7 +186,7 @@ beforeEach(() => {
 const as = (who) => ({
   upload: (project, record, fields = {}, file = PDF) => {
     let r = request(app).post(`/api/projects/${project}/finance/${record}/receipts`).set('x-as', who);
-    for (const [k, v] of Object.entries({ amount: '150', receipt_date: '2026-11-02', description: 'Cement', ...fields })) r = r.field(k, v);
+    for (const [k, v] of Object.entries({ amount: '150', receipt_date: '2026-11-02', description: 'Cement', includes_materials: 'false', ...fields })) r = r.field(k, v);
     return file ? r.attach('file', file, { filename: 'OR-001.pdf', contentType: 'application/pdf' }) : r;
   },
   accept: (id) => request(app).post(`/api/finance/receipts/${id}/accept`).set('x-as', who).send({}),
@@ -214,6 +214,7 @@ describe('uploading a receipt', () => {
   it('stores receipt material items against this project and returns their line totals without changing usage', async () => {
     const res = await as('personnel').upload(P1, D1, {
       amount: '30',
+      includes_materials: 'true',
       items: JSON.stringify([{ phase_material_id: M1, purchase_quantity: 10, unit_price: 2.5 }]),
     });
     assert.equal(res.status, 201, JSON.stringify(res.body));
@@ -227,8 +228,23 @@ describe('uploading a receipt', () => {
     assert.equal(store.finance_receipt_items[0].purchase_quantity, 10);
     assert.equal(store.phase_materials.find((material) => material.id === M1).installed_quantity, undefined);
   });
+  it('requires at least one complete planned-material line when a receipt includes phase materials', async () => {
+    const res = await as('personnel').upload(P1, D1, { includes_materials: 'true' });
+    assert.equal(res.status, 400);
+    assert.match(res.body.error.details[0].message, /at least one material item/);
+    assert.equal(files.uploaded.length, 0);
+    assert.equal(store.finance_receipts.length, 0);
+  });
+  it('requires uploaders to classify the receipt as material or non-material', async () => {
+    const res = await as('personnel').upload(P1, D1, { includes_materials: '' });
+    assert.equal(res.status, 400);
+    assert.match(JSON.stringify(res.body.error.details), /includes_materials/);
+    assert.equal(files.uploaded.length, 0);
+    assert.equal(store.finance_receipts.length, 0);
+  });
   it('rejects itemizing a material from another project before uploading the receipt file', async () => {
     const res = await as('personnel').upload(P1, D1, {
+      includes_materials: 'true',
       items: JSON.stringify([{ phase_material_id: M2, purchase_quantity: 10, unit_price: 2.5 }]),
     });
     assert.equal(res.status, 400);
@@ -377,6 +393,7 @@ describe('what each side reads', () => {
     const acc = await uploadedId('alpha', {
       amount: '300',
       description: 'Gravel',
+      includes_materials: 'true',
       items: JSON.stringify([{ phase_material_id: M1, purchase_quantity: 10, unit_price: 2.5 }]),
     });
     await as('auditor').accept(acc);
@@ -411,7 +428,7 @@ describe('what each side reads', () => {
     assert.match(res.body.data.receipts[0].url, /ttl=600$/);
     assert.equal(res.body.data.summary.liquidated, 300);
     const json = JSON.stringify(res.body);
-    for (const leak of ['rep-a', 'per-id', 'aud-id', 'Rep Alpha', 'Ana Auditor', 'OR-001', 'storage_path', 'Blurry', 'Pending one', 'Bad one', 'uploaded_by', 'reviewed', 'Concrete block', 'purchase_quantity']) assert.equal(json.includes(leak), false, leak);
+    for (const leak of ['rep-a', 'per-id', 'aud-id', 'Rep Alpha', 'Ana Auditor', 'OR-001', 'storage_path', 'Blurry', 'Pending one', 'Bad one', 'uploaded_by', 'reviewed', 'Concrete block', 'purchase_quantity', 'includes_materials']) assert.equal(json.includes(leak), false, leak);
   });
   it('the public: a project that is not public is not found', async () => {
     await scenario();
