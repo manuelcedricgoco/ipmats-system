@@ -4,9 +4,9 @@ import { describe, it } from 'node:test';
 
 const LOCK_MESSAGE = 'This phase is complete (100%); it can no longer be changed.';
 
-describe('migration 046 — phase checklists and the 100% phase lock', () => {
+describe('migration 048 — phase checklists and the 100% phase lock', () => {
   const sql = () =>
-    readFileSync(new URL('../../../database/migrations/046_phase_checklists.sql', import.meta.url), 'utf8')
+    readFileSync(new URL('../../../database/migrations/048_phase_checklists.sql', import.meta.url), 'utf8')
       .replace(/--.*$/gm, '')
       .replace(/\s+/g, ' ');
 

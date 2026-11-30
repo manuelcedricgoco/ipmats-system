@@ -41,7 +41,7 @@ export function PhaseProgress({ phase }) {
 }
 
 /**
- * A phase's checklist of completed activities (046). Each ticked item shows when, by whom and its proof photos.
+ * A phase's checklist of completed activities (048). Each ticked item shows when, by whom and its proof photos.
  * `canReport`: Mark done / Undo; `canEdit`: Edit checklist. A complete phase (100%) offers neither.
  */
 export default function PhaseChecklist({ project, phase, canEdit = false, canReport = false, onChanged }) {

@@ -1,5 +1,5 @@
 /**
- * Phase checklists (046): a phase's % is the points of its ticked items; a phase at 100% is locked.
+ * Phase checklists (048): a phase's % is the points of its ticked items; a phase at 100% is locked.
  * Display and form checks only; the API checks everything again (server services/checklist.js).
  */
 export const COMPLETE_WARNING = 'This completes the phase. It will be locked and can no longer be changed.';

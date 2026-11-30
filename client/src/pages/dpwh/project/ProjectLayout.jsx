@@ -19,7 +19,7 @@ export const TABS = [
   { to: '', label: 'Overview', end: true },
   { to: 'bidding', label: 'Bidding' }, // 032 — bidding of the contract (read only for everyone but DPWH Personnel)
   { to: 'progress', label: 'Phases & progress' }, // Week 2 — Objective 3
-  { to: 'liquidation', label: 'Liquidation' }, // 046 — finance, materials and the phase checklists (was Materials + Finance)
+  { to: 'liquidation', label: 'Liquidation' }, // 048 — finance, materials and the phase checklists (was Materials + Finance)
   { to: 'images', label: '360° images' }, // Week 3 — Objective 2
   { to: 'flags', label: 'Flag & audit' }, // Week 3 — Objective 5
   { to: 'documents', label: 'Documents' }, // gap fix — supporting project documents

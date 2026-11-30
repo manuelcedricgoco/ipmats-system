@@ -213,7 +213,7 @@ export default function FinanceSection({ children } = {}) {
         </Card>
       )}
 
-      {/* The Liquidation tab (046) puts the phase cards here: after the money summary, before the records. */}
+      {/* The Liquidation tab (048) puts the phase cards here: after the money summary, before the records. */}
       {children}
 
       <Card className="overflow-hidden">

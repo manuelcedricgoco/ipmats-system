@@ -1,5 +1,5 @@
 /**
- * Phase checklists (046) — the Liquidation tab's progress reporting.
+ * Phase checklists (048) — the Liquidation tab's progress reporting.
  *   GET  /projects/:id/checklist                    every phase with its items, who ticked them and the photos
  *   PUT  /projects/:id/phases/:phaseId/checklist    replace a phase's items (unticked items only change)
  *   POST /projects/:id/checklist/:itemId/check      tick an item: report date, 1–3 photos, optional note
@@ -7,7 +7,7 @@
  *
  * A tick or untick is an ordinary progress report (phasesController.saveProgressReport), so the
  * history, flags, slippage and PDF reports keep working. A phase at 100% is locked here and by the
- * triggers of 046. Rules: services/checklist.js.
+ * triggers of 048. Rules: services/checklist.js.
  */
 import { adminClient } from '../config/supabase.js';
 import { logActivity, projectCode } from '../services/activityLog.js';

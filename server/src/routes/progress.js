@@ -1,7 +1,7 @@
 /**
  * WEEK 2 — Phase plan and progress update routes (Objective 3)
  * View: every staff role. Set up phases and report progress: DPWH Personnel only.
- * 046: progress is reported by ticking phase checklist items (multipart: report_date, note, 1–3
+ * 048: progress is reported by ticking phase checklist items (multipart: report_date, note, 1–3
  * "photos"). Once the completion is verified, ticks, checklists and phase plan changes are refused.
  */
 import { Router } from 'express';

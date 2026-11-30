@@ -92,7 +92,7 @@ export function uploadPhaseMaterialPhotos(req, res, next) {
   });
 }
 
-/** Photos that prove a ticked checklist item (046): 1–3 JPEG / PNG / WebP images, 10 MB each (field "photos"). */
+/** Photos that prove a ticked checklist item (048): 1–3 JPEG / PNG / WebP images, 10 MB each (field "photos"). */
 const checklistPhotos = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 10 * MB, files: 3 },

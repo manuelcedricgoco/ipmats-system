@@ -1,5 +1,5 @@
 /**
- * Phase checklists (046) in the database: seeding the first checklist of every phase and reading
+ * Phase checklists (048) in the database: seeding the first checklist of every phase and reading
  * them back. Writes use the service role (adminClient); the rules are in services/checklist.js.
  */
 import { adminClient } from '../config/supabase.js';
@@ -22,7 +22,7 @@ function lastChange(reports, phaseId) {
 
 /**
  * Give every phase of the project that has no checklist its first one (services/checklist.js seedItems):
- * points reported before 046 become one ticked legacy item. Safe to run concurrently: a second seeder
+ * points reported before 048 become one ticked legacy item. Safe to run concurrently: a second seeder
  * of the same phase loses on the (phase_id, sequence_no) key and its insert is ignored.
  */
 export async function ensureChecklists(project) {

@@ -1,10 +1,10 @@
 /**
- * Phase checklists (046): each construction phase is a checklist of completed activities whose
+ * Phase checklists (048): each construction phase is a checklist of completed activities whose
  * whole points total the phase's weight. Ticking an item (1–3 photos) is a progress report that adds
  * its points; a phase whose points reach its weight is complete and locked.
  *
  * Pure rules only (no database): templates, point splitting, seeding and the checks the API runs
- * before every write. The database trigger of 046 enforces the lock again.
+ * before every write. The database trigger of 048 enforces the lock again.
  */
 import { isoDate, percentFromPoints, phasePoints } from './completion.js';
 
@@ -223,7 +223,7 @@ export function defaultItems(projectType, phase) {
 }
 
 /**
- * The first checklist of a phase that has none. Points already reported (before 046) become one ticked
+ * The first checklist of a phase that has none. Points already reported (before 048) become one ticked
  * legacy item, and the defaults share what is left, so the phase keeps its progress.
  */
 export function seedItems(projectType, phase, lastChangeDate) {

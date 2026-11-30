@@ -7,7 +7,7 @@ import PhaseMaterialCards from '../../../components/liquidation/PhaseMaterialCar
 import { useApi } from '../../../hooks/useApi.js';
 
 /**
- * Liquidation (046): the project's money and, per construction phase, the work done and the materials used.
+ * Liquidation (048): the project's money and, per construction phase, the work done and the materials used.
  *   1. Finance summary and liquidation (FinanceSection).
  *   2. One card per phase: its points, the checklist of completed activities with proof photos (ticking an item
  *      is the progress report), then its planned and installed/used materials. A phase at 100% is locked.

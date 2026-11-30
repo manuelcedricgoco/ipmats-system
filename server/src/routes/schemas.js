@@ -166,7 +166,7 @@ export const phasesReplace = z.object({
  * numbers, 0 to its weight); a changed phase also says what was finished (`note`). The rules that
  * need the project's data are in services/validationRules.js.
  */
-// 046 — phase checklists: progress is reported by ticking checklist items (1–3 photos each).
+// 048 — phase checklists: progress is reported by ticking checklist items (1–3 photos each).
 export const checklistSave = z.object({
   items: z
     .array(

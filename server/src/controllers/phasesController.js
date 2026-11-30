@@ -3,7 +3,7 @@
  *   GET  /projects/:id/phases     phases (weight and points done) + overall, planned and slippage
  *   PUT  /projects/:id/phases     set up / change the phase plan
  *   GET  /projects/:id/progress   progress report history (what changed per phase, its photos, breakdown)
- *   (046) progress is reported by ticking checklist items (checklistController.js), each tick saved
+ *   (048) progress is reported by ticking checklist items (checklistController.js), each tick saved
  *   as a progress report through saveProgressReport below.
  * Every write runs Manuel's checks (services/validationRules.js) before saving.
  *
@@ -86,7 +86,7 @@ export async function replacePhases(req, res) {
   const keep = new Set(req.body.phases.filter((p) => p.id).map((p) => p.id));
   const remove = existing.filter((p) => !keep.has(p.id)).map((p) => p.id);
 
-  // 046: a complete phase keeps its name, weight and planned dates; a removed phase has no ticked item;
+  // 048: a complete phase keeps its name, weight and planned dates; a removed phase has no ticked item;
   // a new weight re-splits the unticked checklist items.
   const items = await loadItems(adminClient, existing.map((p) => p.id));
   const itemsOf = (phaseId) => items.filter((i) => i.phase_id === phaseId);
@@ -217,7 +217,7 @@ async function storePhotos(projectId, reportId, photos) {
 }
 
 /**
- * Save one progress report (046: every tick or untick of a checklist item is one). `phases` are the phases
+ * Save one progress report (048: every tick or untick of a checklist item is one). `phases` are the phases
  * after the change, `changes` [{ phase, from, to, note }], `photos` [{ phaseId, itemId, file, format }],
  * `phasePatches` [[phaseId, patch]]. `beforePhases(reportId)` runs once the report and its photos are
  * stored and before the phases change (the checklist item is written there); if it throws, the report

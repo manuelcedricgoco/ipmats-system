@@ -19,7 +19,7 @@ const emptyMaterialForm = () => ({ name: '', specification: '', unit: '', planne
 const emptyEntryForm = () => ({ entry_date: todayIso(), entry_type: 'usage', quantity: '', direction: 'decrease', note: '' });
 
 /**
- * Phase materials & quantities, one card per phase. In the Liquidation tab (046, `embedded`) each card
+ * Phase materials & quantities, one card per phase. In the Liquidation tab (048, `embedded`) each card
  * starts with `renderPhaseTop(phase)` (the phase's progress and checklist), and a phase in
  * `completePhaseIds` (100%, locked) offers no Add material / Log quantity.
  */

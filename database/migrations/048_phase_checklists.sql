@@ -1,5 +1,5 @@
 -- =============================================================================
--- 046 — Phase checklists drive progress; a phase at 100% is locked
+-- 048 — Phase checklists drive progress; a phase at 100% is locked
 --
 -- The Liquidation tab describes every construction phase as a checklist of completed activities
 -- ("Conducted initial site inspection, boundary verification, and topographic survey/staking", …).
@@ -9,9 +9,9 @@
 --
 --   phase_checklist_items     The items of a phase. Ticked items say when, by whom and in which
 --                             progress report. is_legacy marks the one ticked item the API seeds
---                             for points reported before 046 ("Progress reported before the
+--                             for points reported before 048 ("Progress reported before the
 --                             checklist (P pts)"), so no project's progress changes.
---   progress_photos.checklist_item_id   The item a photo proves (NULL on photos before 046).
+--   progress_photos.checklist_item_id   The item a photo proves (NULL on photos before 048).
 --
 -- The 100% lock: a phase whose points equal its weight is complete. Its checklist, its planned
 -- materials, new quantity entries of those materials, and its name, weight, planned dates and
@@ -54,7 +54,7 @@ alter table public.progress_photos
   add column if not exists checklist_item_id uuid references public.phase_checklist_items (id) on delete set null;
 create index if not exists progress_photos_checklist_item_idx on public.progress_photos (checklist_item_id);
 comment on column public.progress_photos.checklist_item_id is
-  'The checklist item this photo proves (1–3 per tick). NULL on photos from before 046.';
+  'The checklist item this photo proves (1–3 per tick). NULL on photos from before 048.';
 
 alter table public.phase_checklist_items enable row level security;
 revoke all on public.phase_checklist_items from public, anon, authenticated;
@@ -93,7 +93,7 @@ language plpgsql
 set search_path = ''
 as $$
 begin
-  -- Seeding the ticked legacy item of a phase reported before 046.
+  -- Seeding the ticked legacy item of a phase reported before 048.
   if tg_op = 'INSERT' and new.checked_at is not null then
     return new;
   end if;
