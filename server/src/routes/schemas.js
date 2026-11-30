@@ -431,6 +431,11 @@ export const flagRulesUpdate = z
 export const citizenReport = z.object({
   category: z.enum(REPORT_CATEGORIES, { message: 'Choose what kind of problem this is.' }),
   description: z.string().trim().min(20, 'Describe the problem in at least 20 characters.').max(2000),
+  latitude: z.coerce.number().min(-90).max(90).optional(),
+  longitude: z.coerce.number().min(-180).max(180).optional(),
+}).refine((r) => (r.latitude == null) === (r.longitude == null), {
+  message: 'Location must include both latitude and longitude.',
+  path: ['latitude'],
 });
 export const trackingCodeParam = z.object({
   code: z.string().transform((v) => normalizeTrackingCode(v)).refine((v) => v !== null, 'Enter the 10-character tracking code.'),

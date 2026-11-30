@@ -45,7 +45,7 @@ export function validateTrackingCode(req, _res, next) {
 }
 
 export async function submitReport(req, res) {
-  const { category, description } = req.body;
+  const { category, description, latitude, longitude } = req.body;
   if (!anonClient) throw new HttpError(503, 'The server is not connected to the database.');
   const project = unwrap(await anonClient.from('v_public_projects').select('id, project_code, name').eq('id', req.params.id).maybeSingle());
   if (!project) throw notFound('Project not found');
@@ -65,6 +65,8 @@ export async function submitReport(req, res) {
         project_name: project.name,
         category,
         description,
+        latitude: latitude ?? null,
+        longitude: longitude ?? null,
         tracking_hash: hashTrackingCode(normalizeTrackingCode(code), env.supabaseServiceKey),
         submitted_on: manilaDate(),
       }),
