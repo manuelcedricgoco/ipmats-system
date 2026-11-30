@@ -20,7 +20,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { adminClient } from '../config/supabase.js';
-import { canTransition, isClosedCaseStatus, referralReasons } from '../services/citizenReports.js';
+import { REVIEWED_STATUSES, canTransition, isClosedCaseStatus, referralReasons, reviewedFlagOf } from '../services/citizenReports.js';
 import { completionLabel, summarizeFinance } from '../services/completion.js';
 import { verificationState } from '../services/completionVerification.js';
 import { finalizeCompletionIfReady, loadVerifications } from './completionController.js';
@@ -59,7 +59,8 @@ export async function loadInbox(db) {
     allRows(() => db.from('citizen_reports').select('id, project_id, submitted_on').neq('status', 'closed').not('project_id', 'is', null).order('id')),
     allRows(() => db.from('pacc_cases').select('id, project_id, status').in('status', OPEN_CASE).not('project_id', 'is', null).order('id')),
     allRows(() => db.from('projects').select('id').eq('auto_flag', 'red').order('id')),
-    allRows(() => db.from('projects').select('id').eq('public_flag', 'red').order('id')),
+    // Auditor-confirmed Red: reviewed and Red (not the public flag, which since 052 is shown before any review).
+    allRows(() => db.from('projects').select('id').eq('current_flag', 'red').in('flag_review_status', REVIEWED_STATUSES).order('id')),
   ]);
 
   const byProject = new Map();
@@ -78,7 +79,7 @@ export async function loadInbox(db) {
 
   const rows = [];
   for (const [id, e] of byProject) {
-    const reasons = referralReasons({ systemFlag: e.system_red ? 'red' : null, publicFlag: e.red ? 'red' : null, openReports: e.open_reports, hasOpenCase: Boolean(e.open_case) });
+    const reasons = referralReasons({ systemFlag: e.system_red ? 'red' : null, reviewedFlag: e.red ? 'red' : null, openReports: e.open_reports, hasOpenCase: Boolean(e.open_case) });
     if (reasons.length) rows.push({ id, e, reasons });
   }
   const ids = rows.map((x) => x.id);
@@ -88,7 +89,7 @@ export async function loadInbox(db) {
     const chunk = ids.slice(i, i + 100);
     const [part, flagRows] = await Promise.all([
       db.from('v_project_summary').select('id, project_code, name, municipality_name, contractor_name').in('id', chunk).then(unwrap),
-      db.from('projects').select('id, public_flag, auto_flag').in('id', chunk).then(unwrap),
+      db.from('projects').select('id, auto_flag, current_flag, flag_review_status').in('id', chunk).then(unwrap),
     ]);
     for (const p of part) info.set(p.id, p);
     for (const p of flagRows) flags.set(p.id, p);
@@ -100,7 +101,10 @@ export async function inbox(req, res) {
   res.json({ data: await loadInbox(adminClient ?? req.db) });
 }
 
-/** Pure step: join the candidate rows with project details and both flags, then sort (most reasons first). */
+/**
+ * Pure step: join the candidate rows with project details and both flags (system_flag: automatic; reviewed_flag: the
+ * Auditor's decision, null when not reviewed), then sort (most reasons first).
+ */
 export function assembleInbox(rows, info, flags) {
   return rows
     .filter((x) => info.has(x.id))
@@ -111,7 +115,7 @@ export function assembleInbox(rows, info, flags) {
       municipality_name: info.get(id).municipality_name ?? null,
       contractor_name: info.get(id).contractor_name ?? null,
       system_flag: flags.get(id)?.auto_flag ?? null,
-      public_flag: flags.get(id)?.public_flag ?? null,
+      reviewed_flag: reviewedFlagOf(flags.get(id)),
       open_reports: e.open_reports,
       last_report_on: e.last_report_on,
       open_case: e.open_case,

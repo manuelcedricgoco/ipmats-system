@@ -47,21 +47,25 @@ describe('system Red goes straight to the PACC inbox', () => {
       citizen_reports: [],
       pacc_cases: [],
       projects: [
-        { id: 'p-red', auto_flag: 'red', public_flag: 'yellow' },
-        { id: 'p-both', auto_flag: 'red', public_flag: 'red' },
-        { id: 'p-ok', auto_flag: 'yellow', public_flag: 'yellow' },
+        { id: 'p-red', auto_flag: 'red', current_flag: 'yellow', flag_review_status: 'overridden', public_flag: 'yellow' },
+        { id: 'p-both', auto_flag: 'red', current_flag: 'red', flag_review_status: 'confirmed', public_flag: 'red' },
+        { id: 'p-ok', auto_flag: 'yellow', current_flag: 'yellow', flag_review_status: 'confirmed', public_flag: 'yellow' },
+        // Unreviewed Red: the public sees it (052), but it is not "Auditor-confirmed".
+        { id: 'p-new', auto_flag: 'red', current_flag: 'red', flag_review_status: 'pending', public_flag: 'red' },
       ],
       v_project_summary: [
         { id: 'p-red', project_code: 'X1', name: 'Dike' },
         { id: 'p-both', project_code: 'X2', name: 'Road' },
         { id: 'p-ok', project_code: 'X3', name: 'School' },
+        { id: 'p-new', project_code: 'X4', name: 'Bridge' },
       ],
     });
     const rows = await pacc.loadInbox(db);
     assert.deepEqual(
-      rows.map((r) => [r.project_id, r.reasons, r.system_flag, r.public_flag]).sort(),
+      rows.map((r) => [r.project_id, r.reasons, r.system_flag, r.reviewed_flag]).sort(),
       [
         ['p-both', ['system_red', 'auditor_red'], 'red', 'red'],
+        ['p-new', ['system_red'], 'red', null],
         ['p-red', ['system_red'], 'red', 'yellow'],
       ],
     );
@@ -110,16 +114,22 @@ describe('flag alerts', () => {
 describe('dashboard summary', () => {
   it('counts projects by system flag, the inbox, cases and reports', () => {
     const s = overview.dashboardSummary({
-      projects: [{ auto_flag: 'red', public_flag: 'yellow' }, { auto_flag: 'red', public_flag: 'red' }, { auto_flag: 'green' }, { auto_flag: null }],
+      projects: [
+        { auto_flag: 'red', current_flag: 'yellow', flag_review_status: 'overridden', public_flag: 'yellow' },
+        { auto_flag: 'red', current_flag: 'red', flag_review_status: 'confirmed', public_flag: 'red' },
+        { auto_flag: 'red', current_flag: 'red', flag_review_status: 'pending', public_flag: 'red' },
+        { auto_flag: 'green' },
+        { auto_flag: null },
+      ],
       inbox: [{ reasons: ['system_red'] }, { reasons: ['system_red', 'auditor_red'] }, { reasons: ['open_case'] }],
       cases: [{ status: 'under_investigation' }, { status: 'case_filed' }, { status: 'dismissed' }],
       reports: [{ status: 'received', submitted_on: '2026-11-29' }, { status: 'closed', submitted_on: '2026-11-23' }, { status: 'under_review', submitted_on: '2026-11-22' }],
       today: '2026-11-29',
     });
     assert.deepEqual(s, {
-      projects: 4,
-      system_flags: { green: 1, yellow: 0, red: 2, none: 1 },
-      awaiting_auditor: 1,
+      projects: 5,
+      system_flags: { green: 1, yellow: 0, red: 3, none: 1 },
+      awaiting_auditor: 2,
       inbox: 3,
       inbox_system_red: 2,
       open_cases: 2,

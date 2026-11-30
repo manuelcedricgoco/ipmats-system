@@ -8,23 +8,22 @@ import { PUBLIC_FLAG_LEGEND } from '../../lib/publicFlag.js';
 const COPY = {
   en: {
     title: 'About this system',
-    intro: 'InfraWatch PH helps the public view infrastructure projects in Occidental Mindoro, including their locations, reported progress, contract information, and auditor-reviewed flags. You can browse without an account.',
+    intro: 'InfraWatch PH helps the public view infrastructure projects in Occidental Mindoro, including their locations, reported progress, contract information, and project flags. You can browse without an account.',
     language: 'Language',
     flagsTitle: 'What do the flags mean?',
-    flagLabels: { green: 'Green · On track / completed', yellow: 'Yellow · Needs attention', red: 'Red · For investigation', under_review: 'Under review' },
+    flagLabels: { green: 'Green · On track / completed', yellow: 'Yellow · Needs attention', red: 'Red · For investigation' },
     flagNotes: {
-      green: 'No current concern is shown in the reviewed flag. This does not replace a complete audit.',
+      green: 'No current concern is shown in the flag. This does not replace a complete audit.',
       yellow: 'Something needs attention or monitoring.',
       red: 'The project needs investigation. A red flag is not, by itself, proof of corruption or wrongdoing.',
-      under_review: 'There is no current auditor-reviewed flag available to show the public.',
     },
-    flagReview: 'The flag shown here comes from an Auditor review. If a project changes and its flag has not yet been reviewed, the portal shows “Under review.” The internal automatic flag is not shown publicly.',
+    flagReview: 'The flag appears as soon as DPWH personnel upload or update a project: the system checks the project’s schedule, progress and records automatically. An Auditor still reviews the flags; once the Auditor confirms or changes a flag, the portal shows the Auditor’s decision. A new project that has not been checked yet shows “Not yet evaluated.”',
     progressTitle: 'Project status and progress',
     statuses: [
       ['Not started', 'The recorded work has not started yet.'],
       ['On-going', 'Work on the project is in progress.'],
       ['Delayed', 'The recorded schedule indicates the project is behind its target.'],
-      ['Completed', 'The project is reported as finished; the Auditor may still need to verify completion.'],
+      ['Completed', 'The project is reported as finished. It shows “Completed – awaiting verification” (at most 99%) until both the Auditor and PACC verify the completion; only then is it 100% “Completed – verified.”'],
     ],
     progressNote: 'Progress percentages and project details come from project records and updates. Check the dates and other details on a project card or map drawer.',
     reportTitle: 'How to report a project problem',
@@ -49,23 +48,22 @@ const COPY = {
   },
   tl: {
     title: 'Tungkol sa sistemang ito',
-    intro: 'Tinutulungan ng InfraWatch PH ang publiko na makita ang mga proyektong pang-imprastraktura sa Occidental Mindoro, kabilang ang lokasyon, iniulat na progreso, impormasyon ng kontrata, at flag na nirepaso ng Auditor. Maaari kang tumingin kahit walang account.',
+    intro: 'Tinutulungan ng InfraWatch PH ang publiko na makita ang mga proyektong pang-imprastraktura sa Occidental Mindoro, kabilang ang lokasyon, iniulat na progreso, impormasyon ng kontrata, at flag ng proyekto. Maaari kang tumingin kahit walang account.',
     language: 'Wika',
     flagsTitle: 'Ano ang ibig sabihin ng mga flag?',
-    flagLabels: { green: 'Green · Nasa tamang takbo / tapos na', yellow: 'Yellow · Kailangan ng pansin', red: 'Red · Para sa imbestigasyon', under_review: 'Under review · Hindi pa narepaso' },
+    flagLabels: { green: 'Green · Nasa tamang takbo / tapos na', yellow: 'Yellow · Kailangan ng pansin', red: 'Red · Para sa imbestigasyon' },
     flagNotes: {
-      green: 'Walang kasalukuyang concern na ipinapakita sa reviewed flag. Hindi ito kapalit ng kumpletong audit.',
+      green: 'Walang kasalukuyang concern na ipinapakita sa flag. Hindi ito kapalit ng kumpletong audit.',
       yellow: 'May bagay na kailangang bigyang-pansin o subaybayan.',
       red: 'Kailangang imbestigahan ang proyekto. Hindi awtomatikong patunay ng katiwalian o maling gawain ang red flag.',
-      under_review: 'Wala pang auditor-reviewed flag na maaaring ipakita sa publiko.',
     },
-    flagReview: 'Ang flag na nakikita rito ay mula sa pagsusuri ng Auditor. Kung may pagbabago sa proyekto at hindi pa ito narerepaso, “Under review” ang ipapakita. Hindi ipinapakita sa publiko ang internal na automatic flag.',
+    flagReview: 'Lumalabas agad ang flag kapag nag-upload o nag-update ang DPWH personnel ng proyekto: awtomatikong sinusuri ng sistema ang iskedyul, progreso at mga record nito. Nirerepaso pa rin ng Auditor ang mga flag; kapag kinumpirma o binago ng Auditor ang flag, ang desisyon ng Auditor ang ipapakita. Ang bagong proyekto na hindi pa nasusuri ay may “Not yet evaluated.”',
     progressTitle: 'Status at progreso ng proyekto',
     statuses: [
       ['Not started · Hindi pa nagsisimula', 'Hindi pa nagsisimula ang naitalang trabaho.'],
       ['On-going · Kasalukuyang ginagawa', 'Isinasagawa pa ang proyekto.'],
       ['Delayed · Nahuhuli sa iskedyul', 'Batay sa nakatalang iskedyul, lampas na sa target ang proyekto.'],
-      ['Completed · Naiulat na tapos', 'Iniulat nang tapos ang proyekto; maaaring kailanganin pa itong beripikahin ng Auditor.'],
+      ['Completed · Naiulat na tapos', 'Iniulat nang tapos ang proyekto. “Completed – awaiting verification” (hanggang 99% lang) ito hanggang maberipika ng Auditor at ng PACC ang pagkatapos; saka lang ito magiging 100% “Completed – verified.”'],
     ],
     progressNote: 'Mula sa mga rekord at update ng proyekto ang porsiyento ng progreso at iba pang detalye. Tingnan ang mga petsa at detalye sa project card o sa panel ng mapa.',
     reportTitle: 'Paano magsumbong tungkol sa proyekto',
@@ -127,12 +125,12 @@ export default function AboutPage() {
       <p className="mt-3 max-w-3xl text-sm leading-relaxed text-slate-600 sm:text-base">{t.intro}</p>
 
       <Section title={t.flagsTitle}>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-3">
           {PUBLIC_FLAG_LEGEND.map((item) => (
             <Card key={item.key} className="p-4">
               <div className="flex items-center gap-2">
                 <span className="h-3 w-3 shrink-0 rounded-full ring-2 ring-white" style={{ background: item.color }} aria-hidden />
-                <h3 className="font-semibold text-slate-900">{t.flagLabels[item.key] || FLAG_META[item.key]?.label || 'Under review'}</h3>
+                <h3 className="font-semibold text-slate-900">{t.flagLabels[item.key] || FLAG_META[item.key]?.label}</h3>
               </div>
               <p className="mt-2 text-sm leading-relaxed text-slate-600">{t.flagNotes[item.key]}</p>
             </Card>

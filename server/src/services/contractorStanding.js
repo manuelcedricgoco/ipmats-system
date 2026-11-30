@@ -12,7 +12,7 @@
  * Each audience is judged only on what it may already see, so a badge never reveals a PACC
  * investigation that is still confidential:
  *   staff       DPWH staff and PACC: the current flag and every open PACC case (projects + project_pacc_status)
- *   public      the public portal: the reviewed public flag and only the cases PACC made public
+ *   public      the public portal: the public flag (052: the current flag, shown right away) and only the cases PACC made public
  *               (v_public_projects, as anon)
  */
 import { adminClient, anonClient } from '../config/supabase.js';

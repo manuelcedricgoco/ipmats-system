@@ -9,6 +9,7 @@
 import { adminClient } from '../config/supabase.js';
 import { applyProjectFilters } from './projectsController.js';
 import { loadInbox } from './paccController.js';
+import { reviewedFlagOf } from '../services/citizenReports.js';
 import { pagination, readAllPages } from '../utils/pagination.js';
 import { unwrap } from '../utils/httpError.js';
 
@@ -97,7 +98,7 @@ export function dashboardSummary({ projects, inbox, cases, reports, today }) {
   return {
     projects: projects.length,
     system_flags: bySystemFlag,
-    awaiting_auditor: projects.filter((p) => p.auto_flag === 'red' && p.public_flag !== 'red').length,
+    awaiting_auditor: projects.filter((p) => p.auto_flag === 'red' && reviewedFlagOf(p) !== 'red').length,
     inbox: inbox.length,
     inbox_system_red: inbox.filter((x) => x.reasons.includes('system_red')).length,
     open_cases: cases.filter((c) => OPEN_CASE.includes(c.status)).length,
@@ -113,7 +114,7 @@ const manilaToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Man
 export async function dashboard(req, res) {
   const db = adminClient ?? req.db;
   const [projects, inbox, cases, reports, alerts] = await Promise.all([
-    readAllPages(() => db.from('projects').select('id, auto_flag, public_flag')),
+    readAllPages(() => db.from('projects').select('id, auto_flag, current_flag, flag_review_status')),
     loadInbox(db),
     readAllPages(() => db.from('pacc_cases').select('id, status')),
     readAllPages(() => db.from('citizen_reports').select('id, status, submitted_on')),
