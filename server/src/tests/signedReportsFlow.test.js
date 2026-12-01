@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { before, beforeEach, describe, it } from 'node:test';
 import express from 'express';
 import request from 'supertest';
+import sharp from 'sharp';
 
 const P1 = '11111111-0000-4000-8000-000000000001';
 const P2 = '22222222-0000-4000-8000-000000000002';
@@ -71,6 +72,10 @@ class Query {
 }
 
 let store;
+let JPG;
+before(async () => {
+  JPG = await sharp({ create: { width: 600, height: 800, channels: 3, background: { r: 250, g: 250, b: 250 } } }).jpeg().toBuffer();
+});
 let files;
 let app;
 let rateLimitKey;
@@ -332,6 +337,39 @@ describe('uploading the signed scan', () => {
     const res = await as('personnel').upload(s.id);
     assert.equal(res.status, 409);
     assert.equal(store.report_signed_copies.length, 1);
+  });
+
+  it('page photos taken with the camera are stored as one PDF', async () => {
+    const s = await newSigning({ report_type: 'moa', project_id: P1 });
+    const res = await request(app).post(`/api/reports/signings/${s.id}/copies`).set('x-as', 'personnel')
+      .attach('pages', JPG, { filename: 'page1.jpg', contentType: 'image/jpeg' })
+      .attach('pages', JPG, { filename: 'page2.jpg', contentType: 'image/jpeg' });
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    assert.equal(res.body.data.mime_type, 'application/pdf');
+    assert.equal(res.body.data.file_name, `${s.ref_no}-photos.pdf`);
+    const row = store.report_signed_copies[0];
+    assert.match(row.storage_path, /\.pdf$/);
+    const stored = files.stored.get(`signed-reports:${row.storage_path}`);
+    assert.equal(stored.contentType, 'application/pdf');
+    assert.equal((stored.buf.toString('latin1').match(/\/Type \/Page\b/g) || []).length, 2);
+  });
+
+  it('page photos: at most 10, never mixed with a file, and every one must be an image', async () => {
+    const s = await newSigning();
+    const many = request(app).post(`/api/reports/signings/${s.id}/copies`).set('x-as', 'personnel');
+    for (let i = 0; i < 11; i += 1) many.attach('pages', JPG, { filename: `p${i}.jpg`, contentType: 'image/jpeg' });
+    const tooMany = await many;
+    assert.equal(tooMany.status, 400);
+    assert.equal(tooMany.body.error.message, 'Attach at most 10 page photos.');
+    const both = await request(app).post(`/api/reports/signings/${s.id}/copies`).set('x-as', 'personnel')
+      .attach('file', PDF, { filename: 'a.pdf', contentType: 'application/pdf' })
+      .attach('pages', JPG, { filename: 'p.jpg', contentType: 'image/jpeg' });
+    assert.equal(both.status, 400);
+    assert.equal(both.body.error.message, 'Send either one file or the page photos, not both.');
+    const bad = await request(app).post(`/api/reports/signings/${s.id}/copies`).set('x-as', 'personnel')
+      .attach('pages', NOT_A_PDF, { filename: 'p.jpg', contentType: 'image/jpeg' });
+    assert.equal(bad.status, 400);
+    assert.equal(store.report_signed_copies.length, 0);
   });
 
   it('a file whose bytes are not a PDF or image is refused and nothing is stored', async () => {
