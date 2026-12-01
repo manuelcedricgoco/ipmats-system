@@ -98,7 +98,8 @@ export default function ProgressTab() {
           value={`${d.slippage > 0 ? '+' : ''}${Math.round(d.slippage)} pts`}
           hint={slipping ? 'Behind schedule' : 'On or ahead of schedule'}
           icon={slipping ? TrendingDown : TrendingUp}
-          tone={d.slippage < -10 ? 'red' : slipping ? 'yellow' : 'green'}
+          // same limits as the flags (defaults: more than 5 points behind → Yellow, more than 15 → Red)
+          tone={d.slippage < -15 ? 'red' : d.slippage < -5 ? 'yellow' : 'green'}
         />
         <StatCard label="Progress reports" value={reports.length} hint={reports[0] ? `Last: ${date(reports[0].report_date)}` : 'None yet'} icon={ClipboardList} tone="slate" />
       </div>
