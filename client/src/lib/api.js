@@ -32,12 +32,61 @@ export function buildQuery(params = {}) {
   return s ? `?${s}` : '';
 }
 
+const MUTATIONS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+const RETRY_KEY_MS = 15 * 60 * 1000;
+/** Writes in flight, by fingerprint: a second identical click shares the first one's answer (2026-12-02). */
+const inFlight = new Map();
+/** Keys of writes that failed on the network or with 5xx: the retry of the same write reuses its key (the server may
+ * have done it already and then replays its answer). Dropped after a success. */
+const retryKeys = new Map();
+
+const newKey = () =>
+  globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}-${Math.random().toString(16).slice(2)}`;
+
+/** Same method, path, query and body (files by name, size, type and date) → the same fingerprint. */
+function fingerprint(method, path, query, body) {
+  let b = '';
+  if (body instanceof FormData) {
+    b = JSON.stringify([...body.entries()].map(([k, v]) => [k, typeof v === 'string' ? v : `${v.name}|${v.size}|${v.type}|${v.lastModified ?? ''}`]));
+  } else if (body !== undefined) b = JSON.stringify(body);
+  return `${method} ${path}${buildQuery(query)} ${b}`;
+}
+
 /**
  * `anonymous: true` never reads the session and sends no Authorization header, even when the visitor is signed in.
  * Used by the public citizen-report routes, so nothing links a report or a status check to an account.
+ * Writes (signed in) carry an Idempotency-Key (server: middleware/idempotency.js, migration 055) so a double click,
+ * or a retry after a lost answer on a weak connection, never writes twice. `idempotencyKey` sets it (offline queue).
  */
-async function request(method, path, { body, query, signal, raw, anonymous = false } = {}) {
+function request(method, path, opts = {}) {
+  if (!MUTATIONS.has(method) || opts.anonymous) return send(method, path, opts);
+  const fp = fingerprint(method, path, opts.query, opts.body);
+  if (inFlight.has(fp)) return inFlight.get(fp);
+  const kept = retryKeys.get(fp);
+  const key = opts.idempotencyKey || (kept && kept.until > Date.now() ? kept.key : newKey());
+  const p = send(method, path, { ...opts, idempotencyKey: key })
+    .then((data) => {
+      retryKeys.delete(fp);
+      return data;
+    })
+    .catch((err) => {
+      if (err instanceof ApiError) {
+        err.idempotencyKey = key;
+        // a network failure, a 5xx, or "already being processed" (409): the write may have happened, keep its key
+        const busy = err.status === 409 && /already being processed/i.test(err.message);
+        if (err.status === 0 || err.status >= 500 || busy) retryKeys.set(fp, { key, until: Date.now() + RETRY_KEY_MS });
+        else retryKeys.delete(fp);
+      }
+      throw err;
+    })
+    .finally(() => inFlight.delete(fp));
+  inFlight.set(fp, p);
+  return p;
+}
+
+async function send(method, path, { body, query, signal, raw, anonymous = false, idempotencyKey } = {}) {
   const headers = anonymous ? {} : { ...(await authHeader()) };
+  if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
   let payload;
   if (body instanceof FormData) payload = body;
   else if (body !== undefined) {

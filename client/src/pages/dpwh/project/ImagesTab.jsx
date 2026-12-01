@@ -258,9 +258,9 @@ function UploadModal({ open, onClose, project, phases, canConfirmCompletion = fa
     setSaving(true);
     setErr(null);
     // No signal: keep the photo on this device and send it later.
-    const saveOffline = async () => {
+    const saveOffline = async (idempotencyKey) => {
       try {
-        await queueUpload({ projectId: project.id, projectCode: project.project_code, fields: form, file, ownerId: profile?.id });
+        await queueUpload({ projectId: project.id, projectCode: project.project_code, fields: form, file, ownerId: profile?.id, idempotencyKey });
         setQueued(true);
       } catch (e3) {
         setErr({ message: `No connection, and this browser cannot keep the photo offline (${e3.message}).` });
@@ -278,7 +278,7 @@ function UploadModal({ open, onClose, project, phases, canConfirmCompletion = fa
       const res = await api.post(`/projects/${project.id}/images`, fd);
       setResult(res.data);
     } catch (e2) {
-      if (isNetworkError(e2)) await saveOffline();
+      if (isNetworkError(e2)) await saveOffline(e2.idempotencyKey); // the resend reuses this attempt's key
       else setErr(e2);
     } finally {
       setSaving(false);

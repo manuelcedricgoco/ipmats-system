@@ -17,3 +17,12 @@ describe('ownUploads(items, userId)', () => {
     expect(ownUploads(undefined, 'u1')).toEqual([]);
   });
 });
+
+describe('offline photo keeps its idempotency key (2026-12-02)', () => {
+  it('the queued item carries the key of the failed attempt, or a new one', async () => {
+    const { queueItem } = await import('./offlineUploads.js');
+    const base = { projectId: 'p', projectCode: '26OM0001', fields: {}, file: { name: 'a.jpg' }, ownerId: 'u' };
+    expect(queueItem({ ...base, idempotencyKey: 'failed-attempt-key-01' }).idempotencyKey).toBe('failed-attempt-key-01');
+    expect(queueItem(base).idempotencyKey).toMatch(/.{8,}/);
+  });
+});

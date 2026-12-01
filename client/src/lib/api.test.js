@@ -48,3 +48,53 @@ describe('api request headers', () => {
     expect(JSON.parse(init.body)).toEqual({ code: 'K7Q4M-2XDPA' });
   });
 });
+
+describe('duplicate clicks and weak network (2026-12-02)', () => {
+  let fetchMock;
+  afterEach(() => vi.unstubAllGlobals());
+  const key = (call) => call[1].headers['Idempotency-Key'];
+
+  it('every write carries an Idempotency-Key; reads and anonymous requests do not', async () => {
+    fetchMock = vi.fn(async () => ok());
+    vi.stubGlobal('fetch', fetchMock);
+    await api.post('/projects', { name: 'Road' });
+    await api.get('/projects');
+    await api.post('/public/reports/status', { code: 'X' }, { anonymous: true });
+    expect(key(fetchMock.mock.calls[0])).toMatch(/^[0-9a-f-]{36}$/);
+    expect(key(fetchMock.mock.calls[1])).toBeUndefined();
+    expect(key(fetchMock.mock.calls[2])).toBeUndefined();
+  });
+
+  it('a second identical click while the first is in flight is not sent again', async () => {
+    let release;
+    fetchMock = vi.fn(() => new Promise((r) => { release = () => r(ok()); }));
+    vi.stubGlobal('fetch', fetchMock);
+    const a = api.post('/finance/x', { amount: 5 });
+    const b = api.post('/finance/x', { amount: 5 });
+    await Promise.resolve();
+    await new Promise((r) => setTimeout(r, 0));
+    release();
+    const [ra, rb] = await Promise.all([a, b]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(rb).toEqual(ra);
+  });
+
+  it('after a network failure the retry reuses the same key; after a success the next identical request gets a new one', async () => {
+    fetchMock = vi.fn().mockRejectedValueOnce(new TypeError('Failed to fetch')).mockImplementation(async () => ok());
+    vi.stubGlobal('fetch', fetchMock);
+    const err = await api.post('/records', { amount: 7 }).catch((e) => e);
+    expect(err.status).toBe(0);
+    expect(err.idempotencyKey).toBe(key(fetchMock.mock.calls[0]));
+    await api.post('/records', { amount: 7 });
+    expect(key(fetchMock.mock.calls[1])).toBe(key(fetchMock.mock.calls[0]));
+    await api.post('/records', { amount: 7 });
+    expect(key(fetchMock.mock.calls[2])).not.toBe(key(fetchMock.mock.calls[0]));
+  });
+
+  it('an explicit key (the offline photo queue) is used as given', async () => {
+    fetchMock = vi.fn(async () => ok());
+    vi.stubGlobal('fetch', fetchMock);
+    await api.post('/projects/p/images', new FormData(), { idempotencyKey: 'queued-photo-key-0001' });
+    expect(key(fetchMock.mock.calls[0])).toBe('queued-photo-key-0001');
+  });
+});
