@@ -55,3 +55,14 @@ describe('buildAnnex', () => {
     assert.deepEqual(buildAnnex({}), { receipts: [], items: [], evidence: [] });
   });
 });
+
+describe('buildAnnex: an item removed from scope (054)', () => {
+  it('is listed with its reason and no photos expected', () => {
+    const annex = buildAnnex({
+      phases: [{ id: 'ph-1', sequence_no: 1, name: 'Site Preparation' }],
+      items: [{ id: 'it-9', phase_id: 'ph-1', sequence_no: 3, description: 'Install the guard rails', points: 4, checked_at: '2026-12-02', checked_by_name: 'Al Admin', progress_update_id: 'u9', removed_from_scope: true, removed_reason: 'Deleted by deductive VO no. 2' }],
+    });
+    assert.equal(annex.items[0].removedReason, 'Deleted by deductive VO no. 2');
+    assert.deepEqual(annex.items[0].files, []);
+  });
+});

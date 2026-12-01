@@ -89,7 +89,13 @@ export const canUploadCopy = asBoolean(assertCanUploadCopy);
 export function assertCanReviewCopy(user) {
   if (user?.role !== 'auditor') throw forbidden(REVIEW_ROLE_MESSAGE);
 }
-export const canReviewCopy = ({ user, copy }) => copy?.status === 'submitted' && asBoolean(assertCanReviewCopy)(user);
+export const SELF_REVIEW_MESSAGE = 'You prepared or uploaded this signed copy, so another Auditor must accept or return it.';
+/** Owner decision (2026-12-02): whoever prepared the report or uploaded its copy never reviews it (e.g. after a role change). */
+export function assertNotOwnCopy({ user, signing, copy }) {
+  if (user?.id && (signing?.generated_by === user.id || copy?.uploaded_by === user.id)) throw forbidden(SELF_REVIEW_MESSAGE);
+}
+export const canReviewCopy = ({ user, copy, signing = null }) =>
+  copy?.status === 'submitted' && asBoolean(assertCanReviewCopy)(user) && asBoolean(assertNotOwnCopy)({ user, signing, copy });
 
 /** The status a decision ('accept' | 'return') leads to. Only a submitted copy can be decided. */
 export function nextCopyStatus(copy, decision) {

@@ -200,9 +200,10 @@ export async function createUser(req, res) {
 export async function updateUser(req, res) {
   const { userId } = req.params;
   const target = unwrap(
-    await adminClient.from('profiles').select('id, role, is_active, email').eq('id', userId).maybeSingle(),
+    await adminClient.from('profiles').select('id, role, is_active, email, approval_status').eq('id', userId).maybeSingle(),
   );
   if (!target) throw notFound('User not found');
+  assertRoleEditAllowed(target, req.body);
   if (userId === req.user.id && (req.body.role && req.body.role !== 'admin')) throw badRequest('You cannot remove your own administrator role.');
   if (userId === req.user.id && req.body.is_active === false) throw badRequest('You cannot deactivate your own account.');
 
@@ -239,9 +240,22 @@ export async function updateUser(req, res) {
  * Rules for approving an access request, apart from the ID upload. `screening` is the status of a
  * valid Gemini check token ('not_run' without one). Without a name match the Admin must give a reason.
  */
+/**
+ * A role is granted only to an approved account from the edit endpoint; an applicant is approved through
+ * POST /users/:id/approve, which checks the ID, the Gemini name check or an override reason, and PACC → PACC.
+ */
+export function assertRoleEditAllowed(target, body) {
+  if (body.role && target.approval_status !== 'approved') {
+    throw badRequest('This account is still an access request. Approve it from Access requests, where its ID is checked.');
+  }
+}
+
 export function checkApproval(target, body, screening) {
   if (target.role === 'pacc') throw badRequest('PACC accounts are managed from User Management, not staff access requests.');
   if (target.approval_status === 'approved') throw badRequest('This account is already approved.');
+  // every approval goes through an access request with an ID (a direct sign-up without a requested role has none)
+  if (!ID_REVIEW_ROLES.includes(target.requested_role)) throw badRequest('This account has no access request to approve. Ask the person to register again.');
+  if (target.is_active === false || target.suspended_at) throw badRequest('Reactivate this account before approving its access request.');
   if (target.requested_role === 'pacc' && body.role !== 'pacc') {
     throw badRequest('A PACC access request can only be approved as a PACC account.');
   }
@@ -273,7 +287,7 @@ export async function screenIdentity(req, res) {
 export async function approveUser(req, res) {
   const { userId } = req.params;
   const target = unwrap(
-    await adminClient.from('profiles').select('id, email, role, approval_status, requested_role, verification_document_path').eq('id', userId).maybeSingle(),
+    await adminClient.from('profiles').select('id, email, role, approval_status, requested_role, verification_document_path, is_active, suspended_at').eq('id', userId).maybeSingle(),
   );
   if (!target) throw notFound('User not found');
   const needsId = ID_REVIEW_ROLES.includes(target.requested_role);
@@ -371,7 +385,8 @@ const USER_RECORDS = [
   ['contractors', 'contractors', ['created_by']],
 ];
 
-async function countUserRecords(userId) {
+/** Staff records an account authored (shared with the PACC member delete: a former staff account may now be PACC). */
+export async function countUserRecords(userId) {
   const results = await Promise.all(
     USER_RECORDS.map(async ([label, table, columns]) => {
       // userId is validated as a UUID by the route, so it is safe inside the filter string.

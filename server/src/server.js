@@ -1,3 +1,4 @@
+import './config/timezone.js'; // first: EXIF times are read in Asia/Manila
 import { assertEnv, env } from './config/env.js';
 import { createApp } from './app.js';
 import { scheduleDailyFlagCheck } from './jobs/dailyFlagCheck.js';

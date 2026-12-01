@@ -26,6 +26,7 @@ import {
   assertCanCreateMoa,
   assertCanCreateSigning,
   assertCanReviewCopy,
+  assertNotOwnCopy,
   assertCanUploadCopy,
   assertCanWithdrawCopy,
   canReviewCopy,
@@ -102,7 +103,7 @@ async function signingsForViewer(db, signings, user) {
       copies: own.map(({ storage_path: path, ...c }) => ({
         ...c,
         url: urls[path] ?? null,
-        can_review: canReviewCopy({ user, copy: c }),
+        can_review: canReviewCopy({ user, copy: c, signing: s }),
         can_withdraw: canWithdrawCopy({ user, copy: c }),
       })),
     };
@@ -233,6 +234,7 @@ async function decideCopy(req, res, decision) {
   assertCanReviewCopy(req.user);
   const note = decision === 'return' ? req.body.note : null;
   const copy = await loadCopy(req.params.copyId);
+  assertNotOwnCopy({ user: req.user, signing: await loadSigning(adminClient, copy.signing_id), copy });
   const status = nextCopyStatus(copy, decision);
   // Only a copy that is still submitted changes (two reviewers at once: the second gets 409).
   const updated = unwrap(

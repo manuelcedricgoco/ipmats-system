@@ -26,9 +26,13 @@ export function assertNotLocked(project) {
  * After verification the project's actual completion date stays as it is (changing or clearing it
  * would take the project out of Completed): 409 with the lock message. Other project fields stay editable.
  */
+export const COMPLETION_DATE_MESSAGE = 'The actual completion date is set by the final checklist tick (the date the last item was finished); it cannot be typed.';
 export function assertCompletionDateEditable(project, patch) {
-  if (!project?.completion_verified_at || patch?.actual_completion_date === undefined) return;
-  if ((patch.actual_completion_date ?? null) !== (project.actual_completion_date ?? null)) throw new HttpError(409, VERIFIED_LOCK_MESSAGE);
+  if (patch?.actual_completion_date === undefined) return;
+  if ((patch.actual_completion_date ?? null) === (project?.actual_completion_date ?? null)) return;
+  if (project?.completion_verified_at) throw new HttpError(409, VERIFIED_LOCK_MESSAGE);
+  // Owner decision (2026-12-02): a typed date bypassed "every phase complete" and hid a late completion
+  throw new HttpError(400, COMPLETION_DATE_MESSAGE);
 }
 
 /** Whether a verification row counts for the project's current completion. */

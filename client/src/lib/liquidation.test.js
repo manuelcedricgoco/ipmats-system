@@ -164,3 +164,12 @@ describe('a file the browser gives no type', () => {
     expect(DESCRIPTION_PUBLIC_HINT).toBe('Shown to the public once the receipt is accepted.');
   });
 });
+
+describe('receipt material items: decimals (2026-12-02 review)', () => {
+  it('accepts 16.1 units at PHP 0.57 (floating point used to refuse them)', async () => {
+    const { checkReceiptForm } = await import('./liquidation.js');
+    const file = { type: 'image/jpeg', size: 1000, name: 'r.jpg' };
+    const errors = checkReceiptForm({ file, amount: '9.18', receipt_date: '2026-11-01', includes_materials: true, items: [{ phase_material_id: 'm1', purchase_quantity: '16.1', unit_price: '0.57' }] }, '2026-12-01');
+    expect(errors.items).toBeUndefined();
+  });
+});

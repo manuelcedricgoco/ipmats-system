@@ -136,7 +136,6 @@ export default function ProjectFormPage() {
       notice_to_proceed: form.notice_to_proceed || null,
       duration_days: num(form.duration_days),
       target_completion_date: computedTarget || form.target_completion_date || null,
-      actual_completion_date: form.actual_completion_date || null,
       fund_source: form.fund_source || null,
       status: form.status,
     };
@@ -281,10 +280,10 @@ export default function ProjectFormPage() {
                 <Field
                   label="Actual completion date"
                   error={fe.actual_completion_date}
-                  hint={completionLocked ? VERIFIED_LOCK_MESSAGE : undefined}
+                  hint={completionLocked ? VERIFIED_LOCK_MESSAGE : 'Set automatically by the final checklist tick (the date the last item was finished).'}
                 >
-                  {/* 030: a verified project keeps its completion date (the API answers 409 to a change). */}
-                  {(a) => <Input {...a} type="date" value={form.actual_completion_date || ''} onChange={set('actual_completion_date')} disabled={completionLocked} />}
+                  {/* 2026-12-02: never typed: the final tick sets it (the API refuses a change) */}
+                  {(a) => <Input {...a} type="date" value={form.actual_completion_date || ''} onChange={() => {}} disabled />}
                 </Field>
               )}
             </CardBody>

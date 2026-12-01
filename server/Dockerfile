@@ -7,6 +7,7 @@ RUN npm ci --omit=dev && npm cache clean --force
 
 FROM node:22-slim
 ENV NODE_ENV=production \
+    TZ=Asia/Manila \
     PORT=4000
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules

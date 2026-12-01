@@ -18,6 +18,7 @@
  *   GET/POST /pacc/members, POST /pacc/members/:userId/(suspend|unsuspend), DELETE /pacc/members/:userId   PACC manages its own accounts
  * Reports never expose tracking_hash. Every write is recorded in pacc_activity.
  */
+import { countUserRecords } from './usersController.js';
 import { randomUUID } from 'node:crypto';
 import { adminClient } from '../config/supabase.js';
 import { REVIEWED_STATUSES, canTransition, isClosedCaseStatus, referralReasons, reviewedFlagOf } from '../services/citizenReports.js';
@@ -654,7 +655,8 @@ export async function deleteMember(req, res) {
       return [label, count ?? 0];
     }),
   );
-  const records = counts.filter(([, n]) => n > 0);
+  // a member that used to be staff keeps its staff records too (they would lose their author, or block the delete)
+  const records = [...counts.filter(([, n]) => n > 0), ...(await countUserRecords(userId))];
   if (records.length) {
     const list = records.map(([label, n]) => `${n} ${label}`).join(', ');
     throw conflict(`This account has records in the system (${list}). Suspend it instead so the history stays intact.`);

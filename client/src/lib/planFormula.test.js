@@ -27,3 +27,16 @@ describe('planFormulaExample', () => {
     expect(planFormulaExample([{ name: 'A', weight: 100, points: 0, planned_start: '2026-12-01', planned_end: '2026-12-01' }], { today: '2026-12-02' }).example.plannedPoints).toBe(100);
   });
 });
+
+describe('planFormulaExample: phases without planned dates (2026-12-02 review)', () => {
+  it('follow the NTP → target line, like the server', () => {
+    const rows = [
+      { name: 'A', weight: 10, points: 10, planned_start: '2026-01-01', planned_end: '2026-01-31' },
+      { name: 'B', weight: 70, points: 0 },
+      { name: 'C', weight: 20, points: 0 },
+    ];
+    const { totals } = planFormulaExample(rows, { today: '2026-02-15', ntp: '2026-01-01', target: '2026-12-31' });
+    expect(totals.planned).toBeGreaterThanOrEqual(20);
+    expect(totals.planned).toBeLessThanOrEqual(22);
+  });
+});

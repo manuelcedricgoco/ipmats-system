@@ -10,12 +10,23 @@
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** 'YYYY-MM-DD' / Date / ISO string → Date at UTC midnight (or null). */
+const MANILA_OFFSET_MS = 8 * 60 * 60 * 1000; // Asia/Manila is UTC+8 all year (no daylight saving)
+
+/**
+ * The calendar day of a value, as a Date at UTC midnight (or null). A 'YYYY-MM-DD' date is that day; a moment in
+ * time (a Date, or an ISO timestamp such as captured_at) is its day in the Philippines (Asia/Manila), so "today"
+ * before 08:00 Manila time is not yesterday (2026-12-02 review).
+ */
 export function toDate(value) {
   if (!value) return null;
-  const d = value instanceof Date ? value : new Date(typeof value === 'string' && value.length === 10 ? `${value}T00:00:00Z` : value);
+  if (typeof value === 'string' && value.length === 10) {
+    const d = new Date(`${value}T00:00:00Z`);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+  const d = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(d.getTime())) return null;
-  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+  const m = new Date(d.getTime() + MANILA_OFFSET_MS);
+  return new Date(Date.UTC(m.getUTCFullYear(), m.getUTCMonth(), m.getUTCDate()));
 }
 
 export const isoDate = (d) => toDate(d).toISOString().slice(0, 10);
@@ -101,13 +112,19 @@ export function plannedPhaseProgress(phase, todayInput = new Date()) {
  */
 export function computePlannedProgress(project, phases = [], todayInput = new Date()) {
   const today = toDate(todayInput);
+  const projectLine = linearPlanned(project.notice_to_proceed, project.target_completion_date, today) ?? 0;
   const dated = phases.filter((p) => p.planned_start && p.planned_end);
-  const totalWeight = dated.reduce((s, p) => s + Number(p.weight || 0), 0);
+  const totalWeight = phases.reduce((s, p) => s + Number(p.weight || 0), 0);
   if (dated.length && totalWeight > 0) {
-    const weighted = dated.reduce((s, p) => s + Number(p.weight) * linearPlanned(p.planned_start, p.planned_end, today), 0);
+    // every phase counts with its own weight: a phase without planned dates follows the NTP → target line
+    // (dividing by the dated phases' weight alone made one finished dated phase look like 100% planned)
+    const weighted = phases.reduce((s, p) => {
+      const own = p.planned_start && p.planned_end ? linearPlanned(p.planned_start, p.planned_end, today) : projectLine;
+      return s + Number(p.weight || 0) * own;
+    }, 0);
     return Math.round(clamp(weighted / totalWeight));
   }
-  return Math.round(clamp(linearPlanned(project.notice_to_proceed, project.target_completion_date, today) ?? 0));
+  return Math.round(clamp(projectLine));
 }
 
 /**

@@ -76,6 +76,12 @@ export const receiptUploader = (r) => byLabel(r?.uploaded_by_name, r?.uploaded_b
  * The upload dialog's checks: { field: message } (empty when the receipt can be sent).
  * `today` is YYYY-MM-DD (the visitor's local date, as in the date field's max).
  */
+/** At most `places` decimals, compared after rounding (32.3 × 1000 is 32299.999… in floating point). Same as the API. */
+export function atMostDecimals(value, places) {
+  const scaled = Number(value) * 10 ** places;
+  return Number.isFinite(scaled) && Math.abs(scaled - Math.round(scaled)) < 1e-6;
+}
+
 export function checkReceiptForm({ file, amount, receipt_date: receiptDate, description, includes_materials: includesMaterials, items = [] }, today) {
   const errors = {};
   if (!receiptFileType(file)) errors.file = RECEIPT_FILE_MESSAGE;
@@ -97,8 +103,8 @@ export function checkReceiptForm({ file, amount, receipt_date: receiptDate, desc
     const quantity = Number(item.purchase_quantity);
     const unitPrice = Number(item.unit_price);
     return !item.phase_material_id ||
-      !Number.isFinite(quantity) || quantity <= 0 || quantity > 99999999999.999 || !Number.isInteger(quantity * 1000) ||
-      !Number.isFinite(unitPrice) || unitPrice <= 0 || unitPrice > 99999999999.9999 || !Number.isInteger(unitPrice * 10000) ||
+      !Number.isFinite(quantity) || quantity <= 0 || quantity > 99999999999.999 || !atMostDecimals(quantity, 3) ||
+      !Number.isFinite(unitPrice) || unitPrice <= 0 || unitPrice > 99999999999.9999 || !atMostDecimals(unitPrice, 4) ||
       Math.round(quantity * unitPrice * 100) / 100 > 9999999999999.99;
   })) errors.items = 'Complete each material item with a planned material, quantity (up to 3 decimals), and unit price (up to 4 decimals).';
   return errors;

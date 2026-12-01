@@ -50,7 +50,7 @@ export default function FinancePage() {
 
       <div className="stagger grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard label="Approved budget (ABC)" value={pesoCompact(t.approved_budget)} hint={`${t.projects} project(s)`} icon={Landmark} tone="slate" />
-        <StatCard label="Contract amount" value={pesoCompact(t.revised_contract_amount)} hint="Including variation orders" icon={Scale} />
+        <StatCard label="Revised contract" value={pesoCompact(t.revised_contract_amount)} hint="Contract + variation orders" icon={Scale} />
         <StatCard label="Disbursed" value={pesoCompact(t.total_disbursed)} hint={`${pct(t.utilization_pct)} fund utilization`} icon={Banknote} tone="yellow" />
         <StatCard label="Remaining balance" value={pesoCompact(t.remaining_balance)} hint="Still to be paid" icon={Wallet} tone="green" />
       </div>

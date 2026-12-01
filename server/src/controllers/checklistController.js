@@ -4,6 +4,8 @@
  *   PUT  /projects/:id/phases/:phaseId/checklist    replace a phase's items (unticked items only change)
  *   POST /projects/:id/checklist/:itemId/check      tick an item: report date, 1–3 photos, optional note
  *   POST /projects/:id/checklist/:itemId/uncheck    undo a tick with a reason (phase below 100% only)
+ *   POST /projects/:id/checklist/:itemId/remove-from-scope   Admin: close an open item whose work was removed
+ *                                                    from the contract, with a reason (054; points count, labelled)
  *
  * A tick or untick is an ordinary progress report (phasesController.saveProgressReport), so the
  * history, flags, slippage and PDF reports keep working. A phase at 100% is locked here and by the
@@ -12,7 +14,7 @@
 import { manilaDate } from '../services/citizenReports.js';
 import { adminClient } from '../config/supabase.js';
 import { logActivity, projectCode } from '../services/activityLog.js';
-import { checkChecklistSave, checkTick, checkUntick, isPhaseComplete, PHASE_LOCK_MESSAGE, tickPatch, untickPatch } from '../services/checklist.js';
+import { checkChecklistSave, checkRemoveFromScope, checkTick, checkUntick, isPhaseComplete, PHASE_LOCK_MESSAGE, removePatch, tickPatch, untickPatch } from '../services/checklist.js';
 import { ensureChecklists, loadItems } from '../services/checklistStore.js';
 import { assertNotLocked } from '../services/completionVerification.js';
 import { phasePoints } from '../services/completion.js';
@@ -192,13 +194,56 @@ export async function uncheckItem(req, res) {
       const done = unwrap(
         await adminClient
           .from('phase_checklist_items')
-          .update({ checked_at: null, checked_by: null, progress_update_id: null, note: null })
+          .update({ checked_at: null, checked_by: null, progress_update_id: null, note: null, removed_from_scope: false, removed_reason: null })
           .eq('id', item.id)
           .not('checked_at', 'is', null)
           .select('id'),
       );
       if (!done.length) throw conflict('This item is not ticked.');
     },
+  });
+  res.status(201).json({ data: report });
+}
+
+/** Admin: close an open item as removed from scope (054). A progress report without photos, dated like an untick. */
+export async function removeFromScope(req, res) {
+  const { id, itemId } = req.params;
+  const project = await loadProject(adminClient, id);
+  assertNotLocked(project);
+  const { item, phase, phases } = await loadItemContext(id, itemId);
+  const reason = String(req.body.reason || '').trim();
+  assertValid(checkRemoveFromScope({ phase, item, reason }));
+  const last = await lastReportDate(id);
+  const reportDate = last && last > todayIso() ? last : todayIso();
+
+  const t = removePatch({ phases, phase, item, reason });
+  const report = await saveProgressReport({
+    req,
+    project,
+    phases: t.phases,
+    reportDate,
+    remarks: `Removed from scope: ${item.description} — ${reason}`,
+    changes: t.changes,
+    setCompletionDate: true,
+    beforePhases: async (reportId) => {
+      const done = unwrap(
+        await adminClient
+          .from('phase_checklist_items')
+          .update({ checked_at: reportDate, checked_by: req.user.id, progress_update_id: reportId, note: null, removed_from_scope: true, removed_reason: reason })
+          .eq('id', item.id)
+          .is('checked_at', null)
+          .select('id'),
+      );
+      if (!done.length) throw conflict('This item is already done.');
+    },
+  });
+  await logActivity(req, {
+    action: 'checklist.remove_from_scope',
+    entityType: 'checklist_item',
+    entityId: item.id,
+    projectId: id,
+    summary: `Removed "${item.description}" (${item.points} pts) from the scope of ${await projectCode(id)}: ${reason}`,
+    details: { phase_id: phase.id, points: Number(item.points), reason, progress_update_id: report.id ?? null },
   });
   res.status(201).json({ data: report });
 }

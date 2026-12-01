@@ -35,13 +35,15 @@ export function hammingDistance(a, b) {
 /**
  * Ids of `images` that have a near-identical EARLIER candidate: a different image
  * from another project, or from the same project on a different inspection date.
- * Earlier means an earlier inspection_date, or the same date and an earlier
- * created_at (same rule as the exact-hash reuse check), so only the later copy is
- * flagged. Rows without a phash are ignored.
+ * Earlier means uploaded earlier (created_at; the inspection date only when the upload
+ * times are missing or equal), the same rule as the exact-hash reuse check, so only the
+ * later copy is flagged. Rows without a phash are ignored.
  */
-function isEarlier(c, img) {
-  if (c.inspection_date !== img.inspection_date) return c.inspection_date < img.inspection_date;
-  return Boolean(c.created_at && img.created_at && new Date(c.created_at) < new Date(img.created_at));
+export function isEarlier(c, img) {
+  // the upload time decides which file came first: the inspection date is typed by the uploader, so a copy given an
+  // earlier date would otherwise get the original project flagged (2026-12-02 review)
+  if (c.created_at && img.created_at && c.created_at !== img.created_at) return new Date(c.created_at) < new Date(img.created_at);
+  return c.inspection_date < img.inspection_date;
 }
 
 export function findNearDuplicates(images, candidates, maxDistance = PHASH_MAX_DISTANCE) {

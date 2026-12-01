@@ -12,14 +12,16 @@
  */
 import { manilaDate } from './citizenReports.js';
 import { badRequest } from '../utils/httpError.js';
-import { isoDate, phasePoints } from './completion.js';
+import { isoDate, phaseDone, phasePoints } from './completion.js';
 
 /** Today in the Philippines (Asia/Manila), not the UTC day: dates typed before 08:00 Manila time are not "the future". */
 const today = (now) => manilaDate(now ? new Date(now) : new Date());
 const peso = (n) => `₱${Number(n).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-/** Maximum total of variation orders: 10% of the original contract price (RA 9184 IRR, Annex E). */
+/** Maximum total of ADDITIVE variation orders: 10% of the original contract price (RA 9184 IRR, Annex E). */
 const VARIATION_ORDER_LIMIT = 0.1;
+const additiveVariationOrders = (records) =>
+  records.filter((r) => r.record_type === 'variation_order' && Number(r.amount) > 0).reduce((s, r) => s + Number(r.amount), 0);
 
 /** Throw a 400 listing every problem, or do nothing when the list is empty. */
 export function assertValid(problems) {
@@ -218,10 +220,12 @@ export function checkFinancialRecord({ project, records = [], record, now }) {
       break;
     }
     case 'variation_order': {
-      const voAbs = records.filter((r) => r.record_type === 'variation_order').reduce((s, r) => s + Math.abs(Number(r.amount)), 0);
+      // RA 9184 IRR Annex E: the 10% cap is on ADDITIVE variation orders; a deductive VO only has to stay above
+      // what is disbursed (below). Owner decision, 2026-12-02.
+      const additive = additiveVariationOrders(records);
       const limit = contract * VARIATION_ORDER_LIMIT;
-      if (voAbs + Math.abs(amount) > limit + 0.005) {
-        add('amount', `Variation orders would total ${peso(voAbs + Math.abs(amount))}, more than 10% of the original contract (${peso(limit)}).`);
+      if (amount > 0 && additive + amount > limit + 0.005) {
+        add('amount', `Additive variation orders would total ${peso(additive + amount)}, more than 10% of the original contract (${peso(limit)}).`);
       }
       if (revised + amount < disbursed - 0.005) {
         add('amount', `The revised contract amount (${peso(revised + amount)}) cannot be lower than what is already disbursed (${peso(disbursed)}).`);
@@ -242,15 +246,66 @@ export function checkFinancialRecord({ project, records = [], record, now }) {
 }
 
 // ---------------------------------------------------------------------------
-// 4. Contract amount edit (PATCH /projects/:id) — cannot drop below what is already paid
+// 4. Contract amount / ABC edit (PATCH /projects/:id) — the money rules of a new record still hold afterwards
 // ---------------------------------------------------------------------------
-export function checkContractAmountChange({ contractAmount, records = [] }) {
-  if (contractAmount === undefined) return [];
+/**
+ * `contractAmount` / `approvedBudget`: the new values when the edit sends them (undefined otherwise); `current`: the
+ * project as it is. Checks: contract ≤ ABC (also when only one of the two is edited), the revised contract not below
+ * what is disbursed, and the variation orders within 10% of the (new) original contract.
+ */
+export function checkContractAmountChange({ contractAmount, approvedBudget, current = {}, records = [] }) {
+  if (contractAmount === undefined && approvedBudget === undefined) return [];
+  const problems = [];
   const sum = (type) => records.filter((r) => r.record_type === type).reduce((s, r) => s + Number(r.amount), 0);
+  const contract = contractAmount !== undefined ? Number(contractAmount || 0) : Number(current.contract_amount || 0);
+  const abc = approvedBudget !== undefined ? approvedBudget : current.approved_budget;
+  if (abc != null && contract > Number(abc) + 0.005) {
+    problems.push({ field: approvedBudget !== undefined ? 'approved_budget' : 'contract_amount', message: 'The contract amount cannot exceed the approved budget (ABC).' });
+  }
+  if (contractAmount !== undefined) {
+    const disbursed = sum('disbursement');
+    const revised = contract + sum('variation_order');
+    if (disbursed > 0 && revised < disbursed - 0.005) {
+      problems.push({ field: 'contract_amount', message: `The contract amount cannot be lowered below what is already disbursed (${peso(disbursed)}).` });
+    }
+    const additive = additiveVariationOrders(records);
+    if (additive > 0 && additive > contract * VARIATION_ORDER_LIMIT + 0.005) {
+      problems.push({ field: 'contract_amount', message: `The additive variation orders (${peso(additive)}) would be more than 10% of a contract of ${peso(contract)}.` });
+    }
+  }
+  return problems;
+}
+
+/**
+ * Owner decision (2026-12-02): moving the Notice to Proceed or the target date must not contradict finished work.
+ * A completed phase is locked, so its planned dates can no longer move: the NTP may not fall after its planned start
+ * and the target may not fall before its planned end. The NTP may not move after the first progress report either.
+ * (Unfinished phases may still be re-planned in the phase plan.)
+ */
+export function checkScheduleChange({ ntp, target, phases = [], firstReportDate = null }) {
+  const problems = [];
+  for (const p of phases.filter(phaseDone)) {
+    if (ntp && p.planned_start && p.planned_start < ntp) {
+      problems.push({ field: 'notice_to_proceed', message: `The Notice to Proceed cannot be after the planned start of the completed phase "${p.name}" (${p.planned_start}).` });
+    }
+    if (target && p.planned_end && p.planned_end > target) {
+      problems.push({ field: 'duration_days', message: `The target completion cannot be before the planned end of the completed phase "${p.name}" (${p.planned_end}).` });
+    }
+  }
+  if (ntp && firstReportDate && firstReportDate < ntp) {
+    problems.push({ field: 'notice_to_proceed', message: `The Notice to Proceed cannot be after the first progress report (${firstReportDate}).` });
+  }
+  return problems;
+}
+
+/** Deleting a record must not leave the disbursements above the revised contract (removing a positive variation order). */
+export function checkRecordDelete({ project, record, records = [] }) {
+  if (record.record_type !== 'variation_order') return [];
+  const sum = (type) => records.filter((r) => r.record_type === type && r.id !== record.id).reduce((s, r) => s + Number(r.amount), 0);
+  const revised = Number(project.contract_amount || 0) + sum('variation_order');
   const disbursed = sum('disbursement');
-  const revised = Number(contractAmount || 0) + sum('variation_order');
-  if (disbursed > 0 && revised < disbursed - 0.005) {
-    return [{ field: 'contract_amount', message: `The contract amount cannot be lowered below what is already disbursed (${peso(disbursed)}).` }];
+  if (disbursed > revised + 0.005) {
+    return [{ field: 'record', message: `Deleting this variation order would leave ${peso(disbursed)} disbursed against a revised contract of ${peso(revised)}. Record a correction first.` }];
   }
   return [];
 }

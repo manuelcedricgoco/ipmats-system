@@ -6,7 +6,7 @@ import { adminClient } from '../config/supabase.js';
 import { unwrap } from '../utils/httpError.js';
 import { seedItems } from './checklist.js';
 
-export const ITEM_COLS = 'id, phase_id, sequence_no, description, points, is_legacy, checked_at, checked_by, progress_update_id, note, created_at';
+export const ITEM_COLS = 'id, phase_id, sequence_no, description, points, is_legacy, checked_at, checked_by, progress_update_id, note, removed_from_scope, removed_reason, created_at';
 
 /** Items of the given phases, in phase and sequence order. */
 export async function loadItems(db, phaseIds) {

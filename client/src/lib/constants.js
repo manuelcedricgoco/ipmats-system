@@ -75,7 +75,7 @@ export const RECORD_TYPES = {
 export const RECORD_TYPE_HINTS = {
   disbursement: 'Payment released to the contractor (advance payment, progress billing, final payment).',
   obligation: 'Funds committed for the project.',
-  variation_order: 'Approved change to the contract amount. Use a negative amount for a deduction. Total limited to 10% of the original contract.',
+  variation_order: 'Approved change to the contract amount. Use a negative amount for a deduction. Additive orders are limited to 10% of the original contract.',
   expense: 'Other project expense (testing, billboard, etc.).',
 };
 export const RECORD_TYPE_CLS = {

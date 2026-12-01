@@ -15,19 +15,16 @@
 import { adminClient } from '../config/supabase.js';
 import { unwrap } from '../utils/httpError.js';
 import { evaluateProject, maxFlag } from './flagDetection.js';
-import { findNearDuplicates } from './perceptualHash.js';
+import { findNearDuplicates, isEarlier } from './perceptualHash.js';
 import { getFlagRules } from './settings.js';
 
 /** Hashes of this project's images that appeared EARLIER in a different project. */
-function findReusedHashes(images, others) {
+export function findReusedHashes(images, others) {
   const reused = new Set();
   for (const img of images) {
     for (const o of others) {
       if (o.file_hash !== img.file_hash) continue;
-      const earlier =
-        o.inspection_date < img.inspection_date ||
-        (o.inspection_date === img.inspection_date && new Date(o.created_at) < new Date(img.created_at));
-      if (earlier) reused.add(img.file_hash);
+      if (isEarlier(o, img)) reused.add(img.file_hash); // the earlier upload is the original
     }
   }
   return reused;

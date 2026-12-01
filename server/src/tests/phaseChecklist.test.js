@@ -284,3 +284,35 @@ describe('review fixes (source checks of the write order)', () => {
     assert.ok(at("throw conflict('A phase with planned materials cannot be removed.") < at(".from('phase_checklist_items').delete()"));
   });
 });
+
+describe('Removed from scope (owner decision 2026-12-02)', async () => {
+  const { checkRemoveFromScope, removePatch } = await import('../services/checklist.js');
+  const ph = { id: 'ph', weight: 10, points: 6 };
+  const open = { id: 'i', points: 4, description: 'Install the guard rails', checked_at: null };
+  it('an open item of an unlocked phase, with a reason of 10–500 characters', () => {
+    assert.deepEqual(checkRemoveFromScope({ phase: ph, item: open, reason: 'Deleted by deductive VO no. 2' }), []);
+    assert.equal(checkRemoveFromScope({ phase: ph, item: open, reason: 'short' })[0].field, 'reason');
+    assert.equal(checkRemoveFromScope({ phase: ph, item: { ...open, checked_at: '2026-11-01' }, reason: 'Deleted by deductive VO no. 2' })[0].field, 'item');
+    assert.equal(checkRemoveFromScope({ phase: { ...ph, points: 10 }, item: open, reason: 'Deleted by deductive VO no. 2' })[0].field, 'phase');
+  });
+  it('closes the item like a tick, and the report says it was removed from scope', () => {
+    const r = removePatch({ phases: [ph], phase: ph, item: open, reason: 'Deleted by deductive VO no. 2' });
+    assert.equal(r.changes[0].to, 10);
+    assert.match(r.changes[0].note, /^Removed from scope: Install the guard rails — Deleted by deductive VO no\. 2$/);
+  });
+});
+
+describe('Removed from scope: route and data', async () => {
+  const { readFileSync } = await import('node:fs');
+  it('only the System Administrator can call it, on an unlocked project, with the remove schema', () => {
+    const src = readFileSync(new URL('../routes/progress.js', import.meta.url), 'utf8');
+    const block = src.slice(src.indexOf("'/projects/:id/checklist/:itemId/remove-from-scope'"));
+    assert.match(block.slice(0, 300), /requireRole\(ROLES\.ADMIN\)[\s\S]*requireUnlockedProject[\s\S]*checklistRemove/);
+  });
+  it('the checklist reads the new columns, and an undo clears them', async () => {
+    const { ITEM_COLS } = await import('../services/checklistStore.js');
+    assert.match(ITEM_COLS, /removed_from_scope, removed_reason/);
+    const ctrl = readFileSync(new URL('../controllers/checklistController.js', import.meta.url), 'utf8');
+    assert.match(ctrl, /note: null, removed_from_scope: false, removed_reason: null/);
+  });
+});

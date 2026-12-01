@@ -383,6 +383,18 @@ describe('deleting a receipt', () => {
   });
 });
 
+describe('deleting a financial record (owner decision 2026-12-02)', () => {
+  it('a record with an accepted receipt cannot be deleted, even by the Admin; without one it can', async () => {
+    const id = (await as('personnel').upload(P1, D1)).body.data.id;
+    await as('auditor').accept(id);
+    const res = await request(app).delete(`/api/projects/${P1}/finance/${D1}`).set('x-as', 'admin');
+    assert.equal(res.status, 409);
+    assert.match(res.body.error.message, /accepted receipt/);
+    assert.equal(store.finance_receipts.length, 1);
+    assert.equal(files.removed.length, 0);
+  });
+});
+
 describe('what each side reads', () => {
   const uploadedId = async (who, fields) => {
     const response = await as(who).upload(P1, D1, fields);

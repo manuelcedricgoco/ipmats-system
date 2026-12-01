@@ -5,7 +5,7 @@
  *   req.db    – Supabase client acting AS the caller (RLS enforced) for reads
  * The JWT is verified by Supabase Auth (getUser), never trusted blindly.
  */
-import { anonClient, userClient } from '../config/supabase.js';
+import { adminClient, anonClient, userClient } from '../config/supabase.js';
 import { forbidden, unauthorized } from '../utils/httpError.js';
 
 export const SUSPENDED_MESSAGE = 'This account has been suspended by the System Administrator. Contact the System Administrator to lift the suspension.';
@@ -33,7 +33,9 @@ export async function authenticate(req, _res, next) {
     const { data, error } = await db.auth.getUser(token);
     if (error || !data?.user) throw unauthorized('Session expired or invalid. Please sign in again.');
 
-    const { data: profile, error: pErr } = await db
+    // 053: the signed-in role may read only a few profile columns, so the API reads the caller's own row with the
+    // service role, after Supabase Auth has verified the token above
+    const { data: profile, error: pErr } = await (adminClient ?? db)
       .from('profiles')
       .select('id, email, full_name, role, agency_id, position, is_active, approval_status, requested_role, requested_at, review_note, avatar_path, suspended_at, verification_document_uploaded_at')
       .eq('id', data.user.id)

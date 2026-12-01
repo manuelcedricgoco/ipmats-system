@@ -541,10 +541,16 @@ function drawAnnex(r, annex, thumbs) {
     annexRow(r, {
       thumbsBelow: true,
       thumbs: x.files.slice(0, 3).map((f) => thumbOf(thumbs, f)),
-      lines: [
-        ['Bold', `${x.phase} · ${x.description}`],
-        ['Body', `Ref. ${x.ref} · ${x.points} pts · done ${fmt.date(x.date)} by ${x.by}${x.files.length ? '' : ' · no photos on file'}`],
-      ],
+      lines: x.removedReason
+        ? [
+            ['Bold', `${x.phase} · ${x.description}`],
+            ['Semibold', `Removed from scope (${x.points} pts counted, no work done): ${x.removedReason}`, COLORS.text],
+            ['Body', `Ref. ${x.ref} · closed ${fmt.date(x.date)} by ${x.by}`],
+          ]
+        : [
+            ['Bold', `${x.phase} · ${x.description}`],
+            ['Body', `Ref. ${x.ref} · ${x.points} pts · done ${fmt.date(x.date)} by ${x.by}${x.files.length ? '' : ' · no photos on file'}`],
+          ],
     });
   }
 
