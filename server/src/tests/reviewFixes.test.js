@@ -39,3 +39,16 @@ describe('decimal places (2026-12-02 review)', async () => {
     assert.equal(phaseMaterialEntry.safeParse({ entry_date: '2026-11-01', entry_type: 'usage', quantity: 16.1 }).success, true);
   });
 });
+
+describe('reported purchased quantity (2026-12-02 review)', async () => {
+  const { purchasedByMaterial } = await import('../controllers/phaseMaterialsController.js');
+  it('counts submitted and accepted receipts, never returned ones (a corrected re-upload is not counted twice)', () => {
+    const items = [
+      { phase_material_id: 'm1', receipt_id: 'r1', purchase_quantity: '10' },
+      { phase_material_id: 'm1', receipt_id: 'r2', purchase_quantity: '10' },
+      { phase_material_id: 'm1', receipt_id: 'r3', purchase_quantity: '2.5' },
+    ];
+    const status = new Map([['r1', 'returned'], ['r2', 'submitted'], ['r3', 'accepted']]);
+    assert.equal(purchasedByMaterial(items, status).get('m1'), 12.5);
+  });
+});

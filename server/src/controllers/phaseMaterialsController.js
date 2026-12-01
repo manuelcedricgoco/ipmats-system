@@ -18,6 +18,20 @@ async function loadProject(db, id) {
 }
 
 const quantityNumber = (value) => Number(value);
+
+/**
+ * "Reported purchased" per material: the itemized quantities of submitted and accepted receipts. A returned receipt is
+ * refused evidence, so it never counts (its corrected re-upload would otherwise be counted twice).
+ */
+export function purchasedByMaterial(items, receiptStatus) {
+  const out = new Map();
+  for (const item of items) {
+    const status = receiptStatus.get(item.receipt_id);
+    if (!status || status === 'returned') continue;
+    out.set(item.phase_material_id, (out.get(item.phase_material_id) ?? 0) + quantityNumber(item.purchase_quantity));
+  }
+  return out;
+}
 const quantityText = (value, unit) => `${Number(value).toLocaleString('en-PH', { maximumFractionDigits: 3 })} ${unit}`;
 
 async function removeMaterialPhotoFiles(paths) {
@@ -72,16 +86,14 @@ export async function listPhaseMaterials(req, res) {
   }
   const purchaseRows = materials.length
     ? await readAllPages(() =>
-        req.db.from('finance_receipt_items').select('phase_material_id, purchase_quantity').in('phase_material_id', materials.map((material) => material.id)),
+        req.db.from('finance_receipt_items').select('phase_material_id, receipt_id, purchase_quantity').in('phase_material_id', materials.map((material) => material.id)),
       )
     : [];
-  const purchasedByMaterial = new Map();
-  for (const item of purchaseRows) {
-    purchasedByMaterial.set(
-      item.phase_material_id,
-      (purchasedByMaterial.get(item.phase_material_id) ?? 0) + quantityNumber(item.purchase_quantity),
-    );
-  }
+  const receiptIds = [...new Set(purchaseRows.map((item) => item.receipt_id))];
+  const receiptStatus = new Map(
+    (receiptIds.length ? await readAllPages(() => req.db.from('finance_receipts').select('id, status').in('id', receiptIds)) : []).map((r) => [r.id, r.status]),
+  );
+  const purchased = purchasedByMaterial(purchaseRows, receiptStatus);
   const namedEntries = entries.length
     ? await fillMissingNames(
         entries,
@@ -104,7 +116,7 @@ export async function listPhaseMaterials(req, res) {
     materialsByPhase.get(material.phase_id).push({
       ...material,
       planned_quantity: quantityNumber(material.planned_quantity),
-      purchased_quantity: Math.round((purchasedByMaterial.get(material.id) ?? 0) * 1000) / 1000,
+      purchased_quantity: Math.round((purchased.get(material.id) ?? 0) * 1000) / 1000,
       installed_quantity: installed,
       remaining_quantity: Math.round((quantityNumber(material.planned_quantity) - installed) * 1000) / 1000,
       entries: history,
