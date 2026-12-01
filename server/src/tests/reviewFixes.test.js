@@ -23,3 +23,19 @@ describe('flag review queue order', () => {
     assert.equal(compareFlagQueue(row('A', 'red', 'pending'), row('A', 'red', 'pending')), 0);
   });
 });
+
+describe('decimal places (2026-12-02 review)', async () => {
+  const { phaseMaterialCreate, phaseMaterialEntry } = await import('../routes/schemas.js');
+  const { atMostDecimals } = await import('../utils/decimals.js');
+  it('accepts ordinary decimals that floating-point multiplication gets wrong', () => {
+    for (const v of [32.3, 16.1, 2.01, 1.005, 4.02, 0.001]) assert.equal(atMostDecimals(v, 3), true, String(v));
+    for (const v of [0.57, 12.3456, 99.99]) assert.equal(atMostDecimals(v, 4), true, String(v));
+    assert.equal(atMostDecimals(1.0001, 3), false);
+    assert.equal(atMostDecimals(0.12345, 4), false);
+  });
+  it('the material schemas take 32.3 and 16.1', () => {
+    const id = '11111111-0000-4000-8000-000000000001';
+    assert.equal(phaseMaterialCreate.safeParse({ phase_id: id, name: 'Cement', unit: 'bag', planned_quantity: 32.3 }).success, true);
+    assert.equal(phaseMaterialEntry.safeParse({ entry_date: '2026-11-01', entry_type: 'usage', quantity: 16.1 }).success, true);
+  });
+});

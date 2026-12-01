@@ -2,6 +2,7 @@
  * WEEK 1 — request validation (zod). Invalid input never reaches the database:
  * the API answers 400 with the field and the reason.
  */
+import { atMostDecimals } from '../utils/decimals.js';
 import { z } from 'zod';
 import { REPORT_CATEGORIES, normalizeTrackingCode } from '../services/citizenReports.js';
 
@@ -212,7 +213,7 @@ const materialQuantity = z.coerce
   .finite()
   .gt(0, 'Quantity must be more than 0.')
   .max(99999999999.999, 'Quantity is too large.')
-  .refine((value) => Number.isInteger(value * 1000), 'Use at most 3 decimal places.');
+  .refine((value) => atMostDecimals(value, 3), 'Use at most 3 decimal places.');
 
 export const phaseMaterialCreate = z.object({
   phase_id: z.string().uuid(),
@@ -247,13 +248,13 @@ const receiptItemQuantity = z.coerce
   .finite()
   .gt(0, 'Purchase quantity must be more than 0.')
   .max(99999999999.999, 'Purchase quantity is too large.')
-  .refine((value) => Number.isInteger(value * 1000), 'Use at most 3 decimal places.');
+  .refine((value) => atMostDecimals(value, 3), 'Use at most 3 decimal places.');
 const receiptItemPrice = z.coerce
   .number()
   .finite()
   .gt(0, 'Unit price must be more than 0.')
   .max(99999999999.9999, 'Unit price is too large.')
-  .refine((value) => Number.isInteger(value * 10000), 'Use at most 4 decimal places.');
+  .refine((value) => atMostDecimals(value, 4), 'Use at most 4 decimal places.');
 const receiptItem = z
   .object({
     phase_material_id: z.string().uuid(),
