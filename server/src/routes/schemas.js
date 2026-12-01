@@ -194,7 +194,8 @@ const FINANCE_TYPES = ['variation_order', 'obligation', 'disbursement', 'expense
 export const financialRecord = z
   .object({
     record_type: z.enum(FINANCE_TYPES),
-    amount: z.coerce.number().finite().min(-1e13).max(1e13),
+    // in centavos before any check, so the caps see exactly what numeric(15,2) stores (0.004 → 0.00 → "cannot be zero")
+    amount: z.coerce.number().finite().min(-1e13).max(1e13).transform((v) => Math.round(v * 100) / 100),
     record_date: isoDate,
     reference_no: nullable(text(80)),
     description: nullable(text(1000)),

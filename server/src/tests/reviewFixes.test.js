@@ -52,3 +52,17 @@ describe('reported purchased quantity (2026-12-02 review)', async () => {
     assert.equal(purchasedByMaterial(items, status).get('m1'), 12.5);
   });
 });
+
+describe('financial record amount is in centavos (2026-12-02 review)', async () => {
+  const { financialRecord } = await import('../routes/schemas.js');
+  const rec = (amount) => financialRecord.safeParse({ record_type: 'disbursement', amount, record_date: '2026-11-01' });
+  it('rounds to centavos before the checks, so the cap sees what the database stores', () => {
+    assert.equal(rec(1000.005).data.amount, 1000.01);
+    assert.equal(rec('250.4'.concat('9')).data.amount, 250.49);
+  });
+  it('an amount that rounds to 0.00 is refused with a clear message', () => {
+    const r = rec(0.004);
+    assert.equal(r.success, false);
+    assert.match(r.error.issues[0].message, /zero/);
+  });
+});
