@@ -167,3 +167,13 @@ describe('owner decisions (2026-12-02): additive VOs only count toward the 10% c
     assert.deepEqual(checkContractAmountChange({ contractAmount: 1000000, records: [...records, { record_type: 'variation_order', amount: -50000 }] }), []);
   });
 });
+
+describe('owner decision 2026-12-02: the actual completion date comes from the final tick', async () => {
+  const { assertCompletionDateEditable } = await import('../services/completionVerification.js');
+  it('cannot be typed on an unverified project either; resending the same value is fine', () => {
+    const project = { completion_verified_at: null, actual_completion_date: null };
+    assert.throws(() => assertCompletionDateEditable(project, { actual_completion_date: '2026-06-01' }), (e) => e.status === 400 && /final checklist/.test(e.message));
+    assert.doesNotThrow(() => assertCompletionDateEditable(project, { actual_completion_date: null, name: 'x' }));
+    assert.doesNotThrow(() => assertCompletionDateEditable({ actual_completion_date: '2026-11-15' }, { actual_completion_date: '2026-11-15' }));
+  });
+});

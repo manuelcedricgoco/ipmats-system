@@ -283,7 +283,8 @@ export async function saveProgressReport({ req, project, phases, reportDate, rem
   );
   const extra = { updated_by: req.user.id };
   const completedOn = setCompletionDate ? completionDateFor(fresh, reportDate) : null;
-  if (completedOn && !project.actual_completion_date) extra.actual_completion_date = completedOn;
+  // the final tick sets the completion date (it cannot be typed; an older typed date is replaced)
+  if (completedOn && !project.completion_verified_at) extra.actual_completion_date = completedOn;
   await saveOverall(project, fresh, extra);
 
   const evaluation = await reevaluate(id, 'progress_update', req.user.id);
