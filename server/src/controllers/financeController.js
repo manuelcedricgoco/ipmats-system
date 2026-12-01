@@ -230,7 +230,12 @@ export async function deleteFinancialRecord(req, res) {
     adminClient.from('financial_records').select('id, record_type, amount').eq('project_id', req.params.id).then(unwrap),
   ]);
   assertValid(checkRecordDelete({ project: project ?? {}, record: row, records }));
-  // 031: the record's receipts (accepted ones too) go with it (cascade); their files are removed after.
+  // Owner decision (2026-12-02): accepted receipts are final evidence, so their record is never deleted with them.
+  const accepted = (await readAllPages(() => adminClient.from('finance_receipts').select('id').eq('financial_record_id', row.id).eq('status', 'accepted'))).length;
+  if (accepted) {
+    throw conflict(`This record has ${accepted} accepted receipt${accepted === 1 ? '' : 's'}, which are final. Record a correction (for example a deductive variation order) instead of deleting it.`);
+  }
+  // 031: the record's (submitted / returned) receipts go with it (cascade); their files are removed after.
   const receiptFiles = (await readAllPages(() => adminClient.from('finance_receipts').select('id, storage_path').eq('financial_record_id', row.id))).map((r) => r.storage_path);
   unwrap(await adminClient.from('financial_records').delete().eq('id', row.id));
   await removeReceiptFiles(receiptFiles);
