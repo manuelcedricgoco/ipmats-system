@@ -7,7 +7,7 @@ const STEPS = ['Verifying your account', 'Loading your portal', 'Preparing your 
 
 /**
  * Formal entry screen shown after "Sign in" is clicked, before the person's portal opens:
- * the InfraWatch PH logo (largest) between the DPWH and Province of Occidental Mindoro seals, system name, progress — with staged entrance
+ * the InfraWatch PH logo (largest) between the COA and DPWH seals and the Occidental Mindoro and PACC seals, system name, progress — with staged entrance
  * animations and a fade into the system. It lasts SPLASH_MS; if signing in takes longer, it waits
  * for `ready` and then fades out.
  */
@@ -71,26 +71,29 @@ export default function SplashScreen({ onDone, ready = true, durationMs = SPLASH
       </div>
 
       <main className="relative flex flex-1 flex-col items-center justify-center px-6 text-center">
-        {/* logos: the two seals at the sides, the InfraWatch PH logo in the middle and larger */}
-        <div className="flex items-center gap-3 sm:gap-8">
+        {/* logos: the partner seals at the sides (COA and DPWH, Occidental Mindoro and PACC), the InfraWatch PH logo in
+            the middle and larger (2026-12-02: COA and PACC added) */}
+        <div className="flex items-center gap-2 sm:gap-6">
           {[
+            ['/coa-seal.png', 'Commission on Audit seal', 210, false],
             ['/dpwh-logo.png', 'Department of Public Works and Highways seal', 140, false],
             ['/infrawatch-logo.png', 'InfraWatch PH logo', 0, true],
             ['/occidental-seal.png', 'Province of Occidental Mindoro seal', 280, false],
+            ['/pacc-seal.png', 'Presidential Anti-Corruption Commission seal', 350, false],
           ].map(([src, alt, d, main], i) => (
             <div key={src} className="contents">
-              {i > 0 && <span className="h-14 w-px origin-center animate-grow-y bg-white/25 sm:h-20" style={delay(260)} aria-hidden />}
+              {i > 0 && <span className="hidden h-14 w-px origin-center animate-grow-y bg-white/25 sm:block sm:h-20" style={delay(260)} aria-hidden />}
               <span className="relative grid place-items-center">
                 <span className="absolute inset-0 animate-ring rounded-full border-2 border-accent-300/60" style={delay(700 + d)} aria-hidden />
                 <span
                   className={`grid animate-pop-in place-items-center rounded-full bg-white ${
                     main
-                      ? 'h-32 w-32 shadow-[0_0_56px_-4px_rgba(246,185,43,0.7)] sm:h-48 sm:w-48'
-                      : 'h-16 w-16 shadow-[0_0_32px_-8px_rgba(246,185,43,0.5)] sm:h-24 sm:w-24'
+                      ? 'h-24 w-24 shadow-[0_0_56px_-4px_rgba(246,185,43,0.7)] sm:h-48 sm:w-48'
+                      : 'h-12 w-12 shadow-[0_0_32px_-8px_rgba(246,185,43,0.5)] sm:h-20 sm:w-20 lg:h-24 lg:w-24'
                   }`}
                   style={delay(d)}
                 >
-                  <img src={src} alt={alt} className={main ? 'h-28 w-28 object-contain sm:h-44 sm:w-44' : 'h-12 w-12 object-contain sm:h-20 sm:w-20'} />
+                  <img src={src} alt={alt} className={main ? 'h-20 w-20 object-contain sm:h-44 sm:w-44' : 'h-9 w-9 object-contain sm:h-16 sm:w-16 lg:h-20 lg:w-20'} />
                 </span>
               </span>
             </div>
