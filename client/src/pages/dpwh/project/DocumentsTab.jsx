@@ -9,6 +9,7 @@ import { TabSkeleton } from '../../../components/common/RouteSkeleton.jsx';
 import { Field, Input, Select, Textarea } from '../../../components/common/Form.jsx';
 import Modal from '../../../components/common/Modal.jsx';
 import CameraOrFile from '../../../components/common/CameraOrFile.jsx';
+import MoaCard from '../../../components/reports/MoaCard.jsx';
 import { useAuth } from '../../../context/AuthContext.jsx';
 import { useToast } from '../../../context/ToastContext.jsx';
 import { useApi } from '../../../hooks/useApi.js';
@@ -37,7 +38,9 @@ function FileIcon({ mime }) {
 
 /**
  * Gap fix (concept document §7.2, workflow step 3): DPWH personnel upload supporting project documents —
- * contracts, programs of work, progress and inspection reports, variation orders, payment documents, plans.
+ * contracts, programs of work, progress and inspection reports, variation orders, payment documents, plans —
+ * as a file or a camera photo. Above them, the project's Memorandum of Agreement (052): generated, signed by hand,
+ * uploaded and reviewed by the Auditor.
  * Staff can open them; DPWH Personnel upload (027); the uploader or an admin can delete.
  */
 export default function DocumentsTab() {
@@ -78,9 +81,12 @@ export default function DocumentsTab() {
     />
   );
 
+  const moa = <MoaCard project={project} canEdit={canEdit} />;
+
   if (!docs.data?.length) {
     return (
-      <>
+      <div className="space-y-6">
+        {moa}
         <EmptyState
           icon={Paperclip}
           title="No supporting documents yet"
@@ -88,11 +94,13 @@ export default function DocumentsTab() {
           action={canEdit && <Button icon={Upload} onClick={() => setUploading(true)}>Upload a document</Button>}
         />
         {modal}
-      </>
+      </div>
     );
   }
 
   return (
+    <div className="space-y-6">
+    {moa}
     <Card className="overflow-hidden">
       <CardHeader
         title="Supporting documents"
@@ -140,6 +148,7 @@ export default function DocumentsTab() {
       </ul>
       {modal}
     </Card>
+    </div>
   );
 }
 

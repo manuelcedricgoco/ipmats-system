@@ -121,3 +121,37 @@ describe('Reports page', () => {
     expect(html).toContain('Signed copies');
   });
 });
+
+describe('Memorandum of Agreement (052)', () => {
+  beforeEach(() => {
+    useApi.mockImplementation(() => ({ data: [], loading: false, error: null, reload: vi.fn() }));
+  });
+
+  it('a project MOA list asks only for that project\'s MOAs', async () => {
+    const { default: SignedCopies } = await import('./SignedCopies.jsx');
+    const html = renderToStaticMarkup(<SignedCopies projectId="p1" reportType="moa" />);
+    expect(useApi).toHaveBeenLastCalledWith('/reports/signings', { project_id: 'p1', report_type: 'moa' }, expect.anything());
+    expect(html).toContain('No MOA generated yet.');
+  });
+
+  it('shows the MOA label and ref no. in the list', () => {
+    const html = renderToStaticMarkup(
+      <SignedCopyList signings={[signing('awaiting_upload', [], { ref_no: 'MOA-2026-000001', report_type: 'moa', report_label: 'Memorandum of Agreement', filter_text: null, project_code: '26OM0115' })]} onOpenOriginal={vi.fn()} />,
+    );
+    expect(html).toContain('MOA-2026-000001');
+    expect(html).toContain('Memorandum of Agreement');
+    expect(html).toContain('generated');
+  });
+
+  it('DPWH Personnel who can edit get Generate MOA; without a contractor it says why', async () => {
+    const { default: MoaCard } = await import('./MoaCard.jsx');
+    useAuth.mockReturnValue({ hasRole: (...r) => r.flat().includes('dpwh_personnel') });
+    const html = renderToStaticMarkup(<MoaCard project={{ id: 'p1', project_code: '26OM0115', contractor_id: 'c1' }} canEdit />);
+    expect(html).toContain('Generate MOA');
+    expect(html).toContain('Memorandum of Agreement');
+    const none = renderToStaticMarkup(<MoaCard project={{ id: 'p1', project_code: '26OM0115', contractor_id: null }} canEdit />);
+    expect(none).toContain('Assign a contractor first.');
+    useAuth.mockReturnValue({ hasRole: (...r) => r.flat().includes('auditor') });
+    expect(renderToStaticMarkup(<MoaCard project={{ id: 'p1', contractor_id: 'c1' }} canEdit={false} />)).not.toContain('Generate MOA');
+  });
+});

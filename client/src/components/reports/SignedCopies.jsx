@@ -11,7 +11,7 @@ import { useToast } from '../../context/ToastContext.jsx';
 import { useApi } from '../../hooks/useApi.js';
 import { api } from '../../lib/api.js';
 import { dateTime } from '../../lib/format.js';
-import { SIGNING_STATUS_OPTIONS, signingStatusMeta } from '../../lib/signedReports.js';
+import { SIGNED_TYPE_OPTIONS, SIGNING_STATUS_OPTIONS, signingStatusMeta } from '../../lib/signedReports.js';
 
 const linkCls = 'inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-semibold text-brand-700 ring-1 ring-inset ring-slate-300 hover:bg-slate-50';
 
@@ -62,7 +62,7 @@ export function SignedCopyList({ signings = [], readOnly = false, onUpload, onAc
                 {s.project_code && <span className="text-slate-600">· {s.project_code}{s.project_name ? ` – ${s.project_name}` : ''}</span>}
               </p>
               {s.filter_text && <p className="text-xs text-slate-500">Filters: {s.filter_text}</p>}
-              <p className="text-[11px] text-slate-400">Prepared by {s.generated_by_name || '—'} · downloaded for signing {dateTime(s.created_at)}</p>
+              <p className="text-[11px] text-slate-400">Prepared by {s.generated_by_name || '—'} · {s.report_type === 'moa' ? 'generated' : 'downloaded for signing'} {dateTime(s.created_at)}</p>
               {latest && <ScanLine c={latest} ref_no={s.ref_no} />}
               {earlier.length > 0 && (
                 <details className="text-xs">
@@ -83,7 +83,7 @@ export function SignedCopyList({ signings = [], readOnly = false, onUpload, onAc
                 </a>
               )}
               {!readOnly && s.can_upload && (
-                <Button size="sm" icon={Upload} disabled={busy} onClick={() => onUpload?.(s)}>Upload signed scan</Button>
+                <Button size="sm" icon={Upload} disabled={busy} onClick={() => onUpload?.(s)}>{s.report_type === 'moa' ? 'Upload signed copy' : 'Upload signed scan'}</Button>
               )}
               {!readOnly && latest?.can_review && (
                 <>
@@ -110,16 +110,27 @@ export function SignedCopyList({ signings = [], readOnly = false, onUpload, onAc
 
 const noteProblemOf = (note) => (note.trim().length < 5 || note.trim().length > 500 ? 'Give a reason (5–500 characters).' : null);
 
+const MOA_TEXT = {
+  title: 'Memorandum of Agreement',
+  description:
+    'The MOA between DPWH and the contractor, generated from this project’s data. Print it, have it signed by hand by both parties’ representatives and two witnesses, then upload a scan or photos of the signed pages. The Auditor accepts or returns it.',
+  empty: 'No MOA generated yet.',
+};
+
 /**
- * Wet-signed reports (050): the signed copies card. On the Reports page (every staff role) DPWH Personnel upload
- * the scan of a report they downloaded for signing and the Auditor accepts or returns it. On a project's Flags tab
- * (`projectId`, `readOnly`) it lists that project's audit-report copies. `refreshKey` reloads the list (after a
- * new download for signing).
+ * Wet-signed copies (050, 052): the signed copies card. On the Reports page (every staff role) DPWH Personnel upload
+ * the signed copy of a report they downloaded for signing (or of a MOA) and the Auditor accepts or returns it; a Type
+ * filter narrows the list. For one project (`projectId`) it lists that project's `reportType` signings: the audit
+ * report copies on the Flags tab (`readOnly`), or the MOA on the Documents tab. `refreshKey` reloads the list (after a
+ * new download); `actions` adds header buttons.
  */
-export default function SignedCopies({ projectId = null, readOnly = false, refreshKey = 0 }) {
+export default function SignedCopies({ projectId = null, reportType = null, readOnly = false, refreshKey = 0, actions = null }) {
   const toast = useToast();
   const [status, setStatus] = useState('');
-  const query = { ...(status ? { status } : {}), ...(projectId ? { project_id: projectId, report_type: 'project_audit' } : {}) };
+  const [type, setType] = useState('');
+  const fixedType = projectId ? reportType || 'project_audit' : null;
+  const isMoa = fixedType === 'moa';
+  const query = { ...(status ? { status } : {}), ...(projectId ? { project_id: projectId, report_type: fixedType } : type ? { report_type: type } : {}) };
   const list = useApi('/reports/signings', query, { select: (r) => r.data });
   const [uploading, setUploading] = useState(null);
   const [review, setReview] = useState(null); // { signing, copy, decision: 'accept' | 'return' | 'withdraw' }
@@ -168,28 +179,43 @@ export default function SignedCopies({ projectId = null, readOnly = false, refre
         onAccept={start('accept')}
         onReturn={start('return')}
         onWithdraw={start('withdraw')}
-        emptyText={projectId ? 'No signed copies of this project’s audit report yet.' : 'No signed copies yet.'}
+        emptyText={isMoa ? MOA_TEXT.empty : projectId ? 'No signed copies of this project’s audit report yet.' : 'No signed copies yet.'}
       />
     );
 
   return (
     <Card className={projectId ? '' : 'lg:col-span-2'}>
       <CardHeader
-        title={projectId ? 'Signed audit reports' : 'Signed copies'}
+        title={isMoa ? MOA_TEXT.title : projectId ? 'Signed audit reports' : 'Signed copies'}
         description={
-          projectId
-            ? 'Audit reports of this project that were downloaded for signing, signed by hand and uploaded as a scan.'
-            : 'Reports downloaded for signing: print them, sign by hand (Prepared, Checked and Approved by), scan and upload. The Auditor compares the scan with the original and accepts or returns it.'
+          isMoa
+            ? MOA_TEXT.description
+            : projectId
+              ? 'Audit reports of this project that were downloaded for signing, signed by hand and uploaded as a scan or photos.'
+              : 'Reports downloaded for signing and project MOAs: print them, sign by hand, then upload a scan or photos of the signed pages. The Auditor compares the signed copy with the original and accepts or returns it.'
         }
         actions={
-          <Field label="Status" className="w-44">
-            {(a) => (
-              <Select {...a} value={status} onChange={(e) => setStatus(e.target.value)}>
-                <option value="">All</option>
-                {SIGNING_STATUS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-              </Select>
+          <div className="flex flex-wrap items-end gap-2">
+            {!projectId && (
+              <Field label="Type" className="w-52">
+                {(a) => (
+                  <Select {...a} value={type} onChange={(e) => setType(e.target.value)}>
+                    <option value="">All types</option>
+                    {SIGNED_TYPE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                  </Select>
+                )}
+              </Field>
             )}
-          </Field>
+            <Field label="Status" className="w-44">
+              {(a) => (
+                <Select {...a} value={status} onChange={(e) => setStatus(e.target.value)}>
+                  <option value="">All</option>
+                  {SIGNING_STATUS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </Select>
+              )}
+            </Field>
+            {actions}
+          </div>
         }
       />
       <CardBody>{body}</CardBody>
@@ -206,7 +232,7 @@ export default function SignedCopies({ projectId = null, readOnly = false, refre
       <ConfirmDialog
         open={Boolean(review)}
         onClose={() => setReview(null)}
-        title={review?.decision === 'accept' ? 'Accept this signed copy?' : review?.decision === 'return' ? 'Return this signed copy?' : 'Withdraw this signed scan?'}
+        title={review?.decision === 'accept' ? 'Accept this signed copy?' : review?.decision === 'return' ? 'Return this signed copy?' : 'Withdraw this signed copy?'}
         description={review ? `${review.signing.report_label} · Ref. ${review.signing.ref_no}` : ''}
         confirmLabel={review?.decision === 'accept' ? 'Accept' : review?.decision === 'return' ? 'Return' : 'Withdraw'}
         confirmVariant={review?.decision === 'accept' ? 'primary' : 'danger'}
@@ -214,8 +240,14 @@ export default function SignedCopies({ projectId = null, readOnly = false, refre
         confirmDisabled={Boolean(noteProblem)}
         onConfirm={decide}
       >
-        {review?.decision === 'accept' && <p>Check that the scan matches the original PDF and that Prepared by, Checked by and Approved by signed it. An accepted copy is final.</p>}
-        {review?.decision === 'withdraw' && <p>The scan is removed so you can upload a corrected one.</p>}
+        {review?.decision === 'accept' && (
+          <p>
+            {review.signing.report_type === 'moa'
+              ? 'Check that the signed copy matches the original MOA and that DPWH, the Contractor and both witnesses signed it. An accepted copy is final.'
+              : 'Check that the signed copy matches the original PDF and that Prepared by, Checked by and Approved by signed it. An accepted copy is final.'}
+          </p>
+        )}
+        {review?.decision === 'withdraw' && <p>The signed copy is removed so you can upload a corrected one.</p>}
         {review?.decision === 'return' && (
           <Field label="Reason for returning" required hint="Tell the uploader what to fix (5–500 characters). They can upload a new scan." error={note.trim() ? noteProblem : null}>
             {(a) => <Textarea {...a} value={note} onChange={(e) => setNote(e.target.value)} rows={3} maxLength={500} autoFocus />}
