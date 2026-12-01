@@ -116,3 +116,17 @@ describe('money rules also hold after deletes and contract edits (2026-12-02 rev
     assert.deepEqual(checkContractAmountChange({ approvedBudget: 1000000, current: { contract_amount: 950000 }, records: [] }), []);
   });
 });
+
+describe('photo reuse: the later upload is the copy (2026-12-02 review)', async () => {
+  const { findReusedHashes } = await import('../services/projectEvaluation.js');
+  const { findNearDuplicates } = await import('../services/perceptualHash.js');
+  // project A uploaded on Nov 10; B copied it on Nov 12 but typed an earlier inspection date (Nov 9)
+  const a = { id: 'a', project_id: 'A', file_hash: 'h', phash: 'ffff0000ffff0000', inspection_date: '2026-11-10', created_at: '2026-11-10T02:00:00Z' };
+  const b = { id: 'b', project_id: 'B', file_hash: 'h', phash: 'ffff0000ffff0000', inspection_date: '2026-11-09', created_at: '2026-11-12T02:00:00Z' };
+  it('the copier is flagged, not the original, whatever inspection date is typed', () => {
+    assert.deepEqual([...findReusedHashes([b], [a])], ['h']);
+    assert.deepEqual([...findReusedHashes([a], [b])], []);
+    assert.deepEqual([...findNearDuplicates([b], [a])], ['b']);
+    assert.deepEqual([...findNearDuplicates([a], [b])], []);
+  });
+});
