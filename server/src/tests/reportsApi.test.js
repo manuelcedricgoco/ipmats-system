@@ -203,7 +203,7 @@ describe('Report filters line and long lists', () => {
     const q = { municipality_id: '1', barangay_id: '2', agency_id: 'a', contractor_id: 'c', status: 'ongoing', type: 'flood_control', search: ' bridge (old) ' };
     assert.equal(
       reportFilterText(q, rows, 'flagged'),
-      'Flag: Yellow and Red · Municipality: Mamburao · Barangay: Poblacion · Implementing office: DPWH DEO · Contractor: Alpha · Status: Ongoing · Type: Flood Control · Search: "bridge  old"',
+      'Flag: Yellow and Red · Municipality: Mamburao · Barangay: Poblacion · Implementing office: DPWH DEO · Contractor: Alpha · Status: Ongoing · Type: Flood Control · Search: "bridge old"',
     );
     assert.match(reportFilterText({ barangay_id: '2' }, []), /^Barangay: the selected one/);
     assert.equal(reportFilterText({ type: 'road' }, []), 'Type: Road');

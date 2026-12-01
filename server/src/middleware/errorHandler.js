@@ -15,6 +15,14 @@ export function errorHandler(err, req, res, _next) {
   if (err?.type === 'entity.parse.failed') {
     return res.status(400).json({ error: { message: 'Malformed JSON body.' } });
   }
+  if (err?.type === 'entity.too.large') {
+    return res.status(413).json({ error: { message: 'The request body is too large.' } });
+  }
+  // Other client errors from body-parser / http-errors (unsupported charset, aborted body, …) keep their 4xx status
+  // instead of becoming a logged 500.
+  if (!(err instanceof HttpError) && err?.expose && Number.isInteger(err.status) && err.status >= 400 && err.status < 500) {
+    return res.status(err.status).json({ error: { message: err.message } });
+  }
   const status = err instanceof HttpError ? err.status : 500;
   if (status >= 500 && !(err instanceof HttpError && status === 503)) {
     // Log internals server-side only; never leak stack traces or DB details. Log the route pattern

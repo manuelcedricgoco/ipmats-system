@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 import express from 'express';
 import request from 'supertest';
-import { idempotency, memoryStore } from '../middleware/idempotency.js';
+import http from 'node:http';
+import { IN_PROGRESS_MS, KEEP_MS, idempotency, memoryStore } from '../middleware/idempotency.js';
 
 let store;
 let calls;
@@ -86,5 +87,54 @@ describe('idempotency middleware', () => {
 
   it('refuses a malformed key', async () => {
     assert.equal((await post({}, 'x'.repeat(300))).status, 400);
+  });
+
+  it('a client that disconnects before the answer does not leave the key stuck "in progress"', async () => {
+    const server = app.listen(0);
+    try {
+      const { port } = server.address();
+      const req = http.request({ port, method: 'POST', path: '/things', headers: { 'content-type': 'application/json', 'x-user': 'u1', 'Idempotency-Key': K('gone') } });
+      req.on('error', () => {});
+      req.end(JSON.stringify({ slow: true }));
+      await new Promise((r) => setTimeout(r, 40));
+      req.destroy(); // the weak connection drops while the write is still running
+      await new Promise((r) => setTimeout(r, 250)); // the handler finishes and answers into the closed socket
+      const retry = await post({}, 'gone');
+      assert.equal(retry.status, 201);
+      assert.equal(retry.headers['idempotent-replayed'], 'true');
+      assert.equal(calls, 1);
+    } finally {
+      server.close();
+    }
+  });
+
+  it('a key reused for a different request is refused (422), never answered with the other request\'s reply', async () => {
+    assert.equal((await post({}, 'reuse')).status, 201);
+    const other = await request(app).delete('/things/1').set('x-user', 'u1').set('Idempotency-Key', K('reuse'));
+    assert.equal(other.status, 422);
+    assert.equal(calls, 1);
+  });
+});
+
+describe('memoryStore expiry', () => {
+  it('a claim left "in progress" (server restarted mid-request) can be claimed again after IN_PROGRESS_MS', async () => {
+    let t = 0;
+    const s = memoryStore({ now: () => t });
+    assert.equal((await s.claim('u', 'k')).state, 'claimed');
+    t = IN_PROGRESS_MS - 1;
+    assert.equal((await s.claim('u', 'k')).state, 'in_progress');
+    t = IN_PROGRESS_MS;
+    assert.equal((await s.claim('u', 'k')).state, 'claimed');
+  });
+
+  it('a finished answer is replayed for KEEP_MS, then the key is free', async () => {
+    let t = 0;
+    const s = memoryStore({ now: () => t });
+    await s.claim('u', 'k');
+    await s.save('u', 'k', { status: 201, body: { ok: true } });
+    t = KEEP_MS - 1;
+    assert.deepEqual(await s.claim('u', 'k'), { state: 'done', status: 201, body: { ok: true } });
+    t = KEEP_MS;
+    assert.equal((await s.claim('u', 'k')).state, 'claimed');
   });
 });

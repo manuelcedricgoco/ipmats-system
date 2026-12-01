@@ -5,10 +5,10 @@
  * Reads run as the signed-in user (RLS); writes use the service key after the
  * role check in the route.
  */
-import { readAllPages } from '../utils/pagination.js';
 import { adminClient } from '../config/supabase.js';
 import { addDays } from '../services/completion.js';
-import { pagination } from '../utils/pagination.js';
+import { pagination, readAllPages } from '../utils/pagination.js';
+import { searchTerm } from '../utils/search.js';
 import { changedFields, logActivity } from '../services/activityLog.js';
 import { assertCompletionDateEditable } from '../services/completionVerification.js';
 import { reevaluate } from '../services/projectEvaluation.js';
@@ -29,8 +29,6 @@ const LIST_COLUMNS =
   // 030: Completed – awaiting verification (99%) / Completed – verified (100%)
   'completed_at, completion_verified_at';
 export const FILTERABLE_STATUSES = new Set(['not_started', 'ongoing', 'delayed', 'completed']);
-/** The search text as the list filter applies it ('' = no search). */
-export const searchTerm = (v) => (v ? String(v).replace(/[%,()]/g, ' ').trim() : '');
 
 /** Filters shared by the list endpoint. */
 export function applyProjectFilters(query, f) {
