@@ -40,9 +40,9 @@ const throwsWith = (fn, status, message) =>
   });
 
 describe('signed reports: constants', () => {
-  it('uses the signed-reports bucket, the three report types and 15 MB', () => {
+  it('uses the signed-reports bucket, the three report types plus the MOA, and 15 MB', () => {
     assert.equal(SIGNED_BUCKET, 'signed-reports');
-    assert.deepEqual([...SIGNED_REPORT_TYPES], ['flagged', 'financial', 'project_audit']);
+    assert.deepEqual([...SIGNED_REPORT_TYPES], ['flagged', 'financial', 'project_audit', 'moa']);
     assert.equal(SIGNED_COPY_MAX_BYTES, 15 * 1024 * 1024);
   });
 

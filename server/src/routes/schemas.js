@@ -446,7 +446,8 @@ export const completionVerification = z
 /** Visual PDF reports — "Checked by" / "Approved by" of the PDF reports (Admin). Empty names are allowed (signed by hand). */
 
 /** Wet-signed reports (050): "Download for signing" and the signed-copies list. */
-const SIGNED_REPORT_TYPES = ['flagged', 'financial', 'project_audit'];
+const SIGNED_REPORT_TYPES = ['flagged', 'financial', 'project_audit', 'moa'];
+const PROJECT_REPORT_TYPES = ['project_audit', 'moa'];
 const reportFilterId = opt(uuidParam);
 export const reportSigningFilters = z
   .object({
@@ -462,14 +463,15 @@ export const reportSigningFilters = z
   .strict();
 export const reportSigningCreate = z
   .object({
-    report_type: z.enum(SIGNED_REPORT_TYPES, { errorMap: () => ({ message: 'Choose the flagged projects, financial or project audit report.' }) }),
+    report_type: z.enum(SIGNED_REPORT_TYPES, { errorMap: () => ({ message: 'Choose the flagged projects, financial or project audit report, or the MOA.' }) }),
     project_id: opt(uuidParam),
     filters: reportSigningFilters.optional().default({}),
   })
   .superRefine((o, ctx) => {
-    if (o.report_type === 'project_audit' && !o.project_id) ctx.addIssue({ code: 'custom', path: ['project_id'], message: 'Choose a project for the audit report.' });
-    if (o.report_type !== 'project_audit' && o.project_id) ctx.addIssue({ code: 'custom', path: ['project_id'], message: 'Only the audit report is for one project.' });
-    if (o.report_type === 'project_audit' && Object.keys(o.filters).length) ctx.addIssue({ code: 'custom', path: ['filters'], message: 'The audit report takes no filters.' });
+    const forProject = PROJECT_REPORT_TYPES.includes(o.report_type);
+    if (forProject && !o.project_id) ctx.addIssue({ code: 'custom', path: ['project_id'], message: o.report_type === 'moa' ? 'Choose a project for the MOA.' : 'Choose a project for the audit report.' });
+    if (!forProject && o.project_id) ctx.addIssue({ code: 'custom', path: ['project_id'], message: 'Only the audit report and the MOA are for one project.' });
+    if (forProject && Object.keys(o.filters).length) ctx.addIssue({ code: 'custom', path: ['filters'], message: 'The audit report and the MOA take no filters.' });
     if (o.report_type === 'financial' && o.filters.flag) ctx.addIssue({ code: 'custom', path: ['filters', 'flag'], message: 'The financial report has no flag filter.' });
   });
 export const reportSigningList = z.object({

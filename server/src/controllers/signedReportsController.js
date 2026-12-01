@@ -1,6 +1,7 @@
 /**
  * Wet-signed reports (migration 050). Signatures are handwritten, not digital:
  *   POST   /reports/signings                          DPWH Personnel: "Download for signing" { report_type, project_id?, filters? }
+ *                                                     (report_type 'moa': generate the project's Memorandum of Agreement, 052)
  *                                                     → the report with a ref no. (RPT-2026-000123), stored as the original
  *   GET    /reports/signings                          staff: every signing with its scans (?status, report_type, project_id)
  *   GET    /reports/signings/:id/original.pdf         staff: the stored original PDF
@@ -20,6 +21,7 @@ import {
   REPORT_LABELS,
   SIGNED_BUCKET,
   SIGNED_FILE_MESSAGE,
+  assertCanCreateMoa,
   assertCanCreateSigning,
   assertCanReviewCopy,
   assertCanUploadCopy,
@@ -115,6 +117,12 @@ export async function createSigning(req, res) {
   const { report_type: type, project_id: projectId = null, filters = {} } = req.body;
   // read as the caller first: an unknown project is 404 before anything is saved
   const report = await loadReport(req, type, { query: filters, projectId });
+  if (type === 'moa') {
+    // a new MOA only while none of the project's MOAs is waiting for the Auditor or accepted
+    const moas = unwrap(await adminClient.from('report_signings').select(SIGNING_COLS).eq('project_id', projectId).eq('report_type', 'moa'));
+    const copies = await loadCopies(adminClient, moas.map((m) => m.id));
+    assertCanCreateMoa(moas.map((m) => ({ status: signingStatus(copies.filter((c) => c.signing_id === m.id)) })));
+  }
   const id = randomUUID();
   const originalPath = `${id}/original.pdf`;
   const row = unwrap(

@@ -8,6 +8,8 @@ import express from 'express';
 import request from 'supertest';
 
 const P1 = '11111111-0000-4000-8000-000000000001';
+const P2 = '22222222-0000-4000-8000-000000000002';
+const C1 = '33333333-0000-4000-8000-000000000003';
 const MISSING = '99999999-0000-4000-8000-000000000009';
 const PDF = Buffer.from('%PDF-1.7\n signed scan');
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
@@ -46,7 +48,7 @@ class Query {
     if (this.op === 'insert') {
       const now = new Date(Date.now() + rows.length).toISOString(); // newer rows sort later
       const extra = this.table === 'report_signings'
-        ? { ref_no: `RPT-2026-${String(++seq).padStart(6, '0')}`, filters: {} }
+        ? { ref_no: `${this.payload.report_type === 'moa' ? 'MOA' : 'RPT'}-2026-${String(++seq).padStart(6, '0')}`, filters: {} } // as the default + trigger (052)
         : { status: 'submitted', review_note: null, reviewed_by: null, reviewed_at: null };
       const row = { id: randomUUID(), created_at: now, ...extra, ...this.payload };
       rows.push(row);
@@ -79,8 +81,9 @@ const summary = { id: P1, project_code: '26OM0001', name: 'Road One', project_ty
 
 function seed() {
   store = {
-    projects: [{ id: P1, project_code: '26OM0001', name: 'Road One' }],
-    v_project_summary: [summary],
+    projects: [{ id: P1, project_code: '26OM0001', name: 'Road One' }, { id: P2, project_code: '26OM0002', name: 'Bridge Two' }],
+    v_project_summary: [{ ...summary, contractor_id: C1, contractor_name: 'Mindoro Builders Corp.', agency_name: 'Occidental Mindoro DEO', notice_to_proceed: '2026-03-02', duration_days: 180 }, { ...summary, id: P2, project_code: '26OM0002', name: 'Bridge Two', contractor_id: null }],
+    contractors: [{ id: C1, name: 'Mindoro Builders Corp.', pcab_license_no: '12345', address: 'Mamburao' }],
     financial_records: [],
     finance_receipts: [],
     profiles: Object.values(people).map((p) => ({ id: p.id, full_name: p.profile.full_name, role: p.role })),
@@ -204,6 +207,42 @@ describe('download for signing', () => {
     assert.equal((await as('personnel').create({ report_type: 'financial', project_id: P1 })).status, 400);
     assert.equal((await as('personnel').create({ report_type: 'bidding' })).status, 400);
     assert.equal(store.report_signings.length, 0);
+  });
+
+  it('DPWH Personnel generate a project MOA with its own MOA- ref no.; the original is stored and logged', async () => {
+    const s = await newSigning({ report_type: 'moa', project_id: P1 });
+    assert.match(s.ref_no, /^MOA-2026-\d{6}$/);
+    assert.equal(s.report_label, 'Memorandum of Agreement');
+    assert.equal(s.project_code, '26OM0001');
+    assert.equal(s.status, 'awaiting_upload');
+    assert.equal(files.stored.get(`signed-reports:${s.id}/original.pdf`).buf.subarray(0, 4).toString(), '%PDF');
+    assert.ok(store.activity_logs.some((l) => l.action === 'report.signing_create' && l.summary.includes('Memorandum of Agreement of 26OM0001')));
+  });
+
+  it('a MOA needs a project with a contractor, and takes no filters', async () => {
+    assert.equal((await as('personnel').create({ report_type: 'moa' })).status, 400);
+    assert.equal((await as('personnel').create({ report_type: 'moa', project_id: P1, filters: { flag: 'all' } })).status, 400);
+    const res = await as('personnel').create({ report_type: 'moa', project_id: P2 });
+    assert.equal(res.status, 400);
+    assert.equal(res.body.error.message, 'Assign a contractor to this project before generating its MOA.');
+    assert.equal((await as('personnel').create({ report_type: 'moa', project_id: MISSING })).status, 404);
+    assert.equal((await as('auditor').create({ report_type: 'moa', project_id: P1 })).status, 403);
+    assert.equal(store.report_signings.length, 0);
+  });
+
+  it('a new MOA waits while one is submitted or accepted, but not after a return', async () => {
+    const first = await newSigning({ report_type: 'moa', project_id: P1 });
+    assert.equal((await as('personnel').create({ report_type: 'moa', project_id: P1 })).status, 201, 'awaiting upload does not block');
+    const copy = await newCopy(first);
+    const blocked = await as('personnel').create({ report_type: 'moa', project_id: P1 });
+    assert.equal(blocked.status, 409);
+    assert.equal(blocked.body.error.message, 'This project already has a MOA waiting for review or accepted.');
+    assert.equal((await as('auditor').return(copy.id, 'The witness lines are not signed.')).status, 200);
+    assert.equal((await as('personnel').create({ report_type: 'moa', project_id: P1 })).status, 201);
+    const again = await newSigning({ report_type: 'moa', project_id: P1 });
+    assert.equal((await as('auditor').accept((await newCopy(again)).id)).status, 200);
+    assert.equal((await as('personnel').create({ report_type: 'moa', project_id: P1 })).status, 409);
+    assert.equal((await as('personnel').create({ report_type: 'project_audit', project_id: P1 })).status, 201, 'reports are not affected');
   });
 
   it('an unknown project is 404 and leaves no row', async () => {
