@@ -6,6 +6,7 @@
  * Pure rules only (no database): templates, point splitting, seeding and the checks the API runs
  * before every write. The database trigger of 048 enforces the lock again.
  */
+import { manilaDate } from './citizenReports.js';
 import { isoDate, percentFromPoints, phasePoints } from './completion.js';
 
 export const PHASE_LOCK_MESSAGE = 'This phase is complete (100%); it can no longer be changed.';
@@ -17,7 +18,8 @@ export const REASON_MIN = 10;
 export const REASON_MAX = 500;
 export const MAX_ITEMS = 20;
 
-const today = (now) => isoDate(now || new Date());
+/** Today in the Philippines (Asia/Manila), not the UTC day: dates typed before 08:00 Manila time are not "the future". */
+const today = (now) => manilaDate(now ? new Date(now) : new Date());
 
 const SITE_PREPARATION = [
   'Conducted initial site inspection, boundary verification, and topographic survey/staking.',

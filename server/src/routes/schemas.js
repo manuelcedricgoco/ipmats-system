@@ -443,20 +443,18 @@ export const completionVerification = z
   })
   .refine((o) => o.decision !== 'not_yet' || (o.note && o.note.length >= 5), { message: 'Give a reason of at least 5 characters.', path: ['note'] });
 
-/** Visual PDF reports — "Checked by" / "Approved by" of the PDF reports (Admin). Empty names are allowed (signed by hand). */
-const signatoryText = z.preprocess((v) => (v == null ? '' : typeof v === 'string' ? v.replace(/\s+/g, ' ') : v), z.string().trim().max(120, 'At most 120 characters'));
-const signatory = z.object({ name: signatoryText, title: signatoryText });
-export const reportSignatoriesUpdate = z.object({ checked_by: signatory, approved_by: signatory });
-
 /** Wet-signed reports (050): "Download for signing" and the signed-copies list. */
-const SIGNED_REPORT_TYPES = ['flagged', 'financial', 'project_audit'];
+const SIGNED_REPORT_TYPES = ['flagged', 'financial', 'project_audit', 'moa'];
+const PROJECT_REPORT_TYPES = ['project_audit', 'moa'];
+// municipalities, barangays and agencies have number ids; contractors have uuids
+const reportFilterNumber = opt(z.coerce.number().int().positive());
 const reportFilterId = opt(uuidParam);
 export const reportSigningFilters = z
   .object({
     flag: opt(z.enum(['flagged', 'all', 'red', 'yellow', 'green'])),
-    municipality_id: reportFilterId,
-    barangay_id: reportFilterId,
-    agency_id: reportFilterId,
+    municipality_id: reportFilterNumber,
+    barangay_id: reportFilterNumber,
+    agency_id: reportFilterNumber,
     contractor_id: reportFilterId,
     status: opt(z.enum(['not_started', 'ongoing', 'delayed', 'completed'])),
     type: opt(text(40)),
@@ -465,14 +463,15 @@ export const reportSigningFilters = z
   .strict();
 export const reportSigningCreate = z
   .object({
-    report_type: z.enum(SIGNED_REPORT_TYPES, { errorMap: () => ({ message: 'Choose the flagged projects, financial or project audit report.' }) }),
+    report_type: z.enum(SIGNED_REPORT_TYPES, { errorMap: () => ({ message: 'Choose the flagged projects, financial or project audit report, or the MOA.' }) }),
     project_id: opt(uuidParam),
     filters: reportSigningFilters.optional().default({}),
   })
   .superRefine((o, ctx) => {
-    if (o.report_type === 'project_audit' && !o.project_id) ctx.addIssue({ code: 'custom', path: ['project_id'], message: 'Choose a project for the audit report.' });
-    if (o.report_type !== 'project_audit' && o.project_id) ctx.addIssue({ code: 'custom', path: ['project_id'], message: 'Only the audit report is for one project.' });
-    if (o.report_type === 'project_audit' && Object.keys(o.filters).length) ctx.addIssue({ code: 'custom', path: ['filters'], message: 'The audit report takes no filters.' });
+    const forProject = PROJECT_REPORT_TYPES.includes(o.report_type);
+    if (forProject && !o.project_id) ctx.addIssue({ code: 'custom', path: ['project_id'], message: o.report_type === 'moa' ? 'Choose a project for the MOA.' : 'Choose a project for the audit report.' });
+    if (!forProject && o.project_id) ctx.addIssue({ code: 'custom', path: ['project_id'], message: 'Only the audit report and the MOA are for one project.' });
+    if (forProject && Object.keys(o.filters).length) ctx.addIssue({ code: 'custom', path: ['filters'], message: 'The audit report and the MOA take no filters.' });
     if (o.report_type === 'financial' && o.filters.flag) ctx.addIssue({ code: 'custom', path: ['filters', 'flag'], message: 'The financial report has no flag filter.' });
   });
 export const reportSigningList = z.object({

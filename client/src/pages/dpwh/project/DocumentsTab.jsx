@@ -8,6 +8,8 @@ import { Alert, EmptyState, ErrorState } from '../../../components/common/Feedba
 import { TabSkeleton } from '../../../components/common/RouteSkeleton.jsx';
 import { Field, Input, Select, Textarea } from '../../../components/common/Form.jsx';
 import Modal from '../../../components/common/Modal.jsx';
+import CameraOrFile from '../../../components/common/CameraOrFile.jsx';
+import MoaCard from '../../../components/reports/MoaCard.jsx';
 import { useAuth } from '../../../context/AuthContext.jsx';
 import { useToast } from '../../../context/ToastContext.jsx';
 import { useApi } from '../../../hooks/useApi.js';
@@ -36,7 +38,9 @@ function FileIcon({ mime }) {
 
 /**
  * Gap fix (concept document §7.2, workflow step 3): DPWH personnel upload supporting project documents —
- * contracts, programs of work, progress and inspection reports, variation orders, payment documents, plans.
+ * contracts, programs of work, progress and inspection reports, variation orders, payment documents, plans —
+ * as a file or a camera photo. Above them, the project's Memorandum of Agreement (052): generated, signed by hand,
+ * uploaded and reviewed by the Auditor.
  * Staff can open them; DPWH Personnel upload (027); the uploader or an admin can delete.
  */
 export default function DocumentsTab() {
@@ -77,9 +81,12 @@ export default function DocumentsTab() {
     />
   );
 
+  const moa = <MoaCard project={project} canEdit={canEdit} />;
+
   if (!docs.data?.length) {
     return (
-      <>
+      <div className="space-y-6">
+        {moa}
         <EmptyState
           icon={Paperclip}
           title="No supporting documents yet"
@@ -87,11 +94,13 @@ export default function DocumentsTab() {
           action={canEdit && <Button icon={Upload} onClick={() => setUploading(true)}>Upload a document</Button>}
         />
         {modal}
-      </>
+      </div>
     );
   }
 
   return (
+    <div className="space-y-6">
+    {moa}
     <Card className="overflow-hidden">
       <CardHeader
         title="Supporting documents"
@@ -139,6 +148,7 @@ export default function DocumentsTab() {
       </ul>
       {modal}
     </Card>
+    </div>
   );
 }
 
@@ -199,16 +209,8 @@ function UploadDocumentModal({ open, onClose, project, phases, onDone }) {
             {err.details?.length > 0 && <ul className="mt-1 list-disc pl-4">{err.details.map((d, i) => <li key={i}>{d.field}: {d.message}</li>)}</ul>}
           </Alert>
         )}
-        <Field label="File" required className="sm:col-span-2">
-          {(a) => (
-            <input
-              {...a}
-              type="file"
-              accept={ACCEPT}
-              onChange={(e) => pick(e.target.files?.[0] || null)}
-              className="block w-full text-sm text-slate-700 file:mr-3 file:rounded-md file:border-0 file:bg-brand-50 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-brand-800 hover:file:bg-brand-100"
-            />
-          )}
+        <Field label="File" required className="sm:col-span-2" hint="Upload a file, or take a photo of a paper document with the camera.">
+          {(a) => <CameraOrFile key={open ? 'open' : 'closed'} id={a.id} accept={ACCEPT} multiplePhotos={false} onChange={(v) => pick(v?.kind === 'photos' ? v.pages[0] : v?.file ?? null)} />}
         </Field>
         <Field label="Title" required className="sm:col-span-2">{(a) => <Input {...a} value={form.title || ''} onChange={set('title')} required minLength={3} maxLength={200} />}</Field>
         <Field label="Type" required>

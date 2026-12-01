@@ -343,7 +343,9 @@ function ApproveModal({ user, run, onRefresh, refreshing, onClose, onSaved }) {
       setOverrideReason('');
       setScreening(null);
     }
-  }, [user]);
+    // only when another applicant is opened: the access requests reload every 15 s with new objects,
+    // which must not wipe the role chosen, the override reason or the Gemini ID check
+  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const needsOverride = Boolean(user && ['dpwh_personnel', 'auditor', 'pacc'].includes(user.requested_role) && screening?.status !== 'name_match');
   const submit = async (e) => {

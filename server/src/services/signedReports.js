@@ -18,13 +18,16 @@
 import { badRequest, conflict, forbidden, notFound } from '../utils/httpError.js';
 
 export const SIGNED_BUCKET = 'signed-reports';
-export const SIGNED_REPORT_TYPES = Object.freeze(['flagged', 'financial', 'project_audit']);
+export const SIGNED_REPORT_TYPES = Object.freeze(['flagged', 'financial', 'project_audit', 'moa']);
+/** Signings that belong to one project: the audit report and the Memorandum of Agreement (052). */
+export const PROJECT_REPORT_TYPES = Object.freeze(['project_audit', 'moa']);
 export const SIGNED_COPY_MAX_BYTES = 15 * 1024 * 1024;
 export const SIGNING_STATUSES = Object.freeze(['awaiting_upload', 'submitted', 'accepted', 'returned']);
 export const REPORT_LABELS = Object.freeze({
   flagged: 'Flagged projects report',
   financial: 'Financial report',
   project_audit: 'Project audit report',
+  moa: 'Memorandum of Agreement',
 });
 
 export const CREATE_ROLE_MESSAGE = 'Only DPWH Personnel can download reports for signing.';
@@ -35,12 +38,15 @@ export const ACCEPTED_SIGNING_MESSAGE = "This report's signed copy was already a
 export const WITHDRAW_OWN_MESSAGE = 'You can only withdraw a submitted signed copy you uploaded.';
 export const ACCEPTED_COPY_MESSAGE = 'An accepted signed copy cannot be changed.';
 export const NOT_SUBMITTED_COPY_MESSAGE = 'Only a submitted signed copy can be accepted or returned.';
+export const MOA_CONTRACTOR_MESSAGE = 'Assign a contractor to this project before generating its MOA.';
+export const MOA_PENDING_MESSAGE = 'This project already has a MOA waiting for review or accepted.';
 export const SIGNED_FILE_MESSAGE = 'Attach a PDF, JPEG, PNG or WebP file.';
 export const SIGNED_SIZE_MESSAGE = 'The signed copy can be at most 15 MB.';
 
 /** The line printed under the signature block of a copy for signing. */
-export function signingNote(refNo) {
-  return `Print, sign by hand (Prepared, Checked and Approved by), scan and upload this copy in IPMATS under reference no. ${refNo}.`;
+export function signingNote(refNo, type = 'report') {
+  const who = type === 'moa' ? 'DPWH, the Contractor and two witnesses' : 'Prepared, Checked and Approved by';
+  return `Print, sign by hand (${who}), scan or photograph and upload this copy in IPMATS under reference no. ${refNo}.`;
 }
 
 /** A signing's status from its copies (newest first). */
@@ -56,6 +62,15 @@ const asBoolean = (assert) => (args) => {
     return false;
   }
 };
+
+/**
+ * A project gets a new MOA only while none of its MOAs is submitted or accepted (a returned one, or one
+ * still awaiting upload, does not block: the contract may have changed). `signings`: the project's MOAs
+ * with their status (newest copy's status).
+ */
+export function assertCanCreateMoa(signings = []) {
+  if (signings.some((s) => s.status === 'submitted' || s.status === 'accepted')) throw conflict(MOA_PENDING_MESSAGE);
+}
 
 export function assertCanCreateSigning(user) {
   if (user?.role !== 'dpwh_personnel') throw forbidden(CREATE_ROLE_MESSAGE);

@@ -10,10 +10,12 @@
  * zod (routes/schemas.js) checks the SHAPE of a request (types, ranges).
  * These rules check it against the PROJECT'S CURRENT DATA (dates, totals, history).
  */
+import { manilaDate } from './citizenReports.js';
 import { badRequest } from '../utils/httpError.js';
 import { isoDate, phasePoints } from './completion.js';
 
-const today = (t) => isoDate(t || new Date());
+/** Today in the Philippines (Asia/Manila), not the UTC day: dates typed before 08:00 Manila time are not "the future". */
+const today = (now) => manilaDate(now ? new Date(now) : new Date());
 const peso = (n) => `₱${Number(n).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 /** Maximum total of variation orders: 10% of the original contract price (RA 9184 IRR, Annex E). */

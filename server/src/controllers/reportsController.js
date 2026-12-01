@@ -7,15 +7,16 @@
  * colour), municipality_id, agency_id, contractor_id, status (as the project list).
  * Wet signing (050): loadReport is shared with signedReportsController ("Download for signing").
  * Every PDF ends with Prepared by (the signed-in user: name, position, date and time in Manila)
- * and the Checked by / Approved by set by the System Administrator (system_settings
- * `report_signatories`). The CSV and Excel exports were removed (28 Nov 2026).
+ * and blank Checked by / Approved by lines, signed and named by hand (the typed signatories setting
+ * was retired, 052). The CSV and Excel exports were removed (28 Nov 2026).
  */
 import { buildAuditReportPdf, buildFinancialPdf, buildFlaggedProjectsPdf } from '../services/report.js';
+import { buildMoaPdf } from '../services/moa.js';
+import { MOA_CONTRACTOR_MESSAGE } from '../services/signedReports.js';
 import { summarizeFinance } from '../services/completion.js';
 import { verificationState } from '../services/completionVerification.js';
 import { projectLiquidation } from '../services/liquidation.js';
-import { getReportSignatories } from '../services/settings.js';
-import { notFound, unwrap } from '../utils/httpError.js';
+import { badRequest, notFound, unwrap } from '../utils/httpError.js';
 import { readAllPages } from '../utils/pagination.js';
 import { loadVerifications } from './completionController.js';
 import { loadFinanceOverview, loadReceipts } from './financeController.js';
@@ -95,41 +96,42 @@ export async function loadFlagged(req) {
 /**
  * Load one report's data (read as the caller) and return how to draw it. Used by the normal downloads
  * and by "Download for signing" (signedReportsController), so a signed copy shows the same figures.
- *   type       'flagged' | 'financial' | 'project_audit'
+ *   type       'flagged' | 'financial' | 'project_audit' | 'moa' (the project's Memorandum of Agreement, 052)
  *   query      the report filters (flagged / financial)
- *   projectId  the project (project_audit); 404 when the caller cannot see it
+ *   projectId  the project (project_audit, moa); 404 when the caller cannot see it
  * @returns {Promise<{ filename: string, filterText: string|null, project: object|null, build: (signing?: { refNo: string }) => PDFKit.PDFDocument }>}
  */
 export async function loadReport(req, type, { query = {}, projectId = null } = {}) {
   const ctx = { db: req.db, user: req.user, query };
   const by = preparedBy(req.user);
   if (type === 'flagged') {
-    const [{ projects, findingsByProject, reviewsByProject, flag }, { signatories }] = await Promise.all([loadFlagged(ctx), getReportSignatories(req.db)]);
+    const { projects, findingsByProject, reviewsByProject, flag } = await loadFlagged(ctx);
     const filters = reportFilterText(query, projects, flag);
     return {
       filename: `ipmats-flagged-projects-${stamp()}.pdf`,
       filterText: filters,
       project: null,
-      build: (signing) => buildFlaggedProjectsPdf({ projects, findingsByProject, reviewsByProject, filters, preparedBy: by, signatories, signing }),
+      build: (signing) => buildFlaggedProjectsPdf({ projects, findingsByProject, reviewsByProject, filters, preparedBy: by, signing }),
     };
   }
   if (type === 'financial') {
     // the same rows and totals as GET /finance/overview
-    const [{ rows, totals }, { signatories }] = await Promise.all([loadFinanceOverview(req.db, query), getReportSignatories(req.db)]);
+    const { rows, totals } = await loadFinanceOverview(req.db, query);
     const filters = reportFilterText(query, rows);
     return {
       filename: `ipmats-financial-report-${stamp()}.pdf`,
       filterText: filters,
       project: null,
-      build: (signing) => buildFinancialPdf({ rows, totals, filters, preparedBy: by, signatories, signing }),
+      build: (signing) => buildFinancialPdf({ rows, totals, filters, preparedBy: by, signing }),
     };
   }
+  if (type === 'moa') return loadMoa(req, projectId, by);
   if (type !== 'project_audit') throw notFound('Report not found');
 
   const id = projectId;
   const project = unwrap(await req.db.from('v_project_summary').select('*').eq('id', id).maybeSingle());
   if (!project) throw notFound('Project not found');
-  const [phases, findings, reviews, records, history, receipts, verifications, { signatories }] = await Promise.all([
+  const [phases, findings, reviews, records, history, receipts, verifications] = await Promise.all([
     req.db.from('project_phases').select('*').eq('project_id', id).order('sequence_no').then(unwrap),
     req.db.from('audit_findings').select('*').eq('project_id', id).order('created_at', { ascending: false }).then(unwrap),
     req.db.from('flag_reviews').select('*, auditor:profiles!flag_reviews_auditor_id_fkey(full_name)').eq('project_id', id).order('created_at', { ascending: false }).then(unwrap),
@@ -137,7 +139,6 @@ export async function loadReport(req, type, { query = {}, projectId = null } = {
     req.db.from('flag_history').select('*').eq('project_id', id).order('created_at', { ascending: false }).limit(15).then(unwrap),
     loadReceipts(req.db, id),
     loadVerifications(req.db, id),
-    getReportSignatories(req.db),
   ]);
   // the same figures as GET /projects/:id/finance and GET /projects/:id/completion-verification
   const summary = summarizeFinance(project, records);
@@ -155,9 +156,22 @@ export async function loadReport(req, type, { query = {}, projectId = null } = {
         finance: { summary, liquidation: projectLiquidation(records, receipts, summary.revised_contract_amount) },
         verification: verificationState(project, verifications),
         preparedBy: by,
-        signatories,
         signing,
       }),
+  };
+}
+
+/** The MOA of one project: its summary row and contractor (read as the caller); 400 without a contractor. */
+async function loadMoa(req, projectId, by) {
+  const project = unwrap(await req.db.from('v_project_summary').select('*').eq('id', projectId).maybeSingle());
+  if (!project) throw notFound('Project not found');
+  if (!project.contractor_id) throw badRequest(MOA_CONTRACTOR_MESSAGE, [{ field: 'project_id', message: MOA_CONTRACTOR_MESSAGE }]);
+  const contractor = unwrap(await req.db.from('contractors').select('id, name, pcab_license_no, address').eq('id', project.contractor_id).maybeSingle()) ?? { name: project.contractor_name };
+  return {
+    filename: `moa-${project.project_code}-${stamp()}.pdf`,
+    filterText: null,
+    project,
+    build: (signing) => buildMoaPdf({ project, contractor, preparedBy: by, signing }),
   };
 }
 

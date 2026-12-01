@@ -445,15 +445,15 @@ Supporting documents of a project. The files are in the private `project-documen
 | created_at | timestamptz | no | now() | When |
 
 ### report_signings
-Wet-signed reports (050): one row per "Download for signing" by DPWH Personnel. Readable by staff (RLS); written
-only by the API (service role). The original PDF is stored in the private `signed-reports` bucket.
+Wet-signed documents (050, 052): one row per "Download for signing" of a report, or per generated Memorandum of
+Agreement (MOA) of a project, by DPWH Personnel. Readable by staff (RLS); written only by the API (service role). The original PDF is stored in the private `signed-reports` bucket.
 
 | Column | Type | Null | Default | Meaning |
 |---|---|---|---|---|
 | id | uuid | no | gen_random_uuid() | Key |
-| ref_no | text | no | `RPT-<year in Manila>-<6-digit sequence>` (`report_signing_ref_seq`) | Reference number printed on the PDF (unique) |
-| report_type | text | no | — | `flagged`, `financial` or `project_audit` |
-| project_id | uuid | yes | — | The project (exactly for `project_audit`; cascade) |
+| ref_no | text | no | set by trigger `report_signings_ref_no` (052): `RPT-<year in Manila>-<6 digits>` (`report_signing_ref_seq`) for a report, `MOA-<year>-<6 digits>` (`moa_ref_seq`) for a MOA | Reference number printed on the PDF (unique) |
+| report_type | text | no | — | `flagged`, `financial`, `project_audit` or `moa` (052) |
+| project_id | uuid | yes | — | The project (exactly for `project_audit` and `moa`; cascade) |
 | filters | jsonb | no | {} | The report filters used |
 | filter_text | text | yes | — | The "Filters" line printed on the PDF (≤ 1000) |
 | original_path | text | no | — | `<id>/original.pdf` in `signed-reports` (unique) |
@@ -482,9 +482,8 @@ is not from `submitted`. A signing's status is its newest copy's status, or "awa
 
 ### system_settings
 Configuration values. The live database has one row: `flag_rules`, the thresholds of the automatic flags.
-A second key, `report_signatories` (`{ checked_by: { name, title }, approved_by: { name, title } }`, the Checked by /
-Approved by of the PDF reports), is created by the API the first time the Admin saves it (upsert, no migration);
-until then the API reads it as empty names and titles.
+The former `report_signatories` key (typed Checked by / Approved by names) was removed by 052: signatures are
+handwritten, so the PDFs print blank lines that are signed and named by hand.
 
 | Column | Type | Null | Default | Description |
 |---|---|---|---|---|
@@ -985,4 +984,5 @@ Rules the project follows:
 | 042 | phase_material_quantities | Adds per-phase material plans and append-only dated usage/adjustment entries; staff-read RLS and service-role-only atomic entry RPC; prevents deleting phases/materials with history |
 | 050 | signed_reports | Sequence `report_signing_ref_seq`; tables `report_signings` (ref no. `RPT-<year>-<6 digits>`, report type `flagged` / `financial` / `project_audit` with a project exactly for the audit report, filters, the stored original) and `report_signed_copies` (scans: PDF / JPEG / PNG / WebP ≤ 15 MB, submitted → accepted / returned with a reason of 5–500); trigger `report_signed_copies_guard` (accepted copies never changed or deleted except by cascade); staff read policies, no client writes; bucket `signed-reports` (private, 15 MB). Additive only: apply before deploying the API that uses it |
 | 051 | public_flag_immediate | Redefines the generated `projects.public_flag` as `current_flag` (shown on the public portal right away; the Auditor's decision once reviewed; no "Under review"). Drops and re-creates `v_public_projects` exactly as in 030 with its grants, and re-grants anon the `public_flag` column. PACC's "Auditor-confirmed Red" reads `current_flag` + `flag_review_status` instead (API). Apply before deploying the API |
+| 052 | moa_and_retire_signatories | `report_signings.report_type` also allows `moa` (a project's Memorandum of Agreement between DPWH and the contractor; project required, like `project_audit`); sequence `moa_ref_seq`; the `ref_no` default is replaced by trigger `report_signings_ref_no` (MOA → `MOA-<year>-<6 digits>`, otherwise `RPT-…` as before, so MOAs leave no gaps in RPT numbers); deletes the `report_signatories` setting row. Apply before deploying the API |
 | 043 | receipt_material_itemization | Adds same-project item lines, private site-photo metadata and bucket; staff-read RLS; adds an 8-argument service-role RPC overload while retaining the 042 overload. Upload validation requires item lines when a receipt is marked as a material purchase |

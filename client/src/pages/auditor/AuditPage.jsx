@@ -151,6 +151,8 @@ function Findings({ canAudit }) {
   const [filters, setFilters] = useState({ action_status: '', severity: '' });
   const { data, loading, error, reload } = useApi('/findings', filters, { select: (r) => r.data });
   const [editing, setEditing] = useState(null);
+  // the phases of the finding's project, so the "Construction phase" select can show and change it
+  const editingPhases = useApi(editing ? `/projects/${editing.project_id}/phases` : null, undefined, { select: (r) => r.data.phases });
   const set = (k) => (e) => setFilters((f) => ({ ...f, [k]: e.target.value }));
   if (loading && !data) return <PageLoader label="Loading findings…" withHeader={false} />;
   if (error) return <ErrorState error={error} onRetry={reload} />;
@@ -205,6 +207,7 @@ function Findings({ canAudit }) {
         open={Boolean(editing)}
         onClose={() => setEditing(null)}
         projectId={editing?.project_id}
+        phases={editingPhases.data || []}
         finding={editing}
         onSaved={(m) => {
           setEditing(null);

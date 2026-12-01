@@ -11,7 +11,6 @@
 import { behindSchedule, completionLabel, phaseDone, phasePoints, plannedPhaseProgress } from './completion.js';
 import { flagsByMunicipality, topBy } from './pdfCharts.js';
 import { COLORS, FLAG_FILL, FLAG_STYLE, Report, SERIES, fmt } from './pdfLayout.js';
-import { normalizeSignatories } from './settings.js';
 import { signingNote } from './signedReports.js';
 
 const DISCLAIMER =
@@ -41,13 +40,12 @@ const FLAG_SERIES = [
   { key: 'none', label: 'Not evaluated', color: FLAG_FILL.none },
 ];
 
-/** Prepared by (who generates the report) + the Admin's Checked by / Approved by. */
-export function signatureEntries(preparedBy = {}, signatories = {}) {
-  const s = normalizeSignatories(signatories);
+/** Prepared by (who generates the report), then blank Checked by / Approved by lines signed and named by hand. */
+export function signatureEntries(preparedBy = {}) {
   return [
     { label: 'Prepared by', name: preparedBy.name || '', title: preparedBy.title || '', date: preparedBy.at ? fmt.dateTime(preparedBy.at) : '' },
-    { label: 'Checked by', ...s.checked_by },
-    { label: 'Approved by', ...s.approved_by },
+    { label: 'Checked by', name: '', title: '' },
+    { label: 'Approved by', name: '', title: '' },
   ];
 }
 
@@ -58,11 +56,11 @@ function newReport(opts, preparedBy, signing) {
   return new Report({ ...opts, ...(signing?.refNo ? { reference: signing.refNo } : {}), generatedBy: preparedText(preparedBy), generatedAt: preparedBy?.at ? new Date(preparedBy.at) : new Date() });
 }
 
-function finish(r, { preparedBy, signatories, note: closing, signing }) {
+function finish(r, { preparedBy, note: closing, signing }) {
   // a copy for signing says, first, how to sign and upload it
   const note = signing?.refNo ? [signingNote(signing.refNo), closing].filter(Boolean).join('\n\n') : closing;
   // the closing note stays on the signature block's page (never alone on a trailing page)
-  r.signatureBlock(signatureEntries(preparedBy, signatories), { keepWith: note ? r.noteHeight(note) + 2 : 0 });
+  r.signatureBlock(signatureEntries(preparedBy), { keepWith: note ? r.noteHeight(note) + 2 : 0 });
   if (note) r.note(note);
   return r.end();
 }
@@ -86,10 +84,10 @@ function municipalityRows(projects) {
 }
 
 /**
- * @param {object} data { projects, findingsByProject, reviewsByProject, filters, preparedBy: { name, title, at }, signatories }
+ * @param {object} data { projects, findingsByProject, reviewsByProject, filters, preparedBy: { name, title, at } }
  * @returns {PDFKit.PDFDocument} stream – pipe it to the response
  */
-export function buildFlaggedProjectsPdf({ projects, findingsByProject = {}, reviewsByProject = {}, filters, preparedBy, signatories, signing }) {
+export function buildFlaggedProjectsPdf({ projects, findingsByProject = {}, reviewsByProject = {}, filters, preparedBy, signing }) {
   const r = newReport(
     {
       title: 'Audit Report of Flagged Projects',
@@ -182,7 +180,7 @@ export function buildFlaggedProjectsPdf({ projects, findingsByProject = {}, revi
       ],
     });
   }
-  return finish(r, { preparedBy, signatories, note: DISCLAIMER, signing });
+  return finish(r, { preparedBy, note: DISCLAIMER, signing });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -198,9 +196,9 @@ const MONEY_SERIES = [
 ];
 
 /**
- * @param {object} data { rows, totals } as GET /finance/overview returns them, plus { filters, preparedBy, signatories }
+ * @param {object} data { rows, totals } as GET /finance/overview returns them, plus { filters, preparedBy }
  */
-export function buildFinancialPdf({ rows, totals, filters, preparedBy, signatories, signing }) {
+export function buildFinancialPdf({ rows, totals, filters, preparedBy, signing }) {
   const r = newReport(
     {
       title: 'Financial Report of Infrastructure Projects',
@@ -256,7 +254,7 @@ export function buildFinancialPdf({ rows, totals, filters, preparedBy, signatori
     rows.length ? [...rows, { isTotal: true, name: `Total (${rows.length} project${rows.length === 1 ? '' : 's'})`, ...t, liquidated_pct: t.liquidated_pct }] : [],
     { emptyText: 'No projects match the selected filters.', fontSize: 7.2 },
   );
-  return finish(r, { preparedBy, signatories, note: FINANCE_NOTE, signing });
+  return finish(r, { preparedBy, note: FINANCE_NOTE, signing });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -269,10 +267,10 @@ const VERIFIER_TEXT = { auditor: 'Auditor', pacc: 'PACC' };
 /**
  * @param {object} data { project, phases, findings, reviews, history,
  *   finance: { summary, liquidation } (as GET /projects/:id/finance computes them),
- *   verification: verificationState(...), preparedBy, signatories, today }
+ *   verification: verificationState(...), preparedBy, today }
  * @returns {PDFKit.PDFDocument} stream – pipe it to the response
  */
-export function buildAuditReportPdf({ project: p, phases = [], findings = [], reviews = [], history = [], finance, verification, preparedBy, signatories, signing, today = new Date() }) {
+export function buildAuditReportPdf({ project: p, phases = [], findings = [], reviews = [], history = [], finance, verification, preparedBy, signing, today = new Date() }) {
   const r = newReport(
     {
       title: p.name,
@@ -468,5 +466,5 @@ export function buildAuditReportPdf({ project: p, phases = [], findings = [], re
     { emptyText: 'No flag history yet.' },
   );
 
-  return finish(r, { preparedBy, signatories, note: DISCLAIMER, signing });
+  return finish(r, { preparedBy, note: DISCLAIMER, signing });
 }

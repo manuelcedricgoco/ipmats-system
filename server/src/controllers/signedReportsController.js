@@ -1,10 +1,12 @@
 /**
  * Wet-signed reports (migration 050). Signatures are handwritten, not digital:
  *   POST   /reports/signings                          DPWH Personnel: "Download for signing" { report_type, project_id?, filters? }
+ *                                                     (report_type 'moa': generate the project's Memorandum of Agreement, 052)
  *                                                     → the report with a ref no. (RPT-2026-000123), stored as the original
  *   GET    /reports/signings                          staff: every signing with its scans (?status, report_type, project_id)
  *   GET    /reports/signings/:id/original.pdf         staff: the stored original PDF
- *   POST   /reports/signings/:id/copies               the Personnel who made it: upload the signed scan (multipart "file")
+ *   POST   /reports/signings/:id/copies               the Personnel who made it: upload the signed copy (multipart "file",
+ *                                                     or 1–10 "pages" photos combined into one PDF, 052)
  *   DELETE /reports/signed-copies/:copyId             the uploader: withdraw a scan that is still submitted
  *   POST   /reports/signed-copies/:copyId/accept      the Auditor
  *   POST   /reports/signed-copies/:copyId/return      the Auditor, { note } (5–500 characters)
@@ -15,11 +17,13 @@ import { randomUUID } from 'node:crypto';
 import { adminClient } from '../config/supabase.js';
 import { logActivity } from '../services/activityLog.js';
 import { detectDocumentFormat } from '../services/imageFormat.js';
+import { photosToPdf } from '../services/photosToPdf.js';
 import { fillMissingNames } from '../services/profileNames.js';
 import {
   REPORT_LABELS,
   SIGNED_BUCKET,
   SIGNED_FILE_MESSAGE,
+  assertCanCreateMoa,
   assertCanCreateSigning,
   assertCanReviewCopy,
   assertCanUploadCopy,
@@ -110,11 +114,20 @@ async function signingView(id, user) {
   return view;
 }
 
+/** The status of each MOA of a project (all but `exceptId`), for the one-MOA-at-a-time rule (052). */
+async function moaStatuses(projectId, exceptId = null) {
+  const moas = unwrap(await adminClient.from('report_signings').select(SIGNING_COLS).eq('project_id', projectId).eq('report_type', 'moa')).filter((m) => m.id !== exceptId);
+  const copies = await loadCopies(adminClient, moas.map((m) => m.id));
+  return moas.map((m) => ({ status: signingStatus(copies.filter((c) => c.signing_id === m.id)) }));
+}
+
 export async function createSigning(req, res) {
   assertCanCreateSigning(req.user);
   const { report_type: type, project_id: projectId = null, filters = {} } = req.body;
   // read as the caller first: an unknown project is 404 before anything is saved
   const report = await loadReport(req, type, { query: filters, projectId });
+  // a new MOA only while none of the project's MOAs is waiting for the Auditor or accepted
+  if (type === 'moa') assertCanCreateMoa(await moaStatuses(projectId));
   const id = randomUUID();
   const originalPath = `${id}/original.pdf`;
   const row = unwrap(
@@ -168,20 +181,26 @@ export async function downloadOriginal(req, res) {
 export async function uploadCopy(req, res) {
   const signing = await loadSigning(adminClient, req.params.id);
   assertCanUploadCopy({ user: req.user, signing, copies: await loadCopies(adminClient, [signing.id]) });
-  const format = req.file && detectDocumentFormat(req.file.buffer);
+  // two MOAs generated before any upload: only one of a project's MOAs may wait for the Auditor or be accepted
+  if (signing.report_type === 'moa') assertCanCreateMoa(await moaStatuses(signing.project_id, signing.id));
+  // page photos from the camera become one PDF; a scan is stored as it is
+  const upload = req.pages
+    ? { buffer: await photosToPdf(req.pages.map((p) => p.buffer)), originalname: `${signing.ref_no}-photos.pdf` }
+    : req.file;
+  const format = upload && detectDocumentFormat(upload.buffer);
   if (!format) throw badRequest(SIGNED_FILE_MESSAGE, [{ field: 'file', message: SIGNED_FILE_MESSAGE }]);
 
   const storagePath = `${signing.id}/${randomUUID()}.${format.ext}`;
-  const up = await adminClient.storage.from(SIGNED_BUCKET).upload(storagePath, req.file.buffer, { contentType: format.mime, upsert: false });
+  const up = await adminClient.storage.from(SIGNED_BUCKET).upload(storagePath, upload.buffer, { contentType: format.mime, upsert: false });
   if (up.error) throw Object.assign(new Error('Storage upload failed'), { cause: up.error });
   const insert = await adminClient
     .from('report_signed_copies')
     .insert({
       signing_id: signing.id,
       storage_path: storagePath,
-      file_name: String(req.file.originalname || `signed.${format.ext}`).slice(0, 200) || `signed.${format.ext}`,
+      file_name: String(upload.originalname || `signed.${format.ext}`).slice(0, 200) || `signed.${format.ext}`,
       mime_type: format.mime,
-      size_bytes: req.file.size,
+      size_bytes: upload.buffer.length,
       uploaded_by: req.user.id,
     })
     .select(COPY_COLS)

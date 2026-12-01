@@ -9,6 +9,7 @@
  * history, flags, slippage and PDF reports keep working. A phase at 100% is locked here and by the
  * triggers of 048. Rules: services/checklist.js.
  */
+import { manilaDate } from '../services/citizenReports.js';
 import { adminClient } from '../config/supabase.js';
 import { logActivity, projectCode } from '../services/activityLog.js';
 import { checkChecklistSave, checkTick, checkUntick, isPhaseComplete, PHASE_LOCK_MESSAGE, tickPatch, untickPatch } from '../services/checklist.js';
@@ -21,7 +22,7 @@ import { assertValid } from '../services/validationRules.js';
 import { conflict, notFound, unwrap } from '../utils/httpError.js';
 import { PHOTO_BUCKET, loadPhases, loadProject, photoFormats, saveProgressReport } from './phasesController.js';
 
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const todayIso = () => manilaDate(); // the Philippine day
 
 async function lastReportDate(projectId) {
   const rows = unwrap(await adminClient.from('progress_updates').select('report_date').eq('project_id', projectId).order('report_date', { ascending: false }).limit(1));

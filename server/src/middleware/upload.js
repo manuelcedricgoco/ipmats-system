@@ -72,12 +72,40 @@ export function uploadReceipt(req, res, next) {
   });
 }
 
-/** Wet-signed report scan (050): one PDF / JPEG / PNG / WebP up to 15 MB (field "file"), the limits of the signed-reports bucket. */
-const signedCopyFile = make(SIGNED_COPY_MAX_BYTES, ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'], 'file', SIGNED_FILE_MESSAGE);
+/**
+ * Wet-signed copy (050, 052): either one PDF / JPEG / PNG / WebP up to 15 MB (field "file", a scan), or 1–10
+ * page photos taken with the camera (field "pages", JPEG / PNG / WebP up to 15 MB each), which the controller
+ * combines into one PDF. Sets req.file (the scan) or req.pages (the photos, in order).
+ */
+export const SIGNED_PAGES_MAX = 10;
+export const SIGNED_BOTH_MESSAGE = 'Send either one file or the page photos, not both.';
+export const SIGNED_PAGES_MESSAGE = `Attach at most ${SIGNED_PAGES_MAX} page photos.`;
+const SIGNED_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
+const signedCopyParts = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: SIGNED_COPY_MAX_BYTES, files: SIGNED_PAGES_MAX + 1 },
+  fileFilter: (_req, file, cb) => {
+    const types = file.fieldname === 'pages' ? SIGNED_TYPES.slice(1) : SIGNED_TYPES;
+    if (!types.includes(file.mimetype)) return cb(badRequest(SIGNED_FILE_MESSAGE, [{ field: file.fieldname, message: SIGNED_FILE_MESSAGE }]));
+    return cb(null, true);
+  },
+}).fields([
+  { name: 'file', maxCount: 1 },
+  { name: 'pages', maxCount: SIGNED_PAGES_MAX },
+]);
 export function uploadSignedCopy(req, res, next) {
-  signedCopyFile(req, res, (err) => {
-    if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') return next(new HttpError(400, SIGNED_SIZE_MESSAGE, [{ field: 'file', message: SIGNED_SIZE_MESSAGE }]));
-    return next(err);
+  signedCopyParts(req, res, (err) => {
+    if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') return next(new HttpError(400, SIGNED_SIZE_MESSAGE, [{ field: err.field || 'file', message: SIGNED_SIZE_MESSAGE }]));
+    if (err instanceof multer.MulterError && (err.code === 'LIMIT_UNEXPECTED_FILE' || err.code === 'LIMIT_FILE_COUNT')) {
+      return next(err.field === 'pages' || err.code === 'LIMIT_FILE_COUNT' ? badRequest(SIGNED_PAGES_MESSAGE, [{ field: 'pages', message: SIGNED_PAGES_MESSAGE }]) : badRequest(SIGNED_FILE_MESSAGE));
+    }
+    if (err) return next(err);
+    const file = req.files?.file?.[0] ?? null;
+    const pages = req.files?.pages ?? [];
+    if (file && pages.length) return next(badRequest(SIGNED_BOTH_MESSAGE, [{ field: 'pages', message: SIGNED_BOTH_MESSAGE }]));
+    req.file = file ?? undefined;
+    req.pages = pages.length ? pages : undefined;
+    return next();
   });
 }
 

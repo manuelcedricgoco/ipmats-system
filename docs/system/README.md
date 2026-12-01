@@ -15,11 +15,17 @@ migrations 023–025).
 | [features.md](features.md) | Every feature, page by page (public portal, staff portal and PACC portal): why it exists, who uses it, what it touches; plus what is not finished |
 | [database.md](database.md) | Entity-relationship diagram, every table and column, keys, enums, Row Level Security, storage buckets and the migration history |
 | [roles-and-permissions.md](roles-and-permissions.md) | The roles, a permission matrix, registration and approval, and where each rule is enforced |
-| [workflows.md](workflows.md) | Diagrams of the main flows: registration, project lifecycle, progress reporting, flags and audit, public browsing, reports |
+| [system-flow.md](system-flow.md) | **Start here for the flow.** The whole system end to end as of 1 Dec 2026: people and portals, accounts, project lifecycle, the DPWH–Contractor MOA, progress, photos, finance, completion, flags, reports and wet-signed copies (file or camera photos), public portal, PACC, administration, and every status |
+| [workflows.md](workflows.md) | Older diagrams of the main flows (registration, project lifecycle, progress reporting, flags and audit, public browsing, reports); system-flow.md is current where they differ |
+| [review-2026-12-01.md](review-2026-12-01.md) | The full system inspection of 1 Dec 2026: the bugs found and fixed, and the known limits |
 | [tech-stack.md](tech-stack.md) | Libraries and services with their versions and reasons, map and imagery licences, and an architecture diagram |
 
-Suggested reading order for a first-time reader or a panelist: this page → features → roles and permissions →
-workflows → database → tech stack.
+Suggested reading order for a first-time reader or a panelist: this page → system flow → features → roles and
+permissions → database → tech stack.
+
+**Signatures are handwritten (wet signatures).** There are no e-signatures or typed signatory names (052). Documents that
+need signatures (the PDF reports and the project MOA) are printed, signed by hand, uploaded as a scan or camera photos,
+and accepted or returned by the Auditor.
 
 How to install and run the system is in the root [README.md](../../README.md).
 

@@ -76,11 +76,10 @@ describe('API guards (Weeks 1–3)', () => {
   });
   it('Gap fixes: activity logs, settings, documents, assignments and publishing all require sign-in', async () => {
     const id = '9f343767-8d98-5863-903c-3bc97288d015';
-    for (const path of ['/api/activity', '/api/settings/flag-rules', '/api/settings/report-signatories', `/api/projects/${id}/documents`, '/api/findings/assigned', '/api/audit/assignees']) {
+    for (const path of ['/api/activity', '/api/settings/flag-rules', `/api/projects/${id}/documents`, '/api/findings/assigned', '/api/audit/assignees']) {
       assert.equal((await request(app).get(path)).status, 401, path);
     }
     assert.equal((await request(app).put('/api/settings/flag-rules').send({})).status, 401);
-    assert.equal((await request(app).put('/api/settings/report-signatories').send({})).status, 401);
     assert.equal((await request(app).post(`/api/projects/${id}/documents`)).status, 401);
     assert.equal((await request(app).delete(`/api/projects/${id}/documents/${id}`)).status, 401);
     assert.equal((await request(app).patch(`/api/projects/${id}/images/${id}/public`).send({ is_public: true })).status, 401);

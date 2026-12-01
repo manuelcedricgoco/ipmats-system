@@ -1,4 +1,4 @@
-// Visual PDF reports: the report endpoints and the report-signatories setting end to end, with an
+// Visual PDF reports: the report endpoints end to end (the report-signatories setting was retired, 052), with an
 // in-memory stand-in for the database clients (no database). CSV and Excel exports are gone.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -6,7 +6,6 @@ import { before, beforeEach, describe, it } from 'node:test';
 import express from 'express';
 import request from 'supertest';
 import { plannedPhaseProgress } from '../services/completion.js';
-import { normalizeSignatories } from '../services/settings.js';
 
 const P1 = '11111111-0000-4000-8000-000000000001';
 const P2 = '22222222-0000-4000-8000-000000000002';
@@ -116,60 +115,10 @@ const binary = (res, cb) => {
   res.on('end', () => cb(null, Buffer.concat(parts)));
 };
 const get = (who, url) => request(app).get(`/api${url}`).set('x-as', who).buffer(true).parse(binary);
-const put = (who, body) => request(app).put('/api/settings/report-signatories').set('x-as', who).send(body);
-const SIGNERS = { checked_by: { name: 'Engr. Ramon Cruz', title: 'Chief, Construction Section' }, approved_by: { name: '', title: 'District Engineer' } };
-
-describe('Report signatories setting', () => {
-  it('reads empty names and titles when the setting has never been saved', async () => {
-    const res = await request(app).get('/api/settings/report-signatories').set('x-as', 'auditor');
-    assert.equal(res.status, 200);
-    assert.deepEqual(res.body.data.signatories, { checked_by: { name: '', title: '' }, approved_by: { name: '', title: '' } });
-    assert.equal(res.body.data.updated_at, null);
-  });
-
-  it('only the Admin can change them; staff can read them; PACC and contractors cannot', async () => {
-    for (const who of ['auditor', 'personnel', 'pacc', 'contractor']) assert.equal((await put(who, SIGNERS)).status, 403, who);
-    assert.equal((await request(app).put('/api/settings/report-signatories').send(SIGNERS)).status, 401);
-    for (const who of ['pacc', 'contractor']) assert.equal((await request(app).get('/api/settings/report-signatories').set('x-as', who)).status, 403, who);
-    assert.equal(store.system_settings.length, 0);
-  });
-
-  it('the Admin saves them (upsert by key), it is logged, and staff read them back', async () => {
-    const res = await put('admin', { checked_by: { name: '  Engr.  Ramon Cruz ', title: 'Chief, Construction Section' }, approved_by: { title: 'District Engineer' } });
-    assert.equal(res.status, 200, JSON.stringify(res.body));
-    assert.deepEqual(res.body.data.signatories, SIGNERS);
-    assert.equal(store.system_settings.length, 1);
-    assert.equal(store.system_settings[0].key, 'report_signatories');
-    assert.equal(store.system_settings[0].updated_by, 'adm-id');
-    assert.equal((await put('admin', SIGNERS)).status, 200);
-    assert.equal(store.system_settings.length, 1, 'saved again in the same row');
-    const logs = store.activity_logs.filter((l) => l.action === 'settings.report_signatories');
-    assert.equal(logs.length, 2);
-    assert.match(logs[0].summary, /Checked by: blank → Engr\. Ramon Cruz, Chief, Construction Section/);
-    assert.match(logs[1].summary, /without changes/);
-    const read = await request(app).get('/api/settings/report-signatories').set('x-as', 'personnel');
-    assert.deepEqual(read.body.data.signatories, SIGNERS);
-    assert.equal(read.body.data.updated_by_name, 'Al Admin');
-  });
-
-  it('refuses names and titles longer than 120 characters, and a missing signatory', async () => {
-    const long = 'x'.repeat(121);
-    for (const body of [
-      { ...SIGNERS, checked_by: { name: long, title: '' } },
-      { ...SIGNERS, approved_by: { name: 'A', title: long } },
-      { checked_by: SIGNERS.checked_by },
-      { ...SIGNERS, checked_by: { name: 5, title: '' } },
-    ]) {
-      const res = await put('admin', body);
-      assert.equal(res.status, 400, JSON.stringify(body));
-    }
-    assert.equal((await put('admin', { ...SIGNERS, checked_by: { name: 'x'.repeat(120), title: '' } })).status, 200);
-    assert.equal(store.system_settings.length, 1);
-  });
-
-  it('normalizes any stored value', () => {
-    assert.deepEqual(normalizeSignatories(null), { checked_by: { name: '', title: '' }, approved_by: { name: '', title: '' } });
-    assert.deepEqual(normalizeSignatories({ checked_by: { name: 7 }, approved_by: { title: '  Head  ' } }), { checked_by: { name: '', title: '' }, approved_by: { name: '', title: 'Head' } });
+describe('Report signatories setting (retired, 052)', () => {
+  it('is gone: the PDFs print blank Checked by / Approved by lines signed by hand', async () => {
+    assert.equal((await request(app).get('/api/settings/report-signatories').set('x-as', 'auditor')).status, 404);
+    assert.equal((await request(app).put('/api/settings/report-signatories').set('x-as', 'admin').send({})).status, 404);
   });
 });
 
@@ -181,13 +130,12 @@ describe('PDF report endpoints', () => {
     assert.equal(res.body.subarray(0, 4).toString(), '%PDF');
   };
 
-  it('every staff role downloads the three PDFs, with and without signatories set', async () => {
+  it('every staff role downloads the three PDFs, with and without filters', async () => {
     for (const who of ['auditor', 'personnel', 'admin']) {
       isPdf(await get(who, '/reports/flagged.pdf'));
       isPdf(await get(who, '/reports/financial.pdf'));
       isPdf(await get(who, `/reports/projects/${P1}/audit.pdf`));
     }
-    await put('admin', SIGNERS);
     isPdf(await get('auditor', '/reports/flagged.pdf?flag=all'));
     isPdf(await get('auditor', '/reports/financial.pdf?status=ongoing'));
     isPdf(await get('auditor', `/reports/projects/${P2}/audit.pdf`));
