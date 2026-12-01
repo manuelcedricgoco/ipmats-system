@@ -63,7 +63,7 @@ export default function ReportsPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Reports" title="Downloadable reports" description="PDF reports with charts: flagged projects, the financial report and the audit report of one project. Every report ends with a Prepared by / Checked by / Approved by signature block (the names under Checked by and Approved by are set by the Administrator in System Settings)." />
+      <PageHeader eyebrow="Reports" title="Downloadable reports" description="PDF reports with charts: flagged projects, the financial report and the audit report of one project. Every report ends with a Prepared by / Checked by / Approved by block with blank lines that are signed and named by hand." />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card className="lg:col-span-2">
           <CardHeader title="Flagged projects report (PDF)" description="Every matching project with its flag, the reasons, the auditor's decision and the audit findings." />
