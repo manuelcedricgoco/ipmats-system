@@ -20,6 +20,7 @@ import {
   completesPhase,
 } from '../../lib/checklist.js';
 import { date, todayIso } from '../../lib/format.js';
+import { ViewerLink } from '../../context/ImageViewerContext.jsx';
 
 /** The phase's progress line: points done of its weight, a bar, and the lock pill once complete. */
 export function PhaseProgress({ phase }) {
@@ -78,10 +79,10 @@ export default function PhaseChecklist({ project, phase, canEdit = false, canRep
               {item.note && <p className="mt-1 text-xs text-slate-600">{item.note}</p>}
               {item.photos?.some((p) => p.url) && (
                 <div className="mt-2 flex flex-wrap gap-2">
-                  {item.photos.filter((p) => p.url).map((p) => (
-                    <a key={p.id} href={p.url} target="_blank" rel="noopener noreferrer">
-                      <img src={p.url} alt={`Proof of: ${item.description}`} className="h-16 w-24 rounded-md object-cover ring-1 ring-slate-200" />
-                    </a>
+                  {item.photos.filter((p) => p.url).map((p, i, list) => (
+                    <ViewerLink key={p.id} images={list.map((x) => ({ url: x.url, alt: `Proof of: ${item.description}`, caption: item.description }))} index={i} title="View photo">
+                      <img src={p.url} alt={`Proof of: ${item.description}`} className="h-16 w-24 rounded-md object-cover ring-1 ring-slate-200 transition hover:ring-brand-400" />
+                    </ViewerLink>
                   ))}
                 </div>
               )}

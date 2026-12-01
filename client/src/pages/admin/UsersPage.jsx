@@ -20,6 +20,7 @@ import { notifyAccessRequestsChanged } from '../../lib/accessRequestEvents.js';
 import { ROLE_LABELS } from '../../lib/constants.js';
 import { ASSIGNABLE_ROLES, userAccountPayload } from '../../lib/permissions.js';
 import { date, dateTime } from '../../lib/format.js';
+import { ViewerLink } from '../../context/ImageViewerContext.jsx';
 
 const USER_ROLE_TABS = [
   { role: 'dpwh_personnel', label: 'Personnel' },
@@ -127,10 +128,10 @@ export default function UsersPage() {
                       {['dpwh_personnel', 'auditor', 'pacc'].includes(u.requested_role) && (
                         <>
                         {u.verification_document_url ? (
-                          <a href={u.verification_document_url} target="_blank" rel="noreferrer" referrerPolicy="no-referrer" className="mt-2 inline-flex flex-col gap-1 font-semibold text-brand-700 hover:underline">
+                          <ViewerLink images={[{ url: u.verification_document_url, alt: `${u.full_name || u.email} government ID`, caption: `Government ID of ${u.full_name || u.email}` }]} referrerPolicy="no-referrer" className="mt-2 inline-flex flex-col gap-1 font-semibold text-brand-700 hover:underline">
                             <img src={u.verification_document_url} alt={`${u.full_name || u.email} government ID`} className="h-16 w-24 rounded border border-slate-200 bg-slate-50 object-cover object-center" loading="lazy" />
                             View submitted ID{u.verification_document_uploaded_at ? ` · ${dateTime(u.verification_document_uploaded_at)}` : ''}
-                          </a>
+                          </ViewerLink>
                         ) : <span className="mt-1 block font-medium text-amber-700">ID not uploaded</span>}
                         <span className="mt-2 block text-slate-500">A Gemini ID name check is available when reviewing this request.</span>
                         </>
@@ -505,10 +506,10 @@ function IdentityDocumentReview({ user, onScreened }) {
   return (
     <div className="mt-3 rounded-md border border-slate-200 bg-white p-3 text-xs">
       {user.verification_document_url ? (
-        <a href={user.verification_document_url} target="_blank" rel="noreferrer" referrerPolicy="no-referrer" className="inline-block">
+        <ViewerLink images={[{ url: user.verification_document_url, alt: `${user.full_name || user.email} government ID`, caption: `Government ID of ${user.full_name || user.email}` }]} referrerPolicy="no-referrer" className="inline-block">
           <img src={user.verification_document_url} alt={`${user.full_name || user.email} government ID`} className="max-h-72 max-w-full rounded-md border border-slate-300 bg-slate-50 object-contain" />
-          <span className="mt-1 block font-semibold text-brand-700">Open full-size ID image</span>
-        </a>
+          <span className="mt-1 block font-semibold text-brand-700">View full-size ID image</span>
+        </ViewerLink>
       ) : <p className="font-semibold text-amber-700">No ID image submitted. Approval is blocked until it is uploaded.</p>}
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
         <p className="font-semibold text-slate-800">Gemini ID name check</p>

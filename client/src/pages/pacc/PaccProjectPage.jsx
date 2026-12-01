@@ -17,6 +17,7 @@ import { api } from '../../lib/api.js';
 import { ACTION_STATUS, AUDIT_STATUS, PROJECT_TYPES, REVIEW_STATUS, SEVERITY_META } from '../../lib/constants.js';
 import { date, dateTime, number, pct, peso, titleCase } from '../../lib/format.js';
 import { CASE_STATUS_META, REPORT_CATEGORY_LABELS, REPORT_OUTCOME_LABELS, REPORT_STATUS_LABELS, isClosedCaseStatus } from '../../lib/pacc.js';
+import { ViewerLink } from '../../context/ImageViewerContext.jsx';
 
 const REPORT_STATUS_CLS = { received: 'bg-brand-50 text-brand-800', under_review: 'bg-amber-50 text-amber-800', closed: 'bg-slate-100 text-slate-700' };
 
@@ -280,9 +281,13 @@ function ReportItem({ report: r, caseOf, onClose }) {
           {r.files.map((f, i) =>
             f.url ? (
               <li key={f.id}>
-                <a href={f.url} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-lg ring-1 ring-slate-200 transition hover:ring-brand-400">
+                <ViewerLink
+                  images={r.files.filter((x) => x.url).map((x) => ({ url: x.url, alt: 'Proof photo' }))}
+                  index={r.files.filter((x) => x.url).findIndex((x) => x.id === f.id)}
+                  className="block overflow-hidden rounded-lg ring-1 ring-slate-200 transition hover:ring-brand-400"
+                >
                   <img src={f.url} alt={`Proof photo ${i + 1}`} loading="lazy" referrerPolicy="no-referrer" className="h-24 w-32 object-cover" />
-                </a>
+                </ViewerLink>
               </li>
             ) : (
               <li key={f.id} className="grid h-24 w-32 place-items-center rounded-lg bg-slate-100 text-center text-xs text-slate-500 ring-1 ring-slate-200">

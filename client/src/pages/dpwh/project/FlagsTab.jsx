@@ -18,6 +18,8 @@ import { useApi } from '../../../hooks/useApi.js';
 import { api } from '../../../lib/api.js';
 import { ACTION_STATUS, AUDIT_STATUS, REVIEW_STATUS, SEVERITY_META } from '../../../lib/constants.js';
 import { date, dateTime, titleCase } from '../../../lib/format.js';
+import { ViewerLink } from '../../../context/ImageViewerContext.jsx';
+import { isImageFile } from '../../../lib/imageViewer.js';
 
 /**
  * WEEK 3 — Flag status and reasons on the project page (Tracy Ann Milaflores),
@@ -145,9 +147,9 @@ export default function FlagsTab() {
                 </p>
                 <p className="mt-1 text-slate-700">{r.reason}</p>
                 {r.evidence_url && (
-                  <a href={r.evidence_url} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-brand-700 hover:underline">
+                  <ViewerLink images={[{ url: r.evidence_url, alt: 'Flag review evidence' }]} enabled={isImageFile({ url: r.evidence_url })} className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-brand-700 hover:underline">
                     <FileText className="h-3.5 w-3.5" aria-hidden /> View evidence
-                  </a>
+                  </ViewerLink>
                 )}
               </li>
             ))}
@@ -192,7 +194,7 @@ export default function FlagsTab() {
                   {f.phase_name ? `${f.phase_name} · ` : ''}by {f.auditor_name || 'Auditor'} · {date(f.created_at)}{f.due_date ? ` · due ${date(f.due_date)}` : ''}
                   {f.assigned_to_name && <> · assigned to <strong className="font-semibold text-slate-700">{f.assigned_to_name}</strong></>}
                   {f.action_updated_at && <> · action updated {date(f.action_updated_at)}</>}
-                  {f.evidence_url && <> · <a href={f.evidence_url} target="_blank" rel="noreferrer" className="font-semibold text-brand-700 hover:underline">evidence</a></>}
+                  {f.evidence_url && <> · <ViewerLink images={[{ url: f.evidence_url, alt: 'Finding evidence', caption: f.title }]} enabled={isImageFile({ url: f.evidence_url })} className="font-semibold text-brand-700 hover:underline">evidence</ViewerLink></>}
                 </p>
               </li>
             ))}
