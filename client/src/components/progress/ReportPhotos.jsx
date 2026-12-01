@@ -1,17 +1,24 @@
 import { ImageOff } from 'lucide-react';
 import { pointsText } from '../../lib/progress.js';
+import { ViewerLink } from '../../context/ImageViewerContext.jsx';
 
-/** Photos of a progress report: signed links that open the photo in a new tab. */
+/** Photos of a progress report: open in the in-page image viewer (Ctrl / middle click: a new tab). */
 export default function ReportPhotos({ photos = [], className = '', label = 'Reference photos' }) {
   if (!photos.length) return null;
+  const withUrl = photos.map((p, i) => ({ ...p, n: i + 1 })).filter((p) => p.url);
   return (
     <ul className={`flex flex-wrap gap-2 ${className}`} aria-label={label}>
       {photos.map((ph, i) =>
         ph.url ? (
           <li key={ph.id}>
-            <a href={ph.url} target="_blank" rel="noopener noreferrer" className="block overflow-hidden rounded-lg ring-1 ring-slate-200 transition hover:ring-brand-400" title="Open the photo in a new tab">
+            <ViewerLink
+              images={withUrl.map((x) => ({ url: x.url, alt: `${label} ${x.n}` }))}
+              index={withUrl.findIndex((x) => x.id === ph.id)}
+              className="block overflow-hidden rounded-lg ring-1 ring-slate-200 transition hover:ring-brand-400"
+              title="View photo"
+            >
               <img src={ph.url} alt={`${label} ${i + 1}`} loading="lazy" referrerPolicy="no-referrer" className="h-20 w-28 object-cover" />
-            </a>
+            </ViewerLink>
           </li>
         ) : (
           <li key={ph.id} className="grid h-20 w-28 place-items-center rounded-lg bg-slate-100 text-center text-xs text-slate-500 ring-1 ring-slate-200">

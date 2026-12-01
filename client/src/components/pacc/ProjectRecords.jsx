@@ -8,6 +8,7 @@ import { acceptsReceipts } from '../../lib/liquidation.js';
 import { RECORD_TYPE_CLS, RECORD_TYPES } from '../../lib/constants.js';
 import { date, dateTime, pct, peso } from '../../lib/format.js';
 import { pointsText } from '../../lib/progress.js';
+import { ViewerLink } from '../../context/ImageViewerContext.jsx';
 
 const TH = 'px-4 py-2.5';
 const sizeText = (b) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
@@ -154,9 +155,13 @@ export default function ProjectRecords({ project: p, phases, progress, finance, 
             {images.map((img) => (
               <li key={img.id} className="text-xs text-slate-600">
                 {img.url ? (
-                  <a href={img.url} target="_blank" rel="noopener noreferrer" className="block overflow-hidden rounded-lg ring-1 ring-slate-200 transition hover:ring-brand-400">
+                  <ViewerLink
+                    images={images.filter((x) => x.url).map((x) => ({ url: x.url, alt: x.caption || `360° photo of ${date(x.inspection_date)}`, caption: x.caption || `Inspection ${date(x.inspection_date)}` }))}
+                    index={images.filter((x) => x.url).findIndex((x) => x.id === img.id)}
+                    className="block overflow-hidden rounded-lg ring-1 ring-slate-200 transition hover:ring-brand-400"
+                  >
                     <img src={img.url} alt={img.caption || `360° photo of ${date(img.inspection_date)}`} loading="lazy" referrerPolicy="no-referrer" className="aspect-[2/1] w-full object-cover" />
-                  </a>
+                  </ViewerLink>
                 ) : (
                   <span className="grid aspect-[2/1] place-items-center rounded-lg bg-slate-100 text-center text-slate-500 ring-1 ring-slate-200">
                     <span><ImageOff className="mx-auto mb-1 h-4 w-4" aria-hidden />Photo unavailable</span>

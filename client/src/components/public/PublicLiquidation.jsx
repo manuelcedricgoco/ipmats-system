@@ -3,6 +3,8 @@ import { Skeleton } from '../common/Feedback.jsx';
 import { useApi } from '../../hooks/useApi.js';
 import { date, pct, pesoWhole } from '../../lib/format.js';
 import { PUBLIC_RECEIPT_TYPES, isPdf, liquidationNote } from '../../lib/liquidation.js';
+import { ViewerLink } from '../../context/ImageViewerContext.jsx';
+import { isImageFile } from '../../lib/imageViewer.js';
 
 /**
  * PUBLIC PORTAL — finance liquidation (031): how much of the money released for the project is backed by receipts
@@ -53,9 +55,13 @@ export function PublicLiquidationView({ data }) {
                   {r.description && <p className="break-words text-xs text-slate-600">{r.description}</p>}
                 </div>
                 {r.url && (
-                  <a href={r.url} target="_blank" rel="noopener noreferrer" className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-brand-700 hover:underline">
-                    Open<ExternalLink className="h-3 w-3" aria-hidden /><span className="sr-only"> receipt (new tab)</span>
-                  </a>
+                  <ViewerLink
+                    images={[{ url: r.url, alt: 'Receipt', caption: r.description || undefined }]}
+                    enabled={isImageFile({ mime: r.mime_type, url: r.url })}
+                    className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-brand-700 hover:underline"
+                  >
+                    Open<ExternalLink className="h-3 w-3" aria-hidden /><span className="sr-only"> receipt</span>
+                  </ViewerLink>
                 )}
               </li>
             );

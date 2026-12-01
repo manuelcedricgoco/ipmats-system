@@ -12,6 +12,8 @@ import { useApi } from '../../hooks/useApi.js';
 import { api } from '../../lib/api.js';
 import { dateTime } from '../../lib/format.js';
 import { SIGNED_TYPE_OPTIONS, SIGNING_STATUS_OPTIONS, signingStatusMeta } from '../../lib/signedReports.js';
+import { ViewerLink } from '../../context/ImageViewerContext.jsx';
+import { isImageFile } from '../../lib/imageViewer.js';
 
 const linkCls = 'inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-semibold text-brand-700 ring-1 ring-inset ring-slate-300 hover:bg-slate-50';
 
@@ -24,9 +26,9 @@ function ScanLine({ c, ref_no: refNo }) {
         <span>Uploaded by {c.uploaded_by_name || '—'} · {dateTime(c.created_at)}</span>
         {c.status === 'accepted' && <span>· Accepted{c.reviewed_by_name ? ` by ${c.reviewed_by_name}` : ''} {dateTime(c.reviewed_at)}</span>}
         {c.url ? (
-          <a href={c.url} target="_blank" rel="noopener noreferrer" className="font-semibold text-brand-700 hover:underline">
-            Signed scan<span className="sr-only"> of {refNo} (new tab)</span>
-          </a>
+          <ViewerLink images={[{ url: c.url, alt: `Signed copy of ${refNo}`, caption: `Signed copy of ${refNo}` }]} enabled={isImageFile({ mime: c.mime_type, url: c.url })} className="font-semibold text-brand-700 hover:underline">
+            Signed scan<span className="sr-only"> of {refNo}</span>
+          </ViewerLink>
         ) : (
           <span className="text-slate-400">File not available</span>
         )}
@@ -78,9 +80,9 @@ export function SignedCopyList({ signings = [], readOnly = false, onUpload, onAc
                 <Download className="h-3.5 w-3.5" aria-hidden /> Original PDF<span className="sr-only"> of {s.ref_no}</span>
               </button>
               {latest?.url && (
-                <a href={latest.url} target="_blank" rel="noopener noreferrer" className={linkCls}>
-                  <ExternalLink className="h-3.5 w-3.5" aria-hidden /> Open scan<span className="sr-only"> of {s.ref_no} (new tab)</span>
-                </a>
+                <ViewerLink images={[{ url: latest.url, alt: `Signed copy of ${s.ref_no}`, caption: `Signed copy of ${s.ref_no}` }]} enabled={isImageFile({ mime: latest.mime_type, url: latest.url })} className={linkCls}>
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden /> Open scan<span className="sr-only"> of {s.ref_no}</span>
+                </ViewerLink>
               )}
               {!readOnly && s.can_upload && (
                 <Button size="sm" icon={Upload} disabled={busy} onClick={() => onUpload?.(s)}>{s.report_type === 'moa' ? 'Upload signed copy' : 'Upload signed scan'}</Button>

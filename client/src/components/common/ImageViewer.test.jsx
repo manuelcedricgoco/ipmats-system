@@ -20,3 +20,13 @@ describe('ImageViewerPanel', () => {
     expect(html.match(/data-thumb/g)).toHaveLength(3);
   });
 });
+
+describe('photo links', () => {
+  it('stay real links to the file (Ctrl / middle click still open a tab)', async () => {
+    const { default: ReportPhotos } = await import('../progress/ReportPhotos.jsx');
+    const html = renderToStaticMarkup(<ReportPhotos photos={[{ id: 'a', url: 'https://x/a.jpg' }, { id: 'b', url: null }, { id: 'c', url: 'https://x/c.jpg' }]} />);
+    expect(html).toContain('href="https://x/a.jpg"');
+    expect(html).toContain('href="https://x/c.jpg"');
+    expect(html).toContain('Photo unavailable');
+  });
+});

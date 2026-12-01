@@ -16,6 +16,8 @@ import { useReference } from '../../hooks/useReference.js';
 import { api } from '../../lib/api.js';
 import { ACTION_STATUS, AUDIT_STATUS, FLAG_META, REVIEW_STATUS, SEVERITY_META } from '../../lib/constants.js';
 import { date, pct } from '../../lib/format.js';
+import { ViewerLink } from '../../context/ImageViewerContext.jsx';
+import { isImageFile } from '../../lib/imageViewer.js';
 
 /**
  * WEEK 3 — Auditor panel (Jonalyn Pagilagan, front-end): review the flagged projects,
@@ -187,7 +189,7 @@ function Findings({ canAudit }) {
                     <td className="max-w-md px-4 py-3">
                       <p className="font-semibold text-slate-900">{f.title}</p>
                       <p className="text-xs text-slate-600">{f.description}</p>
-                      {f.evidence_url && <a href={f.evidence_url} target="_blank" rel="noreferrer" className="text-xs font-semibold text-brand-700 hover:underline">Evidence</a>}
+                      {f.evidence_url && <ViewerLink images={[{ url: f.evidence_url, alt: 'Finding evidence', caption: f.title }]} enabled={isImageFile({ url: f.evidence_url })} className="text-xs font-semibold text-brand-700 hover:underline">Evidence</ViewerLink>}
                     </td>
                     <td className="px-4 py-3"><Link to={`/app/projects/${f.project_id}/flags`} className="font-mono text-xs text-brand-700 hover:underline">{f.project_code}</Link><span className="block text-xs text-slate-500">{f.project_name}</span></td>
                     <td className="px-4 py-3"><Pill className={SEVERITY_META[f.severity].cls}>{SEVERITY_META[f.severity].label}</Pill></td>

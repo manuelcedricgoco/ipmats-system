@@ -11,6 +11,7 @@ import { useToast } from '../../context/ToastContext.jsx';
 import { useApi } from '../../hooks/useApi.js';
 import { api } from '../../lib/api.js';
 import { date, todayIso } from '../../lib/format.js';
+import { ViewerLink } from '../../context/ImageViewerContext.jsx';
 
 const quantity = (value) => Number(value).toLocaleString('en-PH', { maximumFractionDigits: 3 });
 const quantityLabel = (value, unit) => `${quantity(value)} ${unit}`;
@@ -201,10 +202,10 @@ export default function PhaseMaterialCards({ embedded = false, completePhaseIds 
                                 <td className="px-3 py-2">
                                   {entry.photos?.some((photo) => photo.url) ? (
                                     <div className="flex flex-wrap gap-1.5">
-                                      {entry.photos.filter((photo) => photo.url).map((photo) => (
-                                        <a key={photo.id} href={photo.url} target="_blank" rel="noopener noreferrer" aria-label="Open site photo">
+                                      {entry.photos.filter((photo) => photo.url).map((photo, i, list) => (
+                                        <ViewerLink key={photo.id} images={list.map((x) => ({ url: x.url, alt: 'Material installation site evidence', caption: entry.note || undefined }))} index={i} aria-label="View site photo">
                                           <img src={photo.url} alt="Material installation site evidence" className="h-10 w-10 rounded object-cover ring-1 ring-slate-200" />
-                                        </a>
+                                        </ViewerLink>
                                       ))}
                                     </div>
                                   ) : '—'}

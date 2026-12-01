@@ -46,3 +46,18 @@ export function viewerClick(viewer, images, index = 0) {
     viewer.open(images, index);
   };
 }
+
+/**
+ * A link to a photo that opens the in-page viewer (`images`, starting at `index`). It stays a real link to the
+ * file, so Ctrl / Cmd / middle click and "open in new tab" still work. `enabled={false}` (a PDF in a mixed list)
+ * keeps the plain new-tab link.
+ */
+export function ViewerLink({ images, index = 0, enabled = true, href, children, ...rest }) {
+  const viewer = useImageViewer();
+  const url = href ?? images?.[index]?.url;
+  return (
+    <a href={url} target="_blank" rel="noopener noreferrer" onClick={enabled ? viewerClick(viewer, images, index) : undefined} {...rest}>
+      {children}
+    </a>
+  );
+}

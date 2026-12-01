@@ -2,6 +2,8 @@ import { ExternalLink, FileText, Image as ImageIcon, RotateCcw, ShieldCheck, Tra
 import { Pill } from '../common/Badges.jsx';
 import { date, dateTime, peso, pct } from '../../lib/format.js';
 import { isPdf, liquidationNote, liquidationStatusMeta, receiptStatusMeta, receiptUploader } from '../../lib/liquidation.js';
+import { ViewerLink } from '../../context/ImageViewerContext.jsx';
+import { isImageFile } from '../../lib/imageViewer.js';
 
 /** Share of the money to liquidate that accepted receipts cover, as one bar. */
 export function LiquidationBar({ value, className = '' }) {
@@ -99,9 +101,9 @@ export function ReceiptList({ receipts = [], canReview = false, onAccept, onRetu
               </p>
               {r.description && <p className="mt-1 break-words text-slate-700">{r.description}</p>}
               {r.url && !isPdf(r.mime_type) && (
-                <a href={r.url} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block">
+                <ViewerLink images={[{ url: r.url, alt: 'Uploaded receipt image', caption: r.description || undefined }]} className="mt-2 inline-block" title="View receipt">
                   <img src={r.url} alt="Uploaded receipt image" className="max-h-48 max-w-full rounded-md border border-slate-200 object-contain" />
-                </a>
+                </ViewerLink>
               )}
               {r.items?.length > 0 && (
                 <div className="mt-2 rounded-md bg-slate-50 p-2.5">
@@ -145,9 +147,13 @@ export function ReceiptList({ receipts = [], canReview = false, onAccept, onRetu
             </div>
             <div className="flex shrink-0 flex-wrap items-center gap-1.5">
               {r.url ? (
-                <a href={r.url} target="_blank" rel="noopener noreferrer" className="inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-semibold text-brand-700 ring-1 ring-inset ring-slate-300 hover:bg-slate-50">
-                  <ExternalLink className="h-3.5 w-3.5" aria-hidden /> Open<span className="sr-only"> receipt of {peso(r.amount)} (new tab)</span>
-                </a>
+                <ViewerLink
+                  images={[{ url: r.url, alt: 'Uploaded receipt image', caption: r.description || undefined }]}
+                  enabled={isImageFile({ mime: r.mime_type, url: r.url })}
+                  className="inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-semibold text-brand-700 ring-1 ring-inset ring-slate-300 hover:bg-slate-50"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden /> Open<span className="sr-only"> receipt of {peso(r.amount)}</span>
+                </ViewerLink>
               ) : (
                 <span className="text-xs text-slate-400">File not available</span>
               )}
