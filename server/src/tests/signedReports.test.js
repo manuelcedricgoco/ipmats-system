@@ -141,3 +141,16 @@ describe('migration 050', () => {
     assert.match(code, /values \('signed-reports', 'signed-reports', false, 15728640, array\['application\/pdf', 'image\/jpeg', 'image\/png', 'image\/webp'\]\)/);
   });
 });
+
+describe('owner decision 2026-12-02: no self-review of a signed copy', async () => {
+  const { assertNotOwnCopy, canReviewCopy } = await import('../services/signedReports.js');
+  const auditor = { id: 'aud', role: 'auditor' };
+  const copy = { status: 'submitted', uploaded_by: 'per' };
+  it('an Auditor who prepared or uploaded the copy cannot accept or return it', () => {
+    assert.throws(() => assertNotOwnCopy({ user: auditor, signing: { generated_by: 'aud' }, copy }), /another Auditor/);
+    assert.throws(() => assertNotOwnCopy({ user: auditor, signing: { generated_by: 'per' }, copy: { ...copy, uploaded_by: 'aud' } }), /another Auditor/);
+    assert.doesNotThrow(() => assertNotOwnCopy({ user: auditor, signing: { generated_by: 'per' }, copy }));
+    assert.equal(canReviewCopy({ user: auditor, copy, signing: { generated_by: 'aud' } }), false);
+    assert.equal(canReviewCopy({ user: auditor, copy, signing: { generated_by: 'per' } }), true);
+  });
+});
