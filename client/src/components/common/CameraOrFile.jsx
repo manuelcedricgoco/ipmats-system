@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowUp, Camera, FileUp, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import Button from './Button.jsx';
+import { shrinkPhoto } from '../../lib/shrinkPhoto.js';
 
 const PHOTO_ACCEPT = 'image/jpeg,image/png,image/webp';
 
@@ -26,6 +27,7 @@ export default function CameraOrFile({ accept, multiplePhotos = true, maxPages =
   const [mode, setMode] = useState('file');
   const [file, setFile] = useState(null);
   const [pages, setPages] = useState([]); // [{ file, url }]
+  const [shrinking, setShrinking] = useState(false);
   const fileRef = useRef(null);
   const cameraRef = useRef(null);
   const pagesRef = useRef(pages);
@@ -51,11 +53,15 @@ export default function CameraOrFile({ accept, multiplePhotos = true, maxPages =
     setFile(f);
     onChange?.(f ? { kind: 'file', file: f } : null);
   };
-  const addPhotos = (e) => {
+  const addPhotos = async (e) => {
     const picked = [...(e.target.files || [])];
     e.target.value = ''; // the same photo can be taken again
     if (!picked.length) return;
-    const added = picked.map((f) => ({ file: f, url: URL.createObjectURL(f) }));
+    setShrinking(true);
+    // scaled down in the browser first: phone photos are several MB each (see lib/shrinkPhoto.js)
+    const small = await Promise.all(picked.map((f) => shrinkPhoto(f)));
+    setShrinking(false);
+    const added = small.map((f) => ({ file: f, url: URL.createObjectURL(f) }));
     if (!multiplePhotos) {
       pages.forEach((p) => URL.revokeObjectURL(p.url));
       emitPages(added.slice(0, 1));
@@ -103,7 +109,7 @@ export default function CameraOrFile({ accept, multiplePhotos = true, maxPages =
         <div className="space-y-3">
           <input ref={cameraRef} id={id} type="file" accept={PHOTO_ACCEPT} capture="environment" multiple={multiplePhotos} onChange={addPhotos} disabled={disabled || full} className="sr-only" />
           <div className="flex flex-wrap items-center gap-3">
-            <Button type="button" variant="secondary" size="sm" icon={Camera} disabled={disabled || full} onClick={() => cameraRef.current?.click()}>
+            <Button type="button" variant="secondary" size="sm" icon={Camera} loading={shrinking} disabled={disabled || full} onClick={() => cameraRef.current?.click()}>
               {pages.length && multiplePhotos ? 'Add another page' : photoLabel}
             </Button>
             <span className="text-xs text-slate-500">

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import sharp from 'sharp';
-import { photosToPdf } from '../services/photosToPdf.js';
+import { pagesForPdf, photosToPdf } from '../services/photosToPdf.js';
 
 const pageCount = (pdf) => (pdf.toString('latin1').match(/\/Type \/Page\b/g) || []).length;
 const photo = (w, h, format = 'jpeg', orientation) => {
@@ -23,6 +23,13 @@ describe('photosToPdf', () => {
     const pdf = await photosToPdf([await photo(4000, 3000)]);
     assert.ok(pdf.length < 15 * 1024 * 1024);
     assert.equal(pageCount(pdf), 1);
+  });
+
+  it('a transparent PNG becomes a white page, not a black one', async () => {
+    const png = await sharp({ create: { width: 200, height: 200, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toBuffer();
+    const pages = await pagesForPdf([png]);
+    const { channels } = await sharp(pages[0]).stats();
+    assert.ok(channels[0].mean > 240, `page is white (mean ${channels[0].mean})`);
   });
 
   it('refuses bytes that are not a JPEG, PNG or WebP photo', async () => {

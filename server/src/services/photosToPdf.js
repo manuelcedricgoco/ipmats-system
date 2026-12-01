@@ -34,6 +34,30 @@ function toPdf(images) {
 }
 
 /**
+ * The photos as upright JPEG pages: one at a time (a 12 MP photo is ~36 MB of pixels, so never all at once),
+ * transparency flattened onto white (a transparent PNG would otherwise turn black).
+ * @returns {Promise<Buffer[]>}
+ */
+export async function pagesForPdf(buffers, { side = PASSES[0].side, quality = PASSES[0].quality } = {}) {
+  const pages = [];
+  for (const b of buffers) {
+    try {
+      pages.push(
+        await sharp(b)
+          .rotate()
+          .resize({ width: side, height: side, fit: 'inside', withoutEnlargement: true })
+          .flatten({ background: '#ffffff' })
+          .jpeg({ quality })
+          .toBuffer(),
+      );
+    } catch {
+      throw badRequest(SIGNED_FILE_MESSAGE, [{ field: 'pages', message: SIGNED_FILE_MESSAGE }]);
+    }
+  }
+  return pages;
+}
+
+/**
  * @param {Buffer[]} buffers the page photos, in page order
  * @param {{ maxBytes?: number }} [opts]
  * @returns {Promise<Buffer>} the PDF
@@ -42,16 +66,8 @@ export async function photosToPdf(buffers, { maxBytes = SIGNED_COPY_MAX_BYTES } 
   if (!buffers?.length || buffers.some((b) => !detectImageFormat(b))) {
     throw badRequest(SIGNED_FILE_MESSAGE, [{ field: 'pages', message: SIGNED_FILE_MESSAGE }]);
   }
-  for (const { side, quality } of PASSES) {
-    let images;
-    try {
-      images = await Promise.all(
-        buffers.map((b) => sharp(b).rotate().resize({ width: side, height: side, fit: 'inside', withoutEnlargement: true }).jpeg({ quality }).toBuffer()),
-      );
-    } catch {
-      throw badRequest(SIGNED_FILE_MESSAGE, [{ field: 'pages', message: SIGNED_FILE_MESSAGE }]);
-    }
-    const pdf = await toPdf(images);
+  for (const pass of PASSES) {
+    const pdf = await toPdf(await pagesForPdf(buffers, pass));
     if (pdf.length <= maxBytes) return pdf;
   }
   throw badRequest(SIGNED_SIZE_MESSAGE, [{ field: 'pages', message: SIGNED_SIZE_MESSAGE }]);
