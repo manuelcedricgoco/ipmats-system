@@ -65,6 +65,8 @@ const summary = (id, code, extra = {}) => ({
 
 let store;
 let app;
+let downloads = [];
+let files = {};
 function seed() {
   store = {
     v_project_summary: [summary(P1, '26OM0001'), summary(P2, '26OM0002', { current_flag: 'green', auto_flag: 'green', status: 'completed', completed_at: '2026-11-01T00:00:00Z', overall_progress: 99 })],
@@ -93,7 +95,16 @@ before(async () => {
   for (const client of [adminClient, anonClient]) client.from = (table) => new Query(store, table);
   Object.defineProperty(adminClient, 'storage', {
     configurable: true,
-    value: { from: () => ({ createSignedUrls: async (paths) => ({ data: paths.map((p) => ({ path: p, signedUrl: `https://signed/${p}` })), error: null }) }) },
+    value: {
+      from: (bucket) => ({
+        createSignedUrls: async (paths) => ({ data: paths.map((p) => ({ path: p, signedUrl: `https://signed/${p}` })), error: null }),
+        // the audit report annex reads its thumbnails (2026-12-02)
+        download: async (path) => {
+          downloads.push(`${bucket}:${path}`);
+          return files[path] ? { data: new Blob([files[path]]), error: null } : { data: null, error: { message: 'not found' } };
+        },
+      }),
+    },
   });
   const api = (await import('../routes/index.js')).default;
   const { errorHandler } = await import('../middleware/errorHandler.js');
@@ -139,6 +150,19 @@ describe('PDF report endpoints', () => {
     isPdf(await get('auditor', '/reports/flagged.pdf?flag=all'));
     isPdf(await get('auditor', '/reports/financial.pdf?status=ongoing'));
     isPdf(await get('auditor', `/reports/projects/${P2}/audit.pdf`));
+  });
+
+  it('the project audit report reads the receipts, checklist proof photos and evidence for its annex', async () => {
+    const sharp = (await import('sharp')).default;
+    files = { 'p/r1.jpg': await sharp({ create: { width: 800, height: 600, channels: 3, background: '#ddd' } }).jpeg().toBuffer() };
+    store.finance_receipts[0].storage_path = 'p/r1.jpg';
+    store.finance_receipts[0].mime_type = 'image/jpeg';
+    store.phase_checklist_items = [{ id: 'it1', phase_id: 'ph1', sequence_no: 1, description: 'Embankment filling done', points: 40, checked_at: '2026-11-02', checked_by: 'per-id', progress_update_id: 'u1' }];
+    store.progress_photos = [{ id: 'f1', checklist_item_id: 'it1', progress_update_id: 'u1', storage_path: 'p/it1.jpg', created_at: '2026-11-02' }];
+    store.audit_findings = [{ id: 'fd1', project_id: P1, title: 'Missing rebar', severity: 'high', created_at: '2026-11-03', auditor_id: 'aud-id', evidence_path: 'p/ev.pdf' }];
+    downloads = [];
+    isPdf(await get('auditor', `/reports/projects/${P1}/audit.pdf`));
+    assert.deepEqual(downloads.sort(), ['finance-receipts:p/r1.jpg', 'progress-photos:p/it1.jpg'], 'images are read; the PDF evidence is listed, not downloaded');
   });
 
   it('renders with no projects at all', async () => {

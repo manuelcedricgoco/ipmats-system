@@ -10,7 +10,7 @@
  */
 import { behindSchedule, completionLabel, phaseDone, phasePoints, plannedPhaseProgress } from './completion.js';
 import { flagsByMunicipality, topBy } from './pdfCharts.js';
-import { COLORS, FLAG_FILL, FLAG_STYLE, Report, SERIES, fmt } from './pdfLayout.js';
+import { COLORS, FLAG_FILL, FLAG_STYLE, Report, SERIES, fmt, safe } from './pdfLayout.js';
 import { signingNote } from './signedReports.js';
 
 const DISCLAIMER =
@@ -270,7 +270,7 @@ const VERIFIER_TEXT = { auditor: 'Auditor', pacc: 'PACC' };
  *   verification: verificationState(...), preparedBy, today }
  * @returns {PDFKit.PDFDocument} stream – pipe it to the response
  */
-export function buildAuditReportPdf({ project: p, phases = [], findings = [], reviews = [], history = [], finance, verification, preparedBy, signing, today = new Date() }) {
+export function buildAuditReportPdf({ project: p, phases = [], findings = [], reviews = [], history = [], finance, verification, preparedBy, signing, annex = null, thumbs = new Map(), today = new Date() }) {
   const r = newReport(
     {
       title: p.name,
@@ -466,5 +466,98 @@ export function buildAuditReportPdf({ project: p, phases = [], findings = [], re
     { emptyText: 'No flag history yet.' },
   );
 
+  if (annex) drawAnnex(r, annex, thumbs);
   return finish(r, { preparedBy, note: DISCLAIMER, signing });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Annex (2026-12-02): the receipts and evidence behind the figures, for the Auditor's verification
+// ---------------------------------------------------------------------------------------------
+
+const THUMB_W = 92;
+const THUMB_H = 64;
+const ANNEX_NOTE =
+  'Thumbnails are for reference. The full-size files are in IPMATS under the same reference (Ref.); the Auditor verifies them there. ' +
+  'Only accepted receipts count as liquidated.';
+
+/** One thumbnail box: the image, or a short reason in a grey box (PDF file, not available, over the limit). */
+function thumbBox(r, x, y, thumb) {
+  if (Buffer.isBuffer(thumb)) {
+    try {
+      r.doc.image(thumb, x, y, { fit: [THUMB_W, THUMB_H], align: 'center', valign: 'center' });
+      r.doc.rect(x, y, THUMB_W, THUMB_H).lineWidth(0.4).stroke(COLORS.border);
+      return;
+    } catch {
+      /* fall through to the text box */
+    }
+  }
+  const text = thumb === 'pdf' ? 'PDF file: open it in IPMATS' : thumb === 'limit' ? 'Not shown (thumbnail limit)' : 'File not available';
+  r.doc.rect(x, y, THUMB_W, THUMB_H).fill(COLORS.brandTint);
+  r.font('Body', 7, COLORS.muted).text(text, x + 6, y + THUMB_H / 2 - 8, { width: THUMB_W - 12, align: 'center' });
+}
+
+const thumbOf = (thumbs, f) => (f ? thumbs.get(`${f.bucket}:${f.path}`) ?? null : null);
+
+/** A row kept on one page: text lines on the right of one thumbnail, or under-text thumbnails (checklist photos). */
+function annexRow(r, { thumbs = [], lines, thumbsBelow = false }) {
+  const textW = thumbsBelow ? r.width : r.width - THUMB_W - 12;
+  const textH = lines.length * 11 + 2;
+  const h = thumbsBelow ? textH + (thumbs.length ? THUMB_H + 6 : 0) : Math.max(THUMB_H, textH);
+  r.ensureSpace(h + 10);
+  const top = r.y;
+  const tx = thumbsBelow ? r.left : r.left + THUMB_W + 12;
+  lines.forEach(([kind, text, color], i) => {
+    r.font(kind, i === 0 ? 8.6 : 7.8, color ?? (i === 0 ? COLORS.text : COLORS.muted)).text(safe(text), tx, top + i * 11, { width: textW, height: 10, ellipsis: true, lineBreak: false });
+  });
+  if (thumbsBelow) thumbs.forEach((t, i) => thumbBox(r, r.left + i * (THUMB_W + 8), top + textH + 2, t));
+  else thumbBox(r, r.left, top, thumbs[0]);
+  const bottom = top + h;
+  r.blocks.push({ kind: 'annex-row', page: r.page, top, bottom });
+  r.doc.moveTo(r.left, bottom + 5).lineTo(r.left + r.width, bottom + 5).lineWidth(0.4).stroke(COLORS.border);
+  r.y = bottom + 10;
+}
+
+function drawAnnex(r, annex, thumbs) {
+  const statusColor = (status) => (status === 'accepted' ? FLAG_STYLE.green.color : status === 'returned' ? FLAG_STYLE.red.color : COLORS.text);
+
+  r.section(`Annex A — Receipts (${annex.receipts.length})`);
+  if (!annex.receipts.length) r.paragraph('No receipts have been uploaded for this project.', { color: COLORS.muted });
+  for (const x of annex.receipts) {
+    annexRow(r, {
+      thumbs: [thumbOf(thumbs, x.file)],
+      lines: [
+        ['Bold', `Ref. ${x.ref} · ${fmt.peso(x.amount)} · receipt dated ${fmt.date(x.date)}`],
+        ['Semibold', x.statusText, statusColor(x.status)],
+        ['Body', `Liquidates: ${x.recordText}`],
+        ['Body', x.description || '—'],
+        ['Body', `Uploaded by ${x.uploadedBy}${x.reviewedBy ? ` · reviewed by ${x.reviewedBy}${x.reviewedAt ? `, ${fmt.date(x.reviewedAt)}` : ''}` : ''}`],
+      ],
+    });
+  }
+
+  r.section(`Annex B — Progress proof photos (${annex.items.length} completed checklist item${annex.items.length === 1 ? '' : 's'})`);
+  if (!annex.items.length) r.paragraph('No checklist items have been completed yet.', { color: COLORS.muted });
+  for (const x of annex.items) {
+    annexRow(r, {
+      thumbsBelow: true,
+      thumbs: x.files.slice(0, 3).map((f) => thumbOf(thumbs, f)),
+      lines: [
+        ['Bold', `${x.phase} · ${x.description}`],
+        ['Body', `Ref. ${x.ref} · ${x.points} pts · done ${fmt.date(x.date)} by ${x.by}${x.files.length ? '' : ' · no photos on file'}`],
+      ],
+    });
+  }
+
+  r.section(`Annex C — Flag-review and finding evidence (${annex.evidence.length})`);
+  if (!annex.evidence.length) r.paragraph('No evidence files are attached to flag reviews or findings.', { color: COLORS.muted });
+  for (const x of annex.evidence) {
+    annexRow(r, {
+      thumbs: [thumbOf(thumbs, x.file)],
+      lines: [
+        ['Bold', x.title],
+        ['Body', `Ref. ${x.ref} · ${fmt.dateTime(x.date)} · ${x.by}`],
+      ],
+    });
+  }
+  r.paragraph(ANNEX_NOTE, { size: 7.8, color: COLORS.muted });
 }

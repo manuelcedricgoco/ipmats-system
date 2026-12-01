@@ -13,6 +13,10 @@
 import { buildAuditReportPdf, buildFinancialPdf, buildFlaggedProjectsPdf } from '../services/report.js';
 import { buildMoaPdf } from '../services/moa.js';
 import { MOA_CONTRACTOR_MESSAGE } from '../services/signedReports.js';
+import { adminClient } from '../config/supabase.js';
+import { fillMissingNames } from '../services/profileNames.js';
+import { annexFiles, buildAnnex } from '../services/reportAnnex.js';
+import { loadThumbnails } from '../services/reportThumbnails.js';
 import { summarizeFinance } from '../services/completion.js';
 import { verificationState } from '../services/completionVerification.js';
 import { projectLiquidation } from '../services/liquidation.js';
@@ -142,6 +146,7 @@ export async function loadReport(req, type, { query = {}, projectId = null } = {
   ]);
   // the same figures as GET /projects/:id/finance and GET /projects/:id/completion-verification
   const summary = summarizeFinance(project, records);
+  const { annex, thumbs } = await loadAnnex(req.db, { phases, records, receipts, reviews, findings });
   return {
     filename: `audit-report-${project.project_code}-${stamp()}.pdf`,
     filterText: null,
@@ -155,10 +160,51 @@ export async function loadReport(req, type, { query = {}, projectId = null } = {
         history,
         finance: { summary, liquidation: projectLiquidation(records, receipts, summary.revised_contract_amount) },
         verification: verificationState(project, verifications),
+        annex,
+        thumbs,
         preparedBy: by,
         signing,
       }),
   };
+}
+
+/** Read a stored file with the service role (the annex thumbnails); throws when it cannot be read. */
+async function downloadFile(bucket, path) {
+  const { data, error } = await adminClient.storage.from(bucket).download(path);
+  if (error || !data) throw new Error(`cannot read ${bucket}/${path}`);
+  return Buffer.from(await data.arrayBuffer());
+}
+
+/**
+ * The annex of the project audit report (2026-12-02): every receipt, the proof photos of the ticked checklist items
+ * and the flag-review / finding evidence, with names and small thumbnails, read as the caller (staff RLS).
+ */
+async function loadAnnex(db, { phases, records, receipts, reviews, findings }) {
+  const phaseIds = phases.map((p) => p.id);
+  const items = phaseIds.length ? unwrap(await db.from('phase_checklist_items').select('id, phase_id, sequence_no, description, points, checked_at, checked_by, progress_update_id').in('phase_id', phaseIds)) : [];
+  const ticked = items.filter((i) => i.checked_at);
+  const photos = ticked.length
+    ? unwrap(await db.from('progress_photos').select('id, checklist_item_id, progress_update_id, storage_path, created_at').in('checklist_item_id', ticked.map((i) => i.id)).order('created_at'))
+    : [];
+  const [namedReceipts, namedItems, namedFindings] = await Promise.all([
+    fillMissingNames(receipts.map((r) => ({ ...r, uploaded_by_name: null, reviewed_by_name: null })), [
+      { id: 'uploaded_by', name: 'uploaded_by_name' },
+      { id: 'reviewed_by', name: 'reviewed_by_name' },
+    ]),
+    fillMissingNames(ticked.map((i) => ({ ...i, checked_by_name: null })), [{ id: 'checked_by', name: 'checked_by_name' }]),
+    fillMissingNames(findings.map((f) => ({ ...f, recorded_by_name: null })), [{ id: 'auditor_id', name: 'recorded_by_name' }]),
+  ]);
+  const annex = buildAnnex({
+    receipts: namedReceipts,
+    records,
+    phases,
+    items: namedItems,
+    photos,
+    reviews: reviews.map(({ auditor, ...v }) => ({ ...v, auditor_name: auditor?.full_name ?? null })),
+    findings: namedFindings,
+  });
+  const thumbs = adminClient ? await loadThumbnails(annexFiles(annex), { download: downloadFile }) : new Map();
+  return { annex, thumbs };
 }
 
 /** The MOA of one project: its summary row and contractor (read as the caller); 400 without a contractor. */
