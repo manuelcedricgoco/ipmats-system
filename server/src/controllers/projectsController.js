@@ -161,7 +161,7 @@ export async function createProject(req, res) {
 
 export async function updateProject(req, res) {
   const { id } = req.params;
-  const current = await getProjectOrThrow(id, 'id, municipality_id, barangay_id, notice_to_proceed, duration_days, status, latitude, longitude, actual_completion_date, completion_verified_at');
+  const current = await getProjectOrThrow(id, 'id, municipality_id, barangay_id, notice_to_proceed, duration_days, status, latitude, longitude, actual_completion_date, completion_verified_at, contract_amount, approved_budget');
   // 030: a verified completion cannot be undone by changing the actual completion date.
   assertCompletionDateEditable(current, req.body);
   if (req.body.latitude !== undefined || req.body.longitude !== undefined) {
@@ -179,9 +179,9 @@ export async function updateProject(req, res) {
     if (['suspended', 'terminated'].includes(current.status)) body.status = 'ongoing';
     else delete body.status;
   } else delete body.status;
-  if (body.contract_amount !== undefined) {
+  if (body.contract_amount !== undefined || body.approved_budget !== undefined) {
     const records = unwrap(await adminClient.from('financial_records').select('record_type, amount').eq('project_id', id));
-    assertValid(checkContractAmountChange({ contractAmount: body.contract_amount, records }));
+    assertValid(checkContractAmountChange({ contractAmount: body.contract_amount, approvedBudget: body.approved_budget, current, records }));
   }
   if (body.barangay_id !== undefined || body.municipality_id !== undefined) {
     await assertBarangayInMunicipality(barangayToCheck(body, current), body.municipality_id ?? current.municipality_id);

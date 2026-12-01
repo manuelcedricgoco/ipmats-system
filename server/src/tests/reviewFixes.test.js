@@ -92,3 +92,27 @@ describe('"today" is the Manila day everywhere (2026-12-02 review)', async () =>
     assert.ok(planned >= 20 && planned <= 22, String(planned));
   });
 });
+
+describe('money rules also hold after deletes and contract edits (2026-12-02 review)', async () => {
+  const { checkContractAmountChange, checkRecordDelete } = await import('../services/validationRules.js');
+  const records = [
+    { id: 'vo', record_type: 'variation_order', amount: 100000 },
+    { id: 'd1', record_type: 'disbursement', amount: 1050000 },
+  ];
+  it('deleting a variation order cannot leave the disbursements above the revised contract', () => {
+    const p = checkRecordDelete({ project: { contract_amount: 1000000 }, record: records[0], records });
+    assert.equal(p.length, 1);
+    assert.match(p[0].message, /disbursed/);
+    assert.deepEqual(checkRecordDelete({ project: { contract_amount: 1000000 }, record: records[1], records }), []);
+  });
+  it('lowering the contract re-checks the 10% variation-order cap', () => {
+    const vo = [{ record_type: 'variation_order', amount: 100000 }];
+    assert.equal(checkContractAmountChange({ contractAmount: 950000, records: vo }).length, 1);
+    assert.deepEqual(checkContractAmountChange({ contractAmount: 1000000, records: vo }), []);
+  });
+  it('the approved budget (ABC) cannot go below the contract when only one of them is edited', () => {
+    assert.equal(checkContractAmountChange({ approvedBudget: 900000, current: { contract_amount: 950000 }, records: [] }).length, 1);
+    assert.equal(checkContractAmountChange({ contractAmount: 1200000, current: { approved_budget: 1000000 }, records: [] }).length, 1);
+    assert.deepEqual(checkContractAmountChange({ approvedBudget: 1000000, current: { contract_amount: 950000 }, records: [] }), []);
+  });
+});

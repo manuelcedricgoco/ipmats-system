@@ -242,15 +242,44 @@ export function checkFinancialRecord({ project, records = [], record, now }) {
 }
 
 // ---------------------------------------------------------------------------
-// 4. Contract amount edit (PATCH /projects/:id) — cannot drop below what is already paid
+// 4. Contract amount / ABC edit (PATCH /projects/:id) — the money rules of a new record still hold afterwards
 // ---------------------------------------------------------------------------
-export function checkContractAmountChange({ contractAmount, records = [] }) {
-  if (contractAmount === undefined) return [];
+/**
+ * `contractAmount` / `approvedBudget`: the new values when the edit sends them (undefined otherwise); `current`: the
+ * project as it is. Checks: contract ≤ ABC (also when only one of the two is edited), the revised contract not below
+ * what is disbursed, and the variation orders within 10% of the (new) original contract.
+ */
+export function checkContractAmountChange({ contractAmount, approvedBudget, current = {}, records = [] }) {
+  if (contractAmount === undefined && approvedBudget === undefined) return [];
+  const problems = [];
   const sum = (type) => records.filter((r) => r.record_type === type).reduce((s, r) => s + Number(r.amount), 0);
+  const contract = contractAmount !== undefined ? Number(contractAmount || 0) : Number(current.contract_amount || 0);
+  const abc = approvedBudget !== undefined ? approvedBudget : current.approved_budget;
+  if (abc != null && contract > Number(abc) + 0.005) {
+    problems.push({ field: approvedBudget !== undefined ? 'approved_budget' : 'contract_amount', message: 'The contract amount cannot exceed the approved budget (ABC).' });
+  }
+  if (contractAmount !== undefined) {
+    const disbursed = sum('disbursement');
+    const revised = contract + sum('variation_order');
+    if (disbursed > 0 && revised < disbursed - 0.005) {
+      problems.push({ field: 'contract_amount', message: `The contract amount cannot be lowered below what is already disbursed (${peso(disbursed)}).` });
+    }
+    const voAbs = records.filter((r) => r.record_type === 'variation_order').reduce((s, r) => s + Math.abs(Number(r.amount)), 0);
+    if (voAbs > 0 && voAbs > contract * VARIATION_ORDER_LIMIT + 0.005) {
+      problems.push({ field: 'contract_amount', message: `The variation orders (${peso(voAbs)}) would be more than 10% of a contract of ${peso(contract)}.` });
+    }
+  }
+  return problems;
+}
+
+/** Deleting a record must not leave the disbursements above the revised contract (removing a positive variation order). */
+export function checkRecordDelete({ project, record, records = [] }) {
+  if (record.record_type !== 'variation_order') return [];
+  const sum = (type) => records.filter((r) => r.record_type === type && r.id !== record.id).reduce((s, r) => s + Number(r.amount), 0);
+  const revised = Number(project.contract_amount || 0) + sum('variation_order');
   const disbursed = sum('disbursement');
-  const revised = Number(contractAmount || 0) + sum('variation_order');
-  if (disbursed > 0 && revised < disbursed - 0.005) {
-    return [{ field: 'contract_amount', message: `The contract amount cannot be lowered below what is already disbursed (${peso(disbursed)}).` }];
+  if (disbursed > revised + 0.005) {
+    return [{ field: 'record', message: `Deleting this variation order would leave ${peso(disbursed)} disbursed against a revised contract of ${peso(revised)}. Record a correction first.` }];
   }
   return [];
 }

@@ -38,7 +38,7 @@ import {
 import { fillMissingNames } from '../services/profileNames.js';
 import { reevaluate } from '../services/projectEvaluation.js';
 import { signedUrls } from '../services/storage.js';
-import { assertValid, checkFinancialRecord } from '../services/validationRules.js';
+import { assertValid, checkFinancialRecord, checkRecordDelete } from '../services/validationRules.js';
 import { logActivity, projectCode } from '../services/activityLog.js';
 import { badRequest, conflict, notFound, unwrap } from '../utils/httpError.js';
 import { readAllPages } from '../utils/pagination.js';
@@ -225,6 +225,11 @@ export async function addFinancialRecord(req, res) {
 export async function deleteFinancialRecord(req, res) {
   const row = unwrap(await adminClient.from('financial_records').select('id, record_type, amount').eq('id', req.params.recordId).eq('project_id', req.params.id).maybeSingle());
   if (!row) throw notFound('Financial record not found');
+  const [project, records] = await Promise.all([
+    adminClient.from('projects').select('contract_amount').eq('id', req.params.id).maybeSingle().then(unwrap),
+    adminClient.from('financial_records').select('id, record_type, amount').eq('project_id', req.params.id).then(unwrap),
+  ]);
+  assertValid(checkRecordDelete({ project: project ?? {}, record: row, records }));
   // 031: the record's receipts (accepted ones too) go with it (cascade); their files are removed after.
   const receiptFiles = (await readAllPages(() => adminClient.from('finance_receipts').select('id, storage_path').eq('financial_record_id', row.id))).map((r) => r.storage_path);
   unwrap(await adminClient.from('financial_records').delete().eq('id', row.id));
