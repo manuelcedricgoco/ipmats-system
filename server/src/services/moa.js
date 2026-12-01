@@ -77,8 +77,8 @@ export function moaContent({ project: p = {}, contractor: c = {}, refNo }) {
   ];
   const whereas = [
     `DPWH is implementing the ${typeText(p.project_type)} project ${projectText} located at ${site}, with an approved budget of ${amount(p.approved_budget)}, funded under ${val(p.fund_source)};`,
-    `The CONTRACTOR was awarded the contract for the project under contract reference no. ${val(p.contract_ref_no)};`,
-    'Both parties agree to carry out the project in a transparent manner, with its progress, photos and finances recorded in the Infrastructure Project Monitoring and Transparency System (IPMATS / InfraWatch PH);',
+    `the CONTRACTOR was awarded the contract for the project under contract reference no. ${val(p.contract_ref_no)};`,
+    'both parties agree to carry out the project in a transparent manner, with its progress, photos and finances recorded in the Infrastructure Project Monitoring and Transparency System (IPMATS / InfraWatch PH);',
   ];
   const articles = [
     ['Scope of work', `The CONTRACTOR shall complete the project ${projectText} in accordance with the approved plans, program of work and specifications${has(p.description) ? `: ${String(p.description).trim()}` : '.'}`],
