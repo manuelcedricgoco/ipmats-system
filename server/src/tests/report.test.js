@@ -156,3 +156,38 @@ describe('PDF reports (visual)', () => {
     assert.equal(safe(null), '—');
   });
 });
+
+describe('Project audit report: receipts and evidence annex (2026-12-02)', () => {
+  const thumb = async () => (await import('sharp')).default({ create: { width: 360, height: 240, channels: 3, background: { r: 230, g: 220, b: 200 } } }).jpeg().toBuffer();
+  const receipt = (i, mime = 'image/jpeg') => ({ id: `r${i}`, ref: `R${i}`, date: '2026-03-11', amount: 1000 * i, description: 'Cement', recordText: 'Disbursement · Mar 10, 2026 · DV-1', statusText: 'Accepted', uploadedBy: 'Pia', reviewedBy: 'Ana', reviewedAt: '2026-03-12T00:00:00Z', file: { bucket: 'finance-receipts', path: `r${i}`, mime } });
+
+  it('draws the annex (thumbnails, PDF files, missing files, the cap) before a signature block kept on one page', async () => {
+    const t = await thumb();
+    const receipts = Array.from({ length: 14 }, (_, i) => receipt(i, i === 1 ? 'application/pdf' : 'image/jpeg'));
+    const items = Array.from({ length: 6 }, (_, i) => ({ id: `i${i}`, ref: `I${i}`, phase: '1. Site Preparation', description: 'Clearing and grubbing done', points: 5, date: '2026-03-20', by: 'Pia', files: [1, 2, 3].map((n) => ({ bucket: 'progress-photos', path: `i${i}-${n}` })) }));
+    const evidence = [{ id: 'e1', ref: 'E1', title: 'Finding: Missing rebar', date: '2026-05-03T00:00:00Z', by: 'Ana', file: { bucket: 'audit-evidence', path: 'e1.pdf', mime: 'application/pdf' } }];
+    const thumbs = new Map();
+    receipts.forEach((r, i) => thumbs.set(`finance-receipts:${r.file.path}`, i === 1 ? 'pdf' : i === 2 ? null : i === 3 ? 'limit' : t));
+    items.forEach((it) => it.files.forEach((f) => thumbs.set(`progress-photos:${f.path}`, t)));
+    thumbs.set('audit-evidence:e1.pdf', 'pdf');
+    const doc = buildAuditReportPdf({ project, preparedBy, annex: { receipts, items, evidence }, thumbs, signing: { refNo: 'RPT-2026-000001' } });
+    const pdf = await collect(doc);
+    assertSignaturesKept(doc);
+    const annex = doc.layoutBlocks.filter((b) => b.kind === 'annex-row');
+    assert.equal(annex.length, receipts.length + items.length + evidence.length);
+    const sig = doc.layoutBlocks.find((b) => b.kind === 'signatures');
+    assert.ok(annex.every((b) => b.page <= sig.page), 'annex comes before the signatures');
+    assert.ok(annex.every((b) => b.bottom <= doc.page.height - 60), 'every row inside the page');
+    assert.ok(pageCount(pdf) > 3);
+  });
+
+  it('an empty annex says so, and a report without annex data has no annex rows', async () => {
+    const empty = buildAuditReportPdf({ project, preparedBy, annex: { receipts: [], items: [], evidence: [] }, thumbs: new Map() });
+    await collect(empty);
+    assert.equal(empty.layoutBlocks.filter((b) => b.kind === 'annex-row').length, 0);
+    assertSignaturesKept(empty);
+    const none = buildAuditReportPdf({ project, preparedBy });
+    await collect(none);
+    assert.equal(none.layoutBlocks.filter((b) => b.kind === 'annex-row').length, 0);
+  });
+});
