@@ -421,9 +421,23 @@ Sidebar items appear only for the roles that can use them. "All staff" = Admin, 
   as-built plans) with the project.
 - **Who:** all staff view and download. Personnel upload (027: not the Admin). The uploader or an Admin deletes.
 - **What it does:** upload PDF, image, Word or Excel files up to 25 MB, with a title, type, date and optional
-  phase. Download through an expiring link.
-- **Touches:** `project/DocumentsTab.jsx`; `GET/POST /projects/:id/documents`,
-  `DELETE /projects/:id/documents/:documentId`; `project_documents`, bucket `project-documents`.
+  phase. The file can be chosen (**Upload file**) or taken with the phone camera (**Take photo**, 052). Download
+  through an expiring link.
+
+  **Memorandum of Agreement (052).** A card at the top of the tab holds the project's MOA between DPWH and the
+  contractor. DPWH Personnel who can edit the project press **Generate MOA** (disabled with "Assign a contractor
+  first." when the project has none). The API fills the agreement from the project and contractor data: parties,
+  WHEREAS clauses, eight articles (scope, contract price in words and figures, duration from the NTP, obligations of
+  both parties, monitoring in IPMATS, variation orders, effectivity). Every representative's name and any missing data
+  print as blank lines. It gives the MOA a ref no. `MOA-<year>-<6 digits>` (database trigger), stores the PDF as the
+  original and downloads it. The MOA is printed and signed by hand by the DPWH representative, the contractor's
+  representative and two witnesses. Its signed copy is uploaded as a file or page photos and reviewed by the
+  Auditor exactly like a signed report (see Reports). A new MOA can be generated only while none of the project's MOAs is
+  Submitted or Accepted (409 otherwise).
+- **Touches:** `project/DocumentsTab.jsx`, `components/reports/MoaCard.jsx`, `components/common/CameraOrFile.jsx`;
+  `GET/POST /projects/:id/documents`, `DELETE /projects/:id/documents/:documentId`, `POST /reports/signings`
+  (`report_type: 'moa'`); `project_documents`, bucket `project-documents`; `report_signings` (moa),
+  `services/moa.js`.
 
 ### Project Map (staff)
 - **In the UI:** "Project Map" (`/app/map`).
@@ -517,8 +531,8 @@ Sidebar items appear only for the roles that can use them. "All staff" = Admin, 
 
   Every PDF has the InfraWatch PH letterhead, a running header and page numbers, and ends with a signature block
   that is never split across pages: **Prepared by** (the person who downloads it: full name, position, or the role
-  when no position is set, and the date and time in Asia/Manila), **Checked by** and **Approved by** (name and title
-  set by the Admin in System Settings). An empty name or title prints a blank line so it can be filled in by hand.
+  when no position is set, and the date and time in Asia/Manila), then **Checked by** and **Approved by** with blank
+  name, title and date lines that are signed and filled in by hand (the typed signatories setting was removed, 052).
   Charts are pdfkit vector shapes in the portal's colours; their geometry (`services/pdfCharts.js`) never divides by
   zero, and long names are cut with "…". Each person can download at most 30 reports per 10 minutes.
 
@@ -527,8 +541,11 @@ Sidebar items appear only for the roles that can use them. "All staff" = Admin, 
   `RPT-2026-000123`, made by the database), stores that exact PDF as the **original**, and the browser downloads it.
   The signing copy is the same report with the ref no. in its header and, first in the closing note, "Print, sign by
   hand (Prepared, Checked and Approved by), scan and upload this copy in IPMATS under reference no. …". The person
-  prints it, has it signed by hand, scans it and uploads the scan (PDF, JPEG, PNG or WebP, at most 15 MB; the bytes
-  are checked) in the **Signed copies** card of the same page. Only the Personnel who downloaded it can upload its
+  prints it, has it signed by hand, and uploads it in the **Signed copies** card of the same page: **Upload file** (a
+  scan: PDF, JPEG, PNG or WebP, at most 15 MB; the bytes are checked) or **Take photos** (052: 1–10 photos, one per
+  signed page, reordered before sending; the server turns them upright, scales them and combines them into one A4 PDF
+  of at most 15 MB, stored as `<ref no.>-photos.pdf`). The list can be filtered by **Type** (the three reports or the
+  Memorandum of Agreement) and status. Only the Personnel who downloaded it can upload its
   scan, and not while a scan waits for the Auditor or was accepted. The **Auditor** opens the original next to the
   scan and **accepts** it (final) or **returns** it with a reason (5–500 characters); after a return the Personnel
   uploads a new scan and the earlier ones stay as history. The uploader can withdraw a scan while it is still
@@ -541,16 +558,18 @@ Sidebar items appear only for the roles that can use them. "All staff" = Admin, 
   - Pages: `pages/auditor/ReportsPage.jsx`; `components/reports/SignedCopies.jsx`, `UploadSignedCopyModal.jsx`
     (also on `pages/dpwh/project/FlagsTab.jsx`, read-only); `lib/signedReports.js`.
   - API: `GET /reports/flagged.pdf`, `/reports/financial.pdf`, `/reports/projects/:id/audit.pdf`;
-    `GET /settings/report-signatories` (staff). Wet-signed copies (050): `POST /reports/signings`,
+    Wet-signed copies (050, 052): `POST /reports/signings` (also `report_type: 'moa'`),
     `GET /reports/signings`, `GET /reports/signings/:id/original.pdf`, `POST /reports/signings/:id/copies`,
     `DELETE /reports/signed-copies/:copyId`, `POST /reports/signed-copies/:copyId/accept` and `/return`.
+    The copy upload takes multipart `file` (one scan) or `pages` (1–10 photos), never both.
   - Server code: `controllers/reportsController.js` (`loadReport`, shared with signing),
-    `controllers/signedReportsController.js`, `services/signedReports.js`, `services/report.js`, `pdfLayout.js`, `pdfCharts.js`;
+    `controllers/signedReportsController.js`, `services/signedReports.js`, `services/photosToPdf.js`, `services/moa.js`,
+    `services/report.js`, `pdfLayout.js`, `pdfCharts.js`;
     loaders reused from `financeController.js` (`loadFinanceOverview`, `loadReceipts`) and
     `completionController.js` (`loadVerifications`).
   - Data: `v_project_summary`, `audit_findings`, `flag_reviews`, `flag_history`, `project_phases`,
-    `financial_records`, `finance_receipts`, `completion_verifications`,
-    `system_settings` (`report_signatories`); `report_signings`, `report_signed_copies` and the private
+    `financial_records`, `finance_receipts`, `completion_verifications`; `report_signings`, `report_signed_copies`
+    and the private
     `signed-reports` bucket (050).
 
 ### Contractors
@@ -652,13 +671,10 @@ Sidebar items appear only for the roles that can use them. "All staff" = Admin, 
 
   Saving re-checks every project at once and reports how many flags changed.
 
-  **Report signatories:** a separate card below the flag rules (Checked by and Approved by, each with a name and title; shows when and by whom it was last changed and the server's validation messages). The name and title of **Checked by** and **Approved by** printed on every PDF report
-  (each at most 120 characters; either may be left empty to be filled in by hand). Saving is logged
-  (`settings.report_signatories`). Stored in `system_settings` under the key `report_signatories` as
-  `{ checked_by: { name, title }, approved_by: { name, title } }` (saved with an upsert; no migration: until the
-  first save the API answers empty names and titles).
-- **Touches:** `pages/admin/SettingsPage.jsx`, `lib/reportSignatories.js`; `GET/PUT /settings/flag-rules`, `GET/PUT /settings/report-signatories`;
-  `system_settings`, then every project's flag (flag rules only).
+  The former **Report signatories** card (typed Checked by / Approved by names) was removed in 052: signatures are
+  handwritten on the printed PDFs, so there is nothing to set. Old `settings.report_signatories` log entries stay.
+- **Touches:** `pages/admin/SettingsPage.jsx`; `GET/PUT /settings/flag-rules`; `system_settings`, then every
+  project's flag.
 
 ### My account
 - **In the UI:** account menu (top right) → "My account" (`/app/account`).
