@@ -130,3 +130,28 @@ describe('photo reuse: the later upload is the copy (2026-12-02 review)', async 
     assert.deepEqual([...findNearDuplicates([a], [b])], []);
   });
 });
+
+describe('activity log areas cover every staff action (2026-12-02 review)', async () => {
+  const { ACTIVITY_AREAS } = await import('../controllers/systemController.js');
+  it('signed reports / MOA, checklist ticks, completion and materials can be filtered', () => {
+    for (const area of ['report', 'checklist', 'completion', 'phase_material']) assert.ok(ACTIVITY_AREAS.includes(area), area);
+  });
+});
+
+describe('supporting documents: the bytes must match the type (2026-12-02 review)', async () => {
+  const { documentBytesMatch } = await import('../services/imageFormat.js');
+  const PDF = Buffer.from('%PDF-1.7 x');
+  const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]);
+  const ZIP = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0, 0]);
+  const OLE = Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
+  it('accepts real PDF, image, Word and Excel files', () => {
+    assert.equal(documentBytesMatch(PDF, 'application/pdf'), true);
+    assert.equal(documentBytesMatch(PNG, 'image/png'), true);
+    assert.equal(documentBytesMatch(ZIP, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'), true);
+    assert.equal(documentBytesMatch(OLE, 'application/vnd.ms-excel'), true);
+  });
+  it('refuses a file whose bytes are not what it claims (e.g. a script renamed .pdf)', () => {
+    assert.equal(documentBytesMatch(Buffer.from('<script>alert(1)</script>'), 'application/pdf'), false);
+    assert.equal(documentBytesMatch(PDF, 'image/png'), false);
+  });
+});

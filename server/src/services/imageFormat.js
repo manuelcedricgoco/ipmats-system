@@ -38,3 +38,22 @@ export function detectDocumentFormat(buffer) {
   if (image) return { ext: image, mime: `image/${image}` };
   return null;
 }
+
+const ZIP = [0x50, 0x4b, 0x03, 0x04]; // .docx / .xlsx (Office Open XML)
+const OLE = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]; // .doc / .xls (legacy Office)
+
+/**
+ * A supporting document's bytes match the type its upload claims (2026-12-02 review): PDF, JPEG / PNG / WebP,
+ * Word or Excel. The browser's MIME type alone is never trusted.
+ */
+export function documentBytesMatch(buffer, mime) {
+  if (!Buffer.isBuffer(buffer)) return false;
+  if (mime === 'application/pdf') return buffer.subarray(0, 4).toString('latin1') === '%PDF';
+  if (String(mime).startsWith('image/')) {
+    const f = detectImageFormat(buffer);
+    return Boolean(f) && mime === (f === 'jpeg' ? 'image/jpeg' : `image/${f}`);
+  }
+  if (mime === 'application/msword' || mime === 'application/vnd.ms-excel') return startsWith(buffer, OLE);
+  if (String(mime).startsWith('application/vnd.openxmlformats-officedocument.')) return startsWith(buffer, ZIP);
+  return false;
+}

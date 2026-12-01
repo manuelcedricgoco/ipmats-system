@@ -13,7 +13,7 @@ import { getFlagRules } from '../services/settings.js';
 import { unwrap } from '../utils/httpError.js';
 import { pagination } from '../utils/pagination.js';
 
-const ACTIVITY_AREAS = ['project', 'phases', 'progress', 'finance', 'image', 'document', 'flag', 'finding', 'contractor', 'agency', 'user', 'account', 'settings'];
+export const ACTIVITY_AREAS = ['project', 'phases', 'checklist', 'progress', 'phase_material', 'finance', 'image', 'document', 'report', 'flag', 'finding', 'completion', 'contractor', 'agency', 'user', 'account', 'settings'];
 
 export async function listActivity(req, res) {
   const { page, pageSize, from, to } = pagination(req.query);

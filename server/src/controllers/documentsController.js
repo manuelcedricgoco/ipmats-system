@@ -5,6 +5,7 @@
  *   POST   /projects/:id/documents                  DPWH Personnel, Admin: upload (PDF, image, Word, Excel)
  *   DELETE /projects/:id/documents/:documentId      Admin, or the person who uploaded it
  */
+import { documentBytesMatch } from '../services/imageFormat.js';
 import { randomUUID } from 'node:crypto';
 import { adminClient } from '../config/supabase.js';
 import { logActivity, projectCode } from '../services/activityLog.js';
@@ -48,6 +49,9 @@ export async function listDocuments(req, res) {
 
 export async function uploadDocument(req, res) {
   if (!req.file) throw badRequest('Attach the document in the "file" field.');
+  if (!documentBytesMatch(req.file.buffer, req.file.mimetype)) {
+    throw badRequest('The file content does not match its type. Attach a real PDF, image, Word or Excel file.');
+  }
   const { id } = req.params;
   const p = unwrap(await adminClient.from('projects').select('id, project_code').eq('id', id).maybeSingle());
   if (!p) throw notFound('Project not found');
