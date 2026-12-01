@@ -7,6 +7,7 @@ import { Alert, EmptyState, ErrorState } from '../../../components/common/Feedba
 import { TabSkeleton } from '../../../components/common/RouteSkeleton.jsx';
 import { Input } from '../../../components/common/Form.jsx';
 import Modal from '../../../components/common/Modal.jsx';
+import PlanFormula from '../../../components/progress/PlanFormula.jsx';
 import { PhaseChanges, SnapshotBreakdown } from '../../../components/progress/ReportPhotos.jsx';
 import { useToast } from '../../../context/ToastContext.jsx';
 import { useApi } from '../../../hooks/useApi.js';
@@ -349,6 +350,7 @@ export function PhasePlanModal({ open, onClose, project, phases, isNew = false, 
           Add phase
         </Button>
       </div>
+      <PlanFormula rows={rows} contractAmount={project.contract_amount} today={todayIso()} />
     </Modal>
   );
 }
