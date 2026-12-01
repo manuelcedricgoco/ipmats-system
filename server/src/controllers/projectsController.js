@@ -89,6 +89,11 @@ export async function projectStats(req, res) {
   });
 }
 
+/** The barangay an edit leaves on the project: the one sent (null clears it), else the current one. */
+export function barangayToCheck(body, current) {
+  return body.barangay_id !== undefined ? body.barangay_id : current.barangay_id;
+}
+
 async function assertBarangayInMunicipality(barangayId, municipalityId) {
   if (!barangayId) return;
   const b = unwrap(await adminClient.from('barangays').select('municipality_id').eq('id', barangayId).maybeSingle());
@@ -179,7 +184,7 @@ export async function updateProject(req, res) {
     assertValid(checkContractAmountChange({ contractAmount: body.contract_amount, records }));
   }
   if (body.barangay_id !== undefined || body.municipality_id !== undefined) {
-    await assertBarangayInMunicipality(body.barangay_id ?? current.barangay_id, body.municipality_id ?? current.municipality_id);
+    await assertBarangayInMunicipality(barangayToCheck(body, current), body.municipality_id ?? current.municipality_id);
   }
   const ntp = body.notice_to_proceed ?? current.notice_to_proceed;
   const days = body.duration_days ?? current.duration_days;

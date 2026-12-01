@@ -112,6 +112,11 @@ export async function updateFinding(req, res) {
   const f = unwrap(await adminClient.from('audit_findings').select('*').eq('id', req.params.findingId).maybeSingle());
   if (!f) throw notFound('Finding not found');
   if (req.body.assigned_to !== undefined) await assertAssignee(req.body.assigned_to);
+  if (req.body.phase_id) {
+    // as when recording a finding: the phase must belong to the finding's project
+    const ph = unwrap(await adminClient.from('project_phases').select('id').eq('id', req.body.phase_id).eq('project_id', f.project_id).maybeSingle());
+    if (!ph) throw badRequest('The selected phase does not belong to this project.');
+  }
   const evidence_path = await storeEvidence(f.project_id, req.file);
   const patch = { ...req.body, ...(evidence_path ? { evidence_path } : {}) };
   if (req.body.assigned_to !== undefined && req.body.assigned_to !== f.assigned_to) patch.assigned_at = req.body.assigned_to ? new Date().toISOString() : null;

@@ -16,6 +16,12 @@ import { applyProjectFilters } from './projectsController.js';
 
 const RANK = { red: 0, yellow: 1, green: 2 };
 
+/** Flag review queue order: Red, Yellow, Green, none; pending reviews first within a colour; then by project code. */
+export function compareFlagQueue(a, b) {
+  const pending = (r) => (r.flag_review_status === 'pending' ? 0 : 1);
+  return (RANK[a.current_flag] ?? 3) - (RANK[b.current_flag] ?? 3) || pending(a) - pending(b) || String(a.project_code).localeCompare(String(b.project_code));
+}
+
 export async function storeEvidence(projectId, file) {
   if (!file) return null;
   const path = `${projectId}/${randomUUID()}_${file.originalname.replace(/[^\w.-]+/g, '_').slice(-60)}`;
@@ -35,7 +41,7 @@ export async function flagQueue(req, res) {
   if (req.query.flag) q = q.eq('current_flag', req.query.flag);
   if (req.query.review) q = q.eq('flag_review_status', req.query.review);
   const rows = unwrap(await q);
-  rows.sort((a, b) => (RANK[a.current_flag] ?? 3) - (RANK[b.current_flag] ?? 3) || (a.flag_review_status === 'pending' ? -1 : 1) || a.project_code.localeCompare(b.project_code));
+  rows.sort(compareFlagQueue);
   const counts = rows.reduce((c, r) => ({ ...c, [r.current_flag || 'none']: (c[r.current_flag || 'none'] || 0) + 1 }), {});
   res.json({ data: rows, counts, pending_review: rows.filter((r) => r.flag_review_status === 'pending' && r.current_flag && r.current_flag !== 'green').length });
 }
