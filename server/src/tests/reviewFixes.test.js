@@ -155,3 +155,15 @@ describe('supporting documents: the bytes must match the type (2026-12-02 review
     assert.equal(documentBytesMatch(PDF, 'image/png'), false);
   });
 });
+
+describe('owner decisions (2026-12-02): additive VOs only count toward the 10% cap', async () => {
+  const { checkFinancialRecord, checkContractAmountChange } = await import('../services/validationRules.js');
+  const project = { id: 'p', notice_to_proceed: '2026-03-01', target_completion_date: '2026-12-31', contract_amount: 1000000, approved_budget: 1100000 };
+  const records = [{ record_type: 'variation_order', amount: 100000 }];
+  const vo = (amount) => checkFinancialRecord({ project, records, record: { record_type: 'variation_order', amount, record_date: '2026-11-01' }, now: '2026-11-18' });
+  it('a deductive VO is allowed when the additive VOs are already at 10%', () => assert.deepEqual(vo(-20000), []));
+  it('another additive VO is still refused', () => assert.match(vo(1).map((p) => p.message).join(' '), /10%/));
+  it('deductive VOs do not count when the contract is lowered', () => {
+    assert.deepEqual(checkContractAmountChange({ contractAmount: 1000000, records: [...records, { record_type: 'variation_order', amount: -50000 }] }), []);
+  });
+});

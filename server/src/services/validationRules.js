@@ -18,8 +18,10 @@ import { isoDate, phasePoints } from './completion.js';
 const today = (now) => manilaDate(now ? new Date(now) : new Date());
 const peso = (n) => `₱${Number(n).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-/** Maximum total of variation orders: 10% of the original contract price (RA 9184 IRR, Annex E). */
+/** Maximum total of ADDITIVE variation orders: 10% of the original contract price (RA 9184 IRR, Annex E). */
 const VARIATION_ORDER_LIMIT = 0.1;
+const additiveVariationOrders = (records) =>
+  records.filter((r) => r.record_type === 'variation_order' && Number(r.amount) > 0).reduce((s, r) => s + Number(r.amount), 0);
 
 /** Throw a 400 listing every problem, or do nothing when the list is empty. */
 export function assertValid(problems) {
@@ -218,10 +220,12 @@ export function checkFinancialRecord({ project, records = [], record, now }) {
       break;
     }
     case 'variation_order': {
-      const voAbs = records.filter((r) => r.record_type === 'variation_order').reduce((s, r) => s + Math.abs(Number(r.amount)), 0);
+      // RA 9184 IRR Annex E: the 10% cap is on ADDITIVE variation orders; a deductive VO only has to stay above
+      // what is disbursed (below). Owner decision, 2026-12-02.
+      const additive = additiveVariationOrders(records);
       const limit = contract * VARIATION_ORDER_LIMIT;
-      if (voAbs + Math.abs(amount) > limit + 0.005) {
-        add('amount', `Variation orders would total ${peso(voAbs + Math.abs(amount))}, more than 10% of the original contract (${peso(limit)}).`);
+      if (amount > 0 && additive + amount > limit + 0.005) {
+        add('amount', `Additive variation orders would total ${peso(additive + amount)}, more than 10% of the original contract (${peso(limit)}).`);
       }
       if (revised + amount < disbursed - 0.005) {
         add('amount', `The revised contract amount (${peso(revised + amount)}) cannot be lower than what is already disbursed (${peso(disbursed)}).`);
@@ -264,9 +268,9 @@ export function checkContractAmountChange({ contractAmount, approvedBudget, curr
     if (disbursed > 0 && revised < disbursed - 0.005) {
       problems.push({ field: 'contract_amount', message: `The contract amount cannot be lowered below what is already disbursed (${peso(disbursed)}).` });
     }
-    const voAbs = records.filter((r) => r.record_type === 'variation_order').reduce((s, r) => s + Math.abs(Number(r.amount)), 0);
-    if (voAbs > 0 && voAbs > contract * VARIATION_ORDER_LIMIT + 0.005) {
-      problems.push({ field: 'contract_amount', message: `The variation orders (${peso(voAbs)}) would be more than 10% of a contract of ${peso(contract)}.` });
+    const additive = additiveVariationOrders(records);
+    if (additive > 0 && additive > contract * VARIATION_ORDER_LIMIT + 0.005) {
+      problems.push({ field: 'contract_amount', message: `The additive variation orders (${peso(additive)}) would be more than 10% of a contract of ${peso(contract)}.` });
     }
   }
   return problems;
