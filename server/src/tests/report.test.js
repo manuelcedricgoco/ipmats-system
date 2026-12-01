@@ -39,7 +39,6 @@ const project = {
   auto_flag_reasons: [{ severity: 'red', check: 'schedule', message: 'Slippage of 20% (planned 60%, actual 40%).' }],
 };
 const preparedBy = { name: 'Ana Auditor', title: 'Auditor III', at: new Date('2026-11-28T07:05:00Z') };
-const signatories = { checked_by: { name: 'Engr. Ramon Cruz', title: 'Chief, Construction Section' }, approved_by: { name: '', title: 'District Engineer' } };
 const many = (n) =>
   Array.from({ length: n }, (_, i) => ({
     ...project,
@@ -54,16 +53,14 @@ const financeRow = (p, i) => ({ ...p, total_obligated: 0, total_expenses: i % 2 
 
 describe('Signature block entries', () => {
   it('uses exactly Prepared by / Checked by / Approved by, with the preparer and the date', () => {
-    const e = signatureEntries(preparedBy, signatories);
+    const e = signatureEntries(preparedBy);
     assert.deepEqual(e.map((x) => x.label), ['Prepared by', 'Checked by', 'Approved by']);
     assert.equal(e[0].name, 'Ana Auditor');
     assert.equal(e[0].title, 'Auditor III');
     assert.match(e[0].date, /2026/);
-    assert.deepEqual([e[1].name, e[1].title], ['Engr. Ramon Cruz', 'Chief, Construction Section']);
-    assert.deepEqual([e[2].name, e[2].title, e[2].date], ['', 'District Engineer', undefined]);
   });
-  it('gives empty names and titles when no signatories are set (signed by hand)', () => {
-    const e = signatureEntries(preparedBy, undefined);
+  it('always leaves Checked by and Approved by blank (signed and named by hand), whatever is passed', () => {
+    const e = signatureEntries(preparedBy, { checked_by: { name: 'Typed Name', title: 'Chief' } });
     assert.deepEqual(e.slice(1).map((x) => [x.name, x.title]), [['', ''], ['', '']]);
   });
 });
@@ -71,7 +68,7 @@ describe('Signature block entries', () => {
 describe('PDF reports (visual)', () => {
   it('flagged projects: no data, one project and many projects; signature block never split', async () => {
     for (const projects of [[], [project], many(40)]) {
-      const doc = buildFlaggedProjectsPdf({ projects, findingsByProject: {}, reviewsByProject: {}, filters: 'Yellow and Red', preparedBy, signatories });
+      const doc = buildFlaggedProjectsPdf({ projects, findingsByProject: {}, reviewsByProject: {}, filters: 'Yellow and Red', preparedBy });
       const pdf = await collect(doc);
       assert.equal(pdf.subarray(0, 4).toString(), '%PDF');
       assertSignaturesKept(doc);
@@ -85,7 +82,7 @@ describe('PDF reports (visual)', () => {
       for (let k = 0; k <= 8; k += 1) {
         const reasons = Array.from({ length: k }, (_, i) => ({ severity: 'yellow', check: 'schedule', message: `Reason ${i + 1}` }));
         const projects = many(n).map((p) => ({ ...p, auto_flag_reasons: reasons }));
-        const doc = buildFlaggedProjectsPdf({ projects, findingsByProject: {}, reviewsByProject: {}, filters: '', preparedBy, signatories: {} });
+        const doc = buildFlaggedProjectsPdf({ projects, findingsByProject: {}, reviewsByProject: {}, filters: '', preparedBy });
         await collect(doc);
         assertSignaturesKept(doc);
       }
@@ -95,7 +92,7 @@ describe('PDF reports (visual)', () => {
   it('financial report: no data (zero totals), one project and many projects', async () => {
     for (const rows of [[], [financeRow(project, 1)], many(45).map(financeRow)]) {
       const totals = rows.length ? { ...zeroTotals, projects: rows.length, contract_amount: 1, revised_contract_amount: 1 } : zeroTotals;
-      const doc = buildFinancialPdf({ rows, totals, filters: '', preparedBy, signatories });
+      const doc = buildFinancialPdf({ rows, totals, filters: '', preparedBy });
       const pdf = await collect(doc);
       assert.equal(pdf.subarray(0, 4).toString(), '%PDF');
       assertSignaturesKept(doc);
@@ -104,12 +101,12 @@ describe('PDF reports (visual)', () => {
 
   it('financial report: projects with no amounts at all draw an empty chart, not NaN', async () => {
     const rows = many(3).map((p) => ({ ...p, contract_amount: 0, revised_contract_amount: 0, total_disbursed: 0, total_expenses: 0, liquidated_amount: 0, liquidated_pct: 0 }));
-    const doc = buildFinancialPdf({ rows, totals: { ...zeroTotals, projects: 3 }, filters: '', preparedBy, signatories });
+    const doc = buildFinancialPdf({ rows, totals: { ...zeroTotals, projects: 3 }, filters: '', preparedBy });
     await collect(doc);
   });
 
   it('project audit report: empty sections, and a completed project with phases, finance and verifications', async () => {
-    const bare = buildAuditReportPdf({ project, preparedBy, signatories: {} });
+    const bare = buildAuditReportPdf({ project, preparedBy });
     const pdf = await collect(bare);
     assert.equal(pdf.subarray(0, 4).toString(), '%PDF');
     assert.ok(pdf.length > 20000, 'contains the logo and embedded fonts');
@@ -125,7 +122,6 @@ describe('PDF reports (visual)', () => {
       finance: { summary: { revised_contract_amount: 0 }, liquidation: { total_to_liquidate: 0, liquidated: 0, liquidated_pct: 0 } },
       verification: verificationState(done, [{ id: 'v', verifier_role: 'pacc', decision: 'not_yet', verifier_name: 'PACC', created_at: '2026-11-15T00:00:00Z' }]),
       preparedBy,
-      signatories,
       today: new Date('2026-11-28'),
     });
     await collect(doc);
@@ -136,9 +132,9 @@ describe('PDF reports (visual)', () => {
     const refNo = 'RPT-2026-000001';
     const signing = { refNo };
     const builds = [
-      (extra) => buildFlaggedProjectsPdf({ projects: [project], filters: '', preparedBy, signatories, ...extra }),
-      (extra) => buildFinancialPdf({ rows: [financeRow(project, 1)], totals: { ...zeroTotals, projects: 1 }, filters: '', preparedBy, signatories, ...extra }),
-      (extra) => buildAuditReportPdf({ project, preparedBy, signatories, ...extra }),
+      (extra) => buildFlaggedProjectsPdf({ projects: [project], filters: '', preparedBy, ...extra }),
+      (extra) => buildFinancialPdf({ rows: [financeRow(project, 1)], totals: { ...zeroTotals, projects: 1 }, filters: '', preparedBy, ...extra }),
+      (extra) => buildAuditReportPdf({ project, preparedBy, ...extra }),
     ];
     for (const build of builds) {
       const signed = build({ signing });

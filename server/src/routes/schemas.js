@@ -444,9 +444,6 @@ export const completionVerification = z
   .refine((o) => o.decision !== 'not_yet' || (o.note && o.note.length >= 5), { message: 'Give a reason of at least 5 characters.', path: ['note'] });
 
 /** Visual PDF reports — "Checked by" / "Approved by" of the PDF reports (Admin). Empty names are allowed (signed by hand). */
-const signatoryText = z.preprocess((v) => (v == null ? '' : typeof v === 'string' ? v.replace(/\s+/g, ' ') : v), z.string().trim().max(120, 'At most 120 characters'));
-const signatory = z.object({ name: signatoryText, title: signatoryText });
-export const reportSignatoriesUpdate = z.object({ checked_by: signatory, approved_by: signatory });
 
 /** Wet-signed reports (050): "Download for signing" and the signed-copies list. */
 const SIGNED_REPORT_TYPES = ['flagged', 'financial', 'project_audit'];

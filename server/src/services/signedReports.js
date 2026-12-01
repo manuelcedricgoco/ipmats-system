@@ -39,8 +39,9 @@ export const SIGNED_FILE_MESSAGE = 'Attach a PDF, JPEG, PNG or WebP file.';
 export const SIGNED_SIZE_MESSAGE = 'The signed copy can be at most 15 MB.';
 
 /** The line printed under the signature block of a copy for signing. */
-export function signingNote(refNo) {
-  return `Print, sign by hand (Prepared, Checked and Approved by), scan and upload this copy in IPMATS under reference no. ${refNo}.`;
+export function signingNote(refNo, type = 'report') {
+  const who = type === 'moa' ? 'DPWH, the Contractor and two witnesses' : 'Prepared, Checked and Approved by';
+  return `Print, sign by hand (${who}), scan or photograph and upload this copy in IPMATS under reference no. ${refNo}.`;
 }
 
 /** A signing's status from its copies (newest first). */

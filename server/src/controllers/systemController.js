@@ -3,14 +3,13 @@
  *   GET /activity                 Activity and Audit Logs (Admin, Auditor) — filters, pagination
  *   GET /settings/flag-rules      current automatic flag rules (staff can read them)
  *   PUT /settings/flag-rules      Admin changes the thresholds; every project is re-checked at once
- *   GET /settings/report-signatories   "Checked by" / "Approved by" of the PDF reports (staff can read them)
- *   PUT /settings/report-signatories   Admin sets them: { checked_by: { name, title }, approved_by: { name, title } }
+ * The typed report signatories setting was retired (052): signatures are handwritten on the printed PDFs.
  */
 import { adminClient } from '../config/supabase.js';
 import { runFlagCheck } from '../jobs/dailyFlagCheck.js';
 import { logActivity } from '../services/activityLog.js';
 import { DEFAULT_RULES } from '../services/flagDetection.js';
-import { SIGNATORIES_KEY, getFlagRules, getReportSignatories, normalizeSignatories } from '../services/settings.js';
+import { getFlagRules } from '../services/settings.js';
 import { unwrap } from '../utils/httpError.js';
 import { pagination } from '../utils/pagination.js';
 
@@ -65,41 +64,4 @@ export async function updateFlagRules(req, res) {
     details: { before, after: rules, recheck: { evaluated: check.evaluated, changed: check.changed, changes: check.changes } },
   });
   res.json({ data: { rules, recheck: check } });
-}
-
-async function profileName(id) {
-  if (!id || !adminClient) return null;
-  const p = unwrap(await adminClient.from('profiles').select('full_name').eq('id', id).maybeSingle());
-  return p?.full_name ?? null;
-}
-
-export async function getReportSignatoriesSetting(req, res) {
-  const { signatories, updated_at: updatedAt, updated_by: updatedBy } = await getReportSignatories(req.db);
-  res.json({ data: { signatories, updated_at: updatedAt, updated_by_name: await profileName(updatedBy) } });
-}
-
-const SIGNATORY_LABEL = { checked_by: 'Checked by', approved_by: 'Approved by' };
-const signerText = (s) => [s.name, s.title].filter(Boolean).join(', ') || 'blank';
-
-export async function updateReportSignatories(req, res) {
-  const { signatories: before } = await getReportSignatories(adminClient);
-  const signatories = normalizeSignatories(req.body);
-  const row = unwrap(
-    await adminClient
-      .from('system_settings')
-      .upsert({ key: SIGNATORIES_KEY, value: signatories, description: 'Checked by / Approved by of the PDF reports (set by the System Administrator)', updated_by: req.user.id }, { onConflict: 'key' })
-      .select('updated_at')
-      .maybeSingle(),
-  );
-  const changed = Object.keys(signatories).filter((k) => before[k].name !== signatories[k].name || before[k].title !== signatories[k].title);
-  await logActivity(req, {
-    action: 'settings.report_signatories',
-    entityType: 'settings',
-    entityId: SIGNATORIES_KEY,
-    summary: changed.length
-      ? `Changed the report signatories (${changed.map((k) => `${SIGNATORY_LABEL[k]}: ${signerText(before[k])} → ${signerText(signatories[k])}`).join('; ')})`
-      : 'Saved the report signatories without changes',
-    details: { before, after: signatories },
-  });
-  res.json({ data: { signatories, updated_at: row?.updated_at ?? new Date().toISOString(), updated_by_name: req.user.profile?.full_name ?? null } });
 }
