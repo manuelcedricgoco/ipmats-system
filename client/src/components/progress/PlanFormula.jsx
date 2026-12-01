@@ -27,8 +27,8 @@ const Example = ({ children }) => (
  * this project's own plan as it is being edited, so an engineer can follow it and it can be explained to the panel.
  * Explanation only: nothing here changes how progress is computed.
  */
-export default function PlanFormula({ rows = [], contractAmount = null, today }) {
-  const { example: ex, totals } = planFormulaExample(rows, { contractAmount, today });
+export default function PlanFormula({ rows = [], contractAmount = null, today, ntp = null, target = null }) {
+  const { example: ex, totals } = planFormulaExample(rows, { contractAmount, today, ntp, target });
   const ahead = totals.behind <= 0;
 
   return (

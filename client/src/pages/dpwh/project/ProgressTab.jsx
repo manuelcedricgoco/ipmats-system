@@ -350,7 +350,7 @@ export function PhasePlanModal({ open, onClose, project, phases, isNew = false, 
           Add phase
         </Button>
       </div>
-      <PlanFormula rows={rows} contractAmount={project.contract_amount} today={todayIso()} />
+      <PlanFormula rows={rows} contractAmount={project.contract_amount} today={todayIso()} ntp={project.notice_to_proceed} target={project.target_completion_date} />
     </Modal>
   );
 }

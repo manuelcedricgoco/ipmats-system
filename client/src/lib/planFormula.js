@@ -18,14 +18,18 @@ function windowShare(start, end, today) {
 
 /**
  * @param {{ name: string, weight: number|string, points?: number, planned_start?: string, planned_end?: string }[]} rows
- * @param {{ contractAmount?: number|null, today: string }} opts  today as YYYY-MM-DD
+ * @param {{ contractAmount?: number|null, today: string, ntp?: string|null, target?: string|null }} opts  dates as YYYY-MM-DD
  * @returns {{ example: null | { name, weight, start, end, elapsedDays, totalDays, plannedPoints, pesoShare }, totals: { weight, points, planned, behind } }}
  */
-export function planFormulaExample(rows = [], { contractAmount = null, today }) {
+export function planFormulaExample(rows = [], { contractAmount = null, today, ntp = null, target = null }) {
   const dated = rows.filter((r) => r.planned_start && r.planned_end);
   const weight = rows.reduce((s, r) => s + (Number(r.weight) || 0), 0);
   const points = rows.reduce((s, r) => s + (Number(r.points) || 0), 0);
-  const planned = Math.round(dated.reduce((s, r) => s + (Number(r.weight) || 0) * windowShare(r.planned_start, r.planned_end, today), 0));
+  // a phase without planned dates follows the NTP → target line (as the server's computePlannedProgress)
+  const projectShare = ntp && target ? windowShare(ntp, target, today) : 0;
+  const planned = Math.round(
+    rows.reduce((s, r) => s + (Number(r.weight) || 0) * (r.planned_start && r.planned_end ? windowShare(r.planned_start, r.planned_end, today) : projectShare), 0),
+  );
   const totals = { weight, points, planned, behind: planned - points };
 
   const t = toDay(today);

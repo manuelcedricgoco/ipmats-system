@@ -66,3 +66,29 @@ describe('financial record amount is in centavos (2026-12-02 review)', async () 
     assert.match(r.error.issues[0].message, /zero/);
   });
 });
+
+describe('"today" is the Manila day everywhere (2026-12-02 review)', async () => {
+  const { toDate, computePlannedProgress } = await import('../services/completion.js');
+  const { evaluateProject } = await import('../services/flagDetection.js');
+  it('a timestamp maps to its calendar day in Asia/Manila', () => {
+    assert.equal(toDate(new Date('2026-11-30T22:30:00Z')).toISOString().slice(0, 10), '2026-12-01');
+    assert.equal(toDate('2026-11-30T22:30:00Z').toISOString().slice(0, 10), '2026-12-01');
+    assert.equal(toDate('2026-12-01').toISOString().slice(0, 10), '2026-12-01');
+  });
+  it('the 01:15 Manila daily check sees a target of yesterday as passed', () => {
+    const project = { notice_to_proceed: '2026-01-01', target_completion_date: '2026-12-01', status: 'ongoing', overall_progress: 97, contract_amount: 0, approved_budget: 0 };
+    const res = evaluateProject({ project, phases: [], today: new Date('2026-12-01T17:15:00Z') });
+    assert.ok(res.reasons.some((r) => r.code === 'TARGET_DATE_PASSED'), JSON.stringify(res.reasons.map((r) => r.code)));
+  });
+  it('planned progress: undated phases follow the project line instead of inflating the dated ones', () => {
+    const project = { notice_to_proceed: '2026-01-01', target_completion_date: '2026-12-31' };
+    const phases = [
+      { weight: 10, planned_start: '2026-01-01', planned_end: '2026-01-31' },
+      { weight: 70 },
+      { weight: 20 },
+    ];
+    // 2026-02-15: dated phase 100% of 10 pts; the other 90 pts follow NTP→target (45 / 364 days ≈ 12.4%) → ≈ 21
+    const planned = computePlannedProgress(project, phases, '2026-02-15');
+    assert.ok(planned >= 20 && planned <= 22, String(planned));
+  });
+});
