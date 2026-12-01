@@ -5,6 +5,7 @@
  *   POST /projects/:id/flags/review  auditor confirms or overrides (reason required, evidence optional)
  *   POST /flags/recheck              admin: run the automatic check for every project now
  */
+import { readAllPages } from '../utils/pagination.js';
 import { randomUUID } from 'node:crypto';
 import { adminClient } from '../config/supabase.js';
 import { runFlagCheck } from '../jobs/dailyFlagCheck.js';
@@ -31,16 +32,19 @@ export async function storeEvidence(projectId, file) {
 }
 
 export async function flagQueue(req, res) {
-  let q = req.db
-    .from('v_project_summary')
-    .select(
-      'id, project_code, name, municipality_name, contractor_name, agency_name, status, completion_status, overall_progress, planned_progress, financial_progress, ' +
-        'current_flag, auto_flag, auto_flag_reasons, auto_flag_evaluated_at, flag_review_status, audit_status, image_count, latest_inspection_date, completion_verified_at',
-    );
-  q = applyProjectFilters(q, req.query);
-  if (req.query.flag) q = q.eq('current_flag', req.query.flag);
-  if (req.query.review) q = q.eq('flag_review_status', req.query.review);
-  const rows = unwrap(await q);
+  const build = () => {
+    let q = req.db
+      .from('v_project_summary')
+      .select(
+        'id, project_code, name, municipality_name, contractor_name, agency_name, status, completion_status, overall_progress, planned_progress, financial_progress, ' +
+          'current_flag, auto_flag, auto_flag_reasons, auto_flag_evaluated_at, flag_review_status, audit_status, image_count, latest_inspection_date, completion_verified_at',
+      );
+    q = applyProjectFilters(q, req.query);
+    if (req.query.flag) q = q.eq('current_flag', req.query.flag);
+    if (req.query.review) q = q.eq('flag_review_status', req.query.review);
+    return q;
+  };
+  const rows = await readAllPages(build); // every project (a single read stops at 1000 rows)
   rows.sort(compareFlagQueue);
   const counts = rows.reduce((c, r) => ({ ...c, [r.current_flag || 'none']: (c[r.current_flag || 'none'] || 0) + 1 }), {});
   res.json({ data: rows, counts, pending_review: rows.filter((r) => r.flag_review_status === 'pending' && r.current_flag && r.current_flag !== 'green').length });

@@ -11,6 +11,7 @@
  *   PATCH /findings/:findingId/action       the assigned person reports progress on the corrective action
  *   PATCH /findings/:findingId/public       Auditor / Admin: publish the finding on the public portal, or hide it
  */
+import { readAllPages } from '../utils/pagination.js';
 import { adminClient } from '../config/supabase.js';
 import { changedFields, logActivity, projectCode } from '../services/activityLog.js';
 import { fillMissingNames } from '../services/profileNames.js';
@@ -41,11 +42,16 @@ async function present(rows) {
 }
 
 export async function listFindings(req, res) {
-  let q = req.db.from('audit_findings').select(SELECT).order('created_at', { ascending: false });
-  if (req.params.id) q = q.eq('project_id', req.params.id);
-  if (req.query.action_status) q = q.eq('action_status', req.query.action_status);
-  if (req.query.severity) q = q.eq('severity', req.query.severity);
-  res.json({ data: await present(unwrap(await q)) });
+  const build = () => {
+    let q = req.db.from('audit_findings').select(SELECT);
+    if (req.params.id) q = q.eq('project_id', req.params.id);
+    if (req.query.action_status) q = q.eq('action_status', req.query.action_status);
+    if (req.query.severity) q = q.eq('severity', req.query.severity);
+    return q;
+  };
+  // every finding, newest first (a single read stops at 1000 rows)
+  const rows = (await readAllPages(build)).sort((x, y) => String(y.created_at).localeCompare(String(x.created_at)));
+  res.json({ data: await present(rows) });
 }
 
 /** Findings assigned to the signed-in person (DPWH personnel), open ones first. */

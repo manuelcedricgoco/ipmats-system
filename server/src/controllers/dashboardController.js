@@ -4,14 +4,14 @@
  *   GET /dashboard/financial     budgets, disbursements and fund utilization (Manuel Cedric Goco)
  * Both accept the project list filters.
  */
+import { readAllPages } from '../utils/pagination.js';
 import { behindSchedule, round2 } from '../services/completion.js';
-import { unwrap } from '../utils/httpError.js';
 import { applyProjectFilters } from './projectsController.js';
 
+/** Every project matching the filters, page by page (a single read stops at 1000 rows). */
 async function rowsFor(req, columns) {
-  let q = req.db.from('v_project_summary').select(columns);
-  q = applyProjectFilters(q, req.query);
-  return unwrap(await q);
+  const cols = /(^|,\s*)id(,|$)/.test(columns) ? columns : `id, ${columns}`;
+  return readAllPages(() => applyProjectFilters(req.db.from('v_project_summary').select(cols), req.query));
 }
 const countBy = (rows, key) => rows.reduce((acc, r) => ({ ...acc, [r[key] ?? 'none']: (acc[r[key] ?? 'none'] || 0) + 1 }), {});
 const sum = (rows, key) => round2(rows.reduce((s, r) => s + Number(r[key] || 0), 0));

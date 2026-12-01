@@ -40,6 +40,8 @@ const SECTIONS = [
 const FOOTER_LINKS = [{ to: '/about', label: 'About the system', icon: Info }];
 
 /** Staff workspace (Admin, DPWH Personnel, Auditor). */
+const TAGS = { dpwh_personnel: 'DPWH', auditor: 'Auditor', admin: 'Admin' };
+
 export default function AppLayout() {
   const { role, profile } = useAuth();
   const { pathname } = useLocation();
@@ -63,7 +65,8 @@ export default function AppLayout() {
   return (
     <WorkspaceShell
       homeTo="/app"
-      tag="Staff"
+      tag={TAGS[role] || 'Staff'}
+      logoSet={role}
       sections={sections}
       footerLinks={FOOTER_LINKS}
       // Offline 360° photos are uploaded by DPWH Personnel, the accounts that upload photos. The queue is per

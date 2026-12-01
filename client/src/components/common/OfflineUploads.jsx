@@ -39,7 +39,7 @@ export default function OfflineUploads() {
       const r = await flushUploads((item) => {
         // status 0 = "try again later": the photo stays queued, untouched.
         if (!userId || item.ownerId !== userRef.current) return Promise.reject(Object.assign(new Error('Signed out'), { status: 0 }));
-        return api.post(`/projects/${item.projectId}/images`, toFormData(item));
+        return api.post(`/projects/${item.projectId}/images`, toFormData(item), item.idempotencyKey ? { idempotencyKey: item.idempotencyKey } : undefined);
       }, userId);
       if (r.sent.length) toast.success(`${r.sent.length} offline 360° photo(s) uploaded (${[...new Set(r.sent.map((i) => i.projectCode))].join(', ')}).`);
       if (r.failed.length) toast.error(`${r.failed.length} offline photo(s) were refused by the server. Open "Waiting uploads" to see why.`);

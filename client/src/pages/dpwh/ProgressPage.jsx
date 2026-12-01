@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FlagBadge, StatusBadge } from '../../components/common/Badges.jsx';
 import { Card, PageHeader } from '../../components/common/Card.jsx';
+import Pagination from '../../components/common/Pagination.jsx';
 import { EmptyState, ErrorState, PageLoader } from '../../components/common/Feedback.jsx';
 import { Select } from '../../components/common/Form.jsx';
 import ProgressBar from '../../components/common/ProgressBar.jsx';
@@ -17,7 +18,9 @@ import { date } from '../../lib/format.js';
 export default function ProgressPage() {
   const [status, setStatus] = useState('');
   const [sort, setSort] = useState('overall_progress');
-  const { data, loading, error, reload } = useApi('/projects', { pageSize: 100, sort, order: sort === 'project_code' ? 'asc' : 'desc', status });
+  const [page, setPage] = useState(1);
+  // paginated: every project is reachable however many there are (it used to stop at the first 100)
+  const { data, loading, error, reload } = useApi('/projects', { page, pageSize: 25, sort, order: sort === 'project_code' ? 'asc' : 'desc', status });
 
   if (loading && !data) return <PageLoader label="Loading progress…" />;
   if (error) return <ErrorState error={error} onRetry={reload} />;
@@ -32,11 +35,11 @@ export default function ProgressPage() {
       />
       <Card className="mb-4 p-4">
         <div className="grid grid-cols-2 gap-3 sm:w-1/2">
-          <Select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}>
+          <Select aria-label="Status" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
             <option value="">Any status</option>
             {Object.entries(STATUS_META).map(([k, m]) => <option key={k} value={k}>{m.label}</option>)}
           </Select>
-          <Select aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value)}>
+          <Select aria-label="Sort" value={sort} onChange={(e) => { setSort(e.target.value); setPage(1); }}>
             <option value="overall_progress">Sort: Completion</option>
             <option value="target_completion_date">Sort: Target completion</option>
             <option value="project_code">Sort: Project ID</option>
@@ -66,6 +69,7 @@ export default function ProgressPage() {
               </li>
             ))}
           </ul>
+          <Pagination page={data.page} pageSize={data.pageSize} total={data.total} onChange={setPage} />
         </Card>
       )}
     </>

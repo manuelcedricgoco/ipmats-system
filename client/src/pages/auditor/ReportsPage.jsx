@@ -11,6 +11,7 @@ import { useReference } from '../../hooks/useReference.js';
 import { api } from '../../lib/api.js';
 import { STATUS_META } from '../../lib/constants.js';
 import { todayIso } from '../../lib/format.js';
+import ProjectPicker from '../../components/reports/ProjectPicker.jsx';
 
 /**
  * WEEK 3 — Reports page (Tracy Ann Milaflores, front-end): PDF-only downloads of the flagged projects report,
@@ -24,7 +25,6 @@ export default function ReportsPage() {
   const canSign = hasRole('dpwh_personnel');
   const [signedKey, setSignedKey] = useState(0);
   const { ref } = useReference();
-  const projects = useApi('/projects', { pageSize: 100, sort: 'project_code', order: 'asc' }, { select: (r) => r.data });
   const [f, setF] = useState({ flag: 'flagged', municipality_id: '', contractor_id: '', status: '' });
   const [fin, setFin] = useState({ municipality_id: '', agency_id: '', contractor_id: '', status: '' });
   const [projectId, setProjectId] = useState('');
@@ -114,12 +114,7 @@ export default function ReportsPage() {
           <CardHeader title="Project audit report (PDF)" description="Profile, progress, finances, flag reasons, auditor decisions, findings and flag history." />
           <CardBody className="space-y-4">
             <Field label="Project">
-              {(a) => (
-                <Select {...a} value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-                  <option value="">Choose a project</option>
-                  {projects.data?.map((p) => <option key={p.id} value={p.id}>{p.project_code} – {p.name}</option>)}
-                </Select>
-              )}
+              {(a) => <ProjectPicker id={a.id} value={projectId} onChange={(pid) => setProjectId(pid)} />}
             </Field>
             <div className="flex flex-wrap gap-2">
               <Button icon={Download} disabled={!projectId} loading={busy === 'one'} onClick={() => download('one', `/reports/projects/${projectId}/audit.pdf`, undefined, 'audit-report.pdf')}>Download project audit PDF</Button>

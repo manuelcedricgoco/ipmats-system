@@ -55,10 +55,15 @@ export function ownUploads(items, userId) {
   return (items || []).filter((i) => i.ownerId === userId).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
 
-export async function queueUpload({ projectId, projectCode, fields, file, ownerId }) {
-  if (!ownerId) throw new Error('Sign in again to keep photos offline.');
-  const item = {
-    id: crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`,
+const newId = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`);
+
+/**
+ * A queued photo. `idempotencyKey`: the key of the attempt that failed on the network (it may have reached the
+ * server); the resend uses it, so the server replays its answer instead of storing the photo twice (055).
+ */
+export function queueItem({ projectId, projectCode, fields, file, ownerId, idempotencyKey }) {
+  return {
+    id: newId(),
     ownerId,
     projectId,
     projectCode,
@@ -68,7 +73,13 @@ export async function queueUpload({ projectId, projectCode, fields, file, ownerI
     createdAt: new Date().toISOString(),
     status: 'waiting', // waiting | failed
     error: null,
+    idempotencyKey: idempotencyKey || newId(),
   };
+}
+
+export async function queueUpload(args) {
+  if (!args.ownerId) throw new Error('Sign in again to keep photos offline.');
+  const item = queueItem(args);
   await tx('readwrite', (s) => s.put(item));
   changed();
   return item;

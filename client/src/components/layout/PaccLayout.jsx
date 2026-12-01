@@ -68,6 +68,7 @@ export default function PaccLayout() {
     <WorkspaceShell
       homeTo="/pacc"
       tag="PACC"
+      logoSet="pacc"
       sections={sections}
       footerLinks={FOOTER_LINKS}
       headerLeft={
