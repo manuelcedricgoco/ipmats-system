@@ -43,13 +43,14 @@ describe('a page switch keeps the frame (checklist #22)', () => {
     expect(html).toContain('Contractors'); // sidebar link
     expect(html).toContain('TOPBAR');
     expect(html).toContain('aria-label="Main"');
-    expect(html).toContain('data-skeleton="list"');
-    expect(html).toMatch(/<main[^>]*>[\s\S]*data-skeleton="list"[\s\S]*<\/main>/);
+    expect(html).toContain('data-skeleton="contractors"');
+    expect(html).toMatch(/<main[^>]*>[\s\S]*data-skeleton="contractors"[\s\S]*<\/main>/);
   });
-  it('the skeleton follows the page type', () => {
-    expect(renderWorkspace('/app/map')).toContain('data-skeleton="map"');
-    expect(renderWorkspace('/app/projects/abc/finance')).toContain('data-skeleton="project"');
-    expect(renderWorkspace('/app/account')).toContain('data-skeleton="form"');
+  it('the skeleton is the page own one (2026-12-02: one per page)', () => {
+    expect(renderWorkspace('/app/map')).toContain('data-skeleton="staff-map"');
+    expect(renderWorkspace('/app/projects/abc/liquidation')).toContain('data-skeleton="project-liquidation"');
+    expect(renderWorkspace('/app/projects/abc/finance')).toContain('data-skeleton="project-overview"');
+    expect(renderWorkspace('/app/account')).toContain('data-skeleton="account"');
   });
   it('public portal: the top navigation stays while the page loads', () => {
     const html = renderToStaticMarkup(
@@ -62,7 +63,7 @@ describe('a page switch keeps the frame (checklist #22)', () => {
       </MemoryRouter>,
     );
     expect(html).toContain('<header');
-    expect(html).toMatch(/<main[^>]*>[\s\S]*data-skeleton="map"[\s\S]*<\/main>/);
+    expect(html).toMatch(/<main[^>]*>[\s\S]*data-skeleton="public-map"[\s\S]*<\/main>/);
   });
   it('admin: public links are hidden on About, while the user menu remains', () => {
     const html = renderToStaticMarkup(

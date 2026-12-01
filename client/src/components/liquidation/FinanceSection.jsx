@@ -6,7 +6,6 @@ import Button from '../common/Button.jsx';
 import { Card, CardBody, CardHeader, StatCard } from '../common/Card.jsx';
 import ConfirmDialog from '../common/ConfirmDialog.jsx';
 import { Alert, ErrorState } from '../common/Feedback.jsx';
-import { TabSkeleton } from '../common/RouteSkeleton.jsx';
 import { Field, Input, Select, Textarea } from '../common/Form.jsx';
 import Modal from '../common/Modal.jsx';
 import { useToast } from '../../context/ToastContext.jsx';
@@ -18,6 +17,8 @@ import UtilizationBar from '../common/UtilizationBar.jsx';
 import { LiquidationSummary, ReceiptList, RecordLiquidationCell } from '../finance/Liquidation.jsx';
 import UploadReceiptModal from '../finance/UploadReceiptModal.jsx';
 import { acceptsReceipts, checkReturnNote, receiptsToggleLabel } from '../../lib/liquidation.js';
+import { FinanceSectionSkeleton } from '../skeletons/pageSkeletons.jsx';
+import { SkTable } from '../skeletons/blocks.jsx';
 
 const WHOLE_PROJECT_LABEL = 'Whole project / not phase-specific';
 
@@ -59,7 +60,17 @@ export default function FinanceSection({ children } = {}) {
     }
   }, [data?.records, pendingOrderIds]);
 
-  if (loading && !data) return <TabSkeleton label="Loading financial records…" />;
+  // One skeleton shaped like the whole tab: money summary, the phase cards (children, loading on their own) and the records
+  if (loading && !data) {
+    return (
+      <div role="status" aria-live="polite">
+        <span className="sr-only">Loading financial records…</span>
+        <FinanceSectionSkeleton />
+        {children}
+        <SkTable cols={6} rows={4} title className="mt-6" />
+      </div>
+    );
+  }
   if (error) return <ErrorState error={error} onRetry={reload} />;
 
   const s = data.summary;

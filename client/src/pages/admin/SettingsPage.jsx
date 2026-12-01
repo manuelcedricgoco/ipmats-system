@@ -56,9 +56,9 @@ export default function SettingsPage() {
     if (data) setForm(Object.fromEntries(Object.entries(data.rules).map(([k, v]) => [k, String(v)])));
   }, [data]);
 
-  if (loading && !data) return <PageLoader />;
   if (error) return <ErrorState error={error} onRetry={reload} />;
-  if (!form) return null;
+  // the form state is filled one render after the data arrives: keep the skeleton until then (no blank flash)
+  if ((loading && !data) || !form) return <PageLoader />;
   const fe = fieldErrors(err);
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 

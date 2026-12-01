@@ -1,5 +1,5 @@
 import { AlertTriangle, Info, Inbox, RefreshCw } from 'lucide-react';
-import RouteSkeleton from './RouteSkeleton.jsx';
+import RouteSkeleton, { RegionSkeleton } from './RouteSkeleton.jsx';
 import { Skeleton } from './Skeleton.jsx';
 
 export function Spinner({ className = 'h-5 w-5' }) {
@@ -14,8 +14,8 @@ export function Spinner({ className = 'h-5 w-5' }) {
 export { Skeleton } from './Skeleton.jsx';
 
 /**
- * Loading placeholder. Full page: the skeleton of the page being opened (RouteSkeleton). `withHeader={false}`: table
- * rows under a header the page already shows. `compact`: a few rows inside a card.
+ * Loading placeholder. Full page: the skeleton of the page being opened (RouteSkeleton). `withHeader={false}`: the
+ * page's own region skeleton under a header it already shows. `compact`: a few rows inside a card (drawers, panels).
  */
 export function PageLoader({ label = 'Loading…', compact = false, withHeader = true }) {
   if (compact) {
@@ -34,43 +34,9 @@ export function PageLoader({ label = 'Loading…', compact = false, withHeader =
       </div>
     );
   }
-  // A full-page loader is shaped like the page being opened, the same skeleton as while its code loads
-  // (checklist #22), so the page does not switch from one placeholder shape to another.
-  if (withHeader) return <RouteSkeleton pathname={typeof window === 'undefined' ? '' : window.location.pathname} label={label} />;
-  return (
-    <div className="animate-fade-in space-y-6" role="status" aria-live="polite">
-      <span className="sr-only">{label}</span>
-      {withHeader && (
-        <div className="space-y-2">
-          <Skeleton className="h-3 w-28" />
-          <Skeleton className="h-7 w-72 max-w-full" />
-          <Skeleton className="h-4 w-96 max-w-full" />
-        </div>
-      )}
-      {withHeader && (
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
-            <Skeleton className="h-3 w-24" />
-            <Skeleton className="h-7 w-16" />
-          </div>
-        ))}
-      </div>
-      )}
-      <div className="space-y-4 rounded-lg border border-slate-200 bg-white p-5">
-        {[0, 1, 2, 3, 4].map((i) => (
-          <div key={i} className="flex items-center gap-4">
-            <div className="flex-1 space-y-2">
-              <Skeleton className="h-4 w-2/3" />
-              <Skeleton className="h-3 w-1/3" />
-            </div>
-            <Skeleton className="hidden h-2 w-40 sm:block" />
-            <Skeleton className="h-6 w-16 rounded-full" />
-          </div>
-        ))}
-      </div>
-    </div>
-  );
+  // Shaped like the page being opened (one skeleton per page, components/skeletons/pageSkeletons.jsx): the whole page,
+  // or, under a header the page already shows, the part below it, so the loading state never switches shape.
+  return withHeader ? <RouteSkeleton label={label} /> : <RegionSkeleton label={label} />;
 }
 
 export function EmptyState({ icon: Icon = Inbox, title, description, action }) {

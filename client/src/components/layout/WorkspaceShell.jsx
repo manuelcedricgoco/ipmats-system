@@ -186,7 +186,14 @@ function SidebarPanel({ homeTo, tag, logoSet, sections, footerLinks, onNavigate,
   );
 }
 
-export default function WorkspaceShell({ homeTo, tag, logoSet, sections, footerLinks, headerLeft, headerExtra, contentBefore, pageFooter, topNavigation }) {
+/** The sidebar slides in once per page load, not again when the shell remounts (e.g. after sign-in is restored). */
+let sidebarEntered = false;
+
+export default function WorkspaceShell({ homeTo, tag, logoSet, sections, footerLinks = [], headerLeft, headerExtra, contentBefore, pageFooter, topNavigation, content }) {
+  const [slideIn] = useState(() => !sidebarEntered);
+  useEffect(() => {
+    sidebarEntered = true;
+  }, []);
   const { pathname } = useLocation();
   const [drawer, setDrawer] = useState('closed'); // closed | open | closing
   const [sidebarCollapsed, setSidebarCollapsed] = useState(readSidebarPreference);
@@ -229,7 +236,7 @@ export default function WorkspaceShell({ homeTo, tag, logoSet, sections, footerL
       </a>
 
       {/* desktop: full-height sidebar on the left edge, right corners rounded */}
-      {!topNavigation && <aside className={`fixed inset-y-0 left-0 z-[1000] hidden animate-slide-in-left transition-[width] duration-200 lg:block ${sidebarCollapsed ? 'w-[4.5rem]' : 'w-64'}`}>{panel(undefined)}</aside>}
+      {!topNavigation && <aside className={`fixed inset-y-0 left-0 z-[1000] hidden ${slideIn ? 'animate-slide-in-left' : ''} transition-[width] duration-200 lg:block ${sidebarCollapsed ? 'w-[4.5rem]' : 'w-64'}`}>{panel(undefined)}</aside>}
 
       {/* phones / tablets: the same sidebar as a drawer that slides in and out */}
       {drawer !== 'closed' && (
@@ -317,9 +324,11 @@ export default function WorkspaceShell({ homeTo, tag, logoSet, sections, footerL
               tab switch keeps the project header; ProjectLayout has its own boundary for the tab. */}
           <ErrorBoundary key={contentKey}>
             <div key={contentKey} className="animate-page-in">
-              <Suspense fallback={<RouteSkeleton pathname={pathname} />}>
-                <Outlet />
-              </Suspense>
+              {content ?? (
+                <Suspense fallback={<RouteSkeleton pathname={pathname} />}>
+                  <Outlet />
+                </Suspense>
+              )}
             </div>
           </ErrorBoundary>
         </main>
