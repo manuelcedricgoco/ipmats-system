@@ -114,17 +114,20 @@ async function signingView(id, user) {
   return view;
 }
 
+/** The status of each MOA of a project (all but `exceptId`), for the one-MOA-at-a-time rule (052). */
+async function moaStatuses(projectId, exceptId = null) {
+  const moas = unwrap(await adminClient.from('report_signings').select(SIGNING_COLS).eq('project_id', projectId).eq('report_type', 'moa')).filter((m) => m.id !== exceptId);
+  const copies = await loadCopies(adminClient, moas.map((m) => m.id));
+  return moas.map((m) => ({ status: signingStatus(copies.filter((c) => c.signing_id === m.id)) }));
+}
+
 export async function createSigning(req, res) {
   assertCanCreateSigning(req.user);
   const { report_type: type, project_id: projectId = null, filters = {} } = req.body;
   // read as the caller first: an unknown project is 404 before anything is saved
   const report = await loadReport(req, type, { query: filters, projectId });
-  if (type === 'moa') {
-    // a new MOA only while none of the project's MOAs is waiting for the Auditor or accepted
-    const moas = unwrap(await adminClient.from('report_signings').select(SIGNING_COLS).eq('project_id', projectId).eq('report_type', 'moa'));
-    const copies = await loadCopies(adminClient, moas.map((m) => m.id));
-    assertCanCreateMoa(moas.map((m) => ({ status: signingStatus(copies.filter((c) => c.signing_id === m.id)) })));
-  }
+  // a new MOA only while none of the project's MOAs is waiting for the Auditor or accepted
+  if (type === 'moa') assertCanCreateMoa(await moaStatuses(projectId));
   const id = randomUUID();
   const originalPath = `${id}/original.pdf`;
   const row = unwrap(
@@ -178,6 +181,8 @@ export async function downloadOriginal(req, res) {
 export async function uploadCopy(req, res) {
   const signing = await loadSigning(adminClient, req.params.id);
   assertCanUploadCopy({ user: req.user, signing, copies: await loadCopies(adminClient, [signing.id]) });
+  // two MOAs generated before any upload: only one of a project's MOAs may wait for the Auditor or be accepted
+  if (signing.report_type === 'moa') assertCanCreateMoa(await moaStatuses(signing.project_id, signing.id));
   // page photos from the camera become one PDF; a scan is stored as it is
   const upload = req.pages
     ? { buffer: await photosToPdf(req.pages.map((p) => p.buffer)), originalname: `${signing.ref_no}-photos.pdf` }

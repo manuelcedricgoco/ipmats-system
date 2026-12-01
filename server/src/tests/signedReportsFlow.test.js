@@ -250,6 +250,18 @@ describe('download for signing', () => {
     assert.equal((await as('personnel').create({ report_type: 'project_audit', project_id: P1 })).status, 201, 'reports are not affected');
   });
 
+  it('two MOAs generated before any upload: only one signed copy can wait or be accepted at a time', async () => {
+    const a = await newSigning({ report_type: 'moa', project_id: P1 });
+    const b = await newSigning({ report_type: 'moa', project_id: P1 });
+    const copyA = await newCopy(a);
+    const blocked = await as('personnel').upload(b.id);
+    assert.equal(blocked.status, 409);
+    assert.equal(blocked.body.error.message, 'This project already has a MOA waiting for review or accepted.');
+    assert.equal((await as('auditor').accept(copyA.id)).status, 200);
+    assert.equal((await as('personnel').upload(b.id)).status, 409, 'not after A is accepted either');
+    assert.equal(store.report_signed_copies.filter((c) => c.signing_id === b.id).length, 0);
+  });
+
   it('an unknown project is 404 and leaves no row', async () => {
     const res = await as('personnel').create({ report_type: 'project_audit', project_id: MISSING });
     assert.equal(res.status, 404);

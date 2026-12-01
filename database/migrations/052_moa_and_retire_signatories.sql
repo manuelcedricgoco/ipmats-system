@@ -26,26 +26,37 @@ comment on table public.report_signings is
   'Wet-signed documents (050, 052): one row per "Download for signing" of a report (flagged, financial, project audit) or a project''s Memorandum of Agreement (moa), with the stored original PDF in the private signed-reports bucket. Readable by staff; written only by the API.';
 
 -- ---------------------------------------------------------------------------
--- 2. MOA ref no.: MOA-<Manila year>-<6 digits>, from its own sequence
+-- 2. Ref no. by type: MOA-<Manila year>-<6 digits> (moa_ref_seq) for a MOA, RPT-<year>-<6 digits>
+--    (report_signing_ref_seq, as in 050) for a report. Set by a trigger instead of the column default, so a MOA never
+--    uses up an RPT number (no gaps in the report numbering).
 -- ---------------------------------------------------------------------------
 create sequence if not exists public.moa_ref_seq;
 revoke all on sequence public.moa_ref_seq from public, anon, authenticated;
 grant usage, select on sequence public.moa_ref_seq to service_role;
 
-create or replace function private.report_signings_moa_ref()
+alter table public.report_signings alter column ref_no drop default;
+
+drop trigger if exists report_signings_moa_ref on public.report_signings;
+drop function if exists private.report_signings_moa_ref();
+
+create or replace function private.report_signings_ref_no()
 returns trigger language plpgsql security definer set search_path = '' as $$
+declare
+  yr text := to_char(now() at time zone 'Asia/Manila', 'YYYY');
 begin
   if new.report_type = 'moa' then
-    new.ref_no := 'MOA-' || to_char(now() at time zone 'Asia/Manila', 'YYYY') || '-' || lpad(nextval('public.moa_ref_seq'::regclass)::text, 6, '0');
+    new.ref_no := 'MOA-' || yr || '-' || lpad(nextval('public.moa_ref_seq'::regclass)::text, 6, '0');
+  else
+    new.ref_no := 'RPT-' || yr || '-' || lpad(nextval('public.report_signing_ref_seq'::regclass)::text, 6, '0');
   end if;
   return new;
 end;
 $$;
-revoke all on function private.report_signings_moa_ref() from public, anon, authenticated;
+revoke all on function private.report_signings_ref_no() from public, anon, authenticated;
 
-drop trigger if exists report_signings_moa_ref on public.report_signings;
-create trigger report_signings_moa_ref before insert on public.report_signings
-  for each row execute function private.report_signings_moa_ref();
+drop trigger if exists report_signings_ref_no on public.report_signings;
+create trigger report_signings_ref_no before insert on public.report_signings
+  for each row execute function private.report_signings_ref_no();
 
 -- ---------------------------------------------------------------------------
 -- 3. Retire the typed report signatories
