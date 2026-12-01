@@ -181,3 +181,20 @@ describe('Gemini ID check route', () => {
     assert.equal(run('dpwh_personnel'), 403);
   });
 });
+
+describe('approval loopholes (2026-12-02 review)', () => {
+  it('an account with no valid access request cannot be approved', () => {
+    assert.throws(() => checkApproval({ role: null, approval_status: 'rejected', requested_role: null }, { role: 'admin' }, null), /no access request/);
+  });
+  it('a suspended or deactivated applicant must be reactivated first', () => {
+    const base = { role: null, approval_status: 'pending', requested_role: 'auditor' };
+    assert.throws(() => checkApproval({ ...base, is_active: false }, { role: 'auditor' }, 'name_match'), /Reactivate/);
+    assert.throws(() => checkApproval({ ...base, suspended_at: '2026-12-01T00:00:00Z' }, { role: 'auditor' }, 'name_match'), /Reactivate/);
+  });
+  it('a role cannot be granted to an unapproved account through the edit endpoint', async () => {
+    const { assertRoleEditAllowed } = await import('../controllers/usersController.js');
+    assert.throws(() => assertRoleEditAllowed({ approval_status: 'pending' }, { role: 'admin' }), /Access requests/);
+    assert.doesNotThrow(() => assertRoleEditAllowed({ approval_status: 'approved' }, { role: 'auditor' }));
+    assert.doesNotThrow(() => assertRoleEditAllowed({ approval_status: 'pending' }, { position: 'Engineer' }));
+  });
+});
