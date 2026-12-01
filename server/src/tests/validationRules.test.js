@@ -67,6 +67,10 @@ describe('checkFinancialRecord', () => {
   it('rejects disbursements above the contract amount', () => {
     assert.match(messages(rec({ record_type: 'disbursement', amount: 100001 })), /above the contract amount/);
   });
+  it('today is the Manila day: a record dated today at 06:30 in Manila is accepted', () => {
+    const early = new Date('2026-11-30T22:30:00Z');
+    assert.deepEqual(checkFinancialRecord({ project, records, record: { record_type: 'disbursement', amount: 1000, record_date: '2026-12-01' }, now: early }), []);
+  });
   it('rejects payments before the Notice to Proceed and future dates', () => {
     assert.match(messages(rec({ record_type: 'disbursement', amount: 1, record_date: '2026-02-01' })), /Notice to Proceed/);
     assert.match(messages(rec({ record_type: 'expense', amount: 1, record_date: '2026-12-01' })), /future/);

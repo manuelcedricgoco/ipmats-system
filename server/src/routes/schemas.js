@@ -443,18 +443,18 @@ export const completionVerification = z
   })
   .refine((o) => o.decision !== 'not_yet' || (o.note && o.note.length >= 5), { message: 'Give a reason of at least 5 characters.', path: ['note'] });
 
-/** Visual PDF reports — "Checked by" / "Approved by" of the PDF reports (Admin). Empty names are allowed (signed by hand). */
-
 /** Wet-signed reports (050): "Download for signing" and the signed-copies list. */
 const SIGNED_REPORT_TYPES = ['flagged', 'financial', 'project_audit', 'moa'];
 const PROJECT_REPORT_TYPES = ['project_audit', 'moa'];
+// municipalities, barangays and agencies have number ids; contractors have uuids
+const reportFilterNumber = opt(z.coerce.number().int().positive());
 const reportFilterId = opt(uuidParam);
 export const reportSigningFilters = z
   .object({
     flag: opt(z.enum(['flagged', 'all', 'red', 'yellow', 'green'])),
-    municipality_id: reportFilterId,
-    barangay_id: reportFilterId,
-    agency_id: reportFilterId,
+    municipality_id: reportFilterNumber,
+    barangay_id: reportFilterNumber,
+    agency_id: reportFilterNumber,
     contractor_id: reportFilterId,
     status: opt(z.enum(['not_started', 'ongoing', 'delayed', 'completed'])),
     type: opt(text(40)),

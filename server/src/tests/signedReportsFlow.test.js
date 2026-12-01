@@ -262,6 +262,17 @@ describe('download for signing', () => {
     assert.equal(store.report_signed_copies.filter((c) => c.signing_id === b.id).length, 0);
   });
 
+  it('reports filtered by municipality, barangay or office can be downloaded for signing (number ids)', async () => {
+    for (const body of [
+      { report_type: 'flagged', filters: { municipality_id: '3', barangay_id: 12 } },
+      { report_type: 'financial', filters: { agency_id: '1', contractor_id: C1 } },
+    ]) {
+      const res = await as('personnel').create(body);
+      assert.equal(res.status, 201, JSON.stringify(res.body));
+    }
+    assert.equal((await as('personnel').create({ report_type: 'financial', filters: { municipality_id: 'abc' } })).status, 400);
+  });
+
   it('an unknown project is 404 and leaves no row', async () => {
     const res = await as('personnel').create({ report_type: 'project_audit', project_id: MISSING });
     assert.equal(res.status, 404);

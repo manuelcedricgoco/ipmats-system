@@ -166,6 +166,12 @@ describe('checklist rules (services/checklist.js)', async () => {
     assert.equal(p[0].message, c.PHASE_LOCK_MESSAGE);
   });
 
+  it('today is the Manila day: early morning (before 08:00) is not "the future"', () => {
+    const early = new Date('2026-11-30T22:30:00Z'); // 06:30 on 1 Dec in Manila
+    const base = { project, phase: phase(), item: item(), lastReportDate: '2026-11-20', reportDate: '2026-12-01', photoCount: 1, note: '', now: early };
+    assert.deepEqual(c.checkTick(base), []);
+  });
+
   it('ticking needs 1–3 photos, an unticked item of an incomplete phase, and a valid date in order', () => {
     const base = { project, phase: phase(), item: item(), lastReportDate: '2026-11-20', reportDate: '2026-11-25', photoCount: 1, note: '', now: NOW };
     assert.deepEqual(c.checkTick(base), []);
