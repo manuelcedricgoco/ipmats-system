@@ -385,7 +385,8 @@ const USER_RECORDS = [
   ['contractors', 'contractors', ['created_by']],
 ];
 
-async function countUserRecords(userId) {
+/** Staff records an account authored (shared with the PACC member delete: a former staff account may now be PACC). */
+export async function countUserRecords(userId) {
   const results = await Promise.all(
     USER_RECORDS.map(async ([label, table, columns]) => {
       // userId is validated as a UUID by the route, so it is safe inside the filter string.
