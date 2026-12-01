@@ -189,6 +189,9 @@ export const checklistCheck = z.object({
 export const checklistUncheck = z.object({
   reason: text(500).min(10, 'Explain why the tick is undone (10–500 characters).'),
 });
+export const checklistRemove = z.object({
+  reason: text(500).min(10, 'Explain why the work was removed from the contract (10–500 characters).'),
+});
 
 const FINANCE_TYPES = ['variation_order', 'obligation', 'disbursement', 'expense'];
 export const financialRecord = z

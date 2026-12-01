@@ -308,6 +308,19 @@ export function checkUntick({ phase, item, reason }) {
   return problems;
 }
 
+/**
+ * Removed from scope (owner decision 2026-12-02): the Admin closes an open item whose work was taken out of the
+ * contract (deductive variation order), with a reason. Its points count, so the phase can complete; it is labelled.
+ */
+export function checkRemoveFromScope({ phase, item, reason }) {
+  if (isPhaseComplete(phase)) return [{ field: 'phase', message: PHASE_LOCK_MESSAGE }];
+  const problems = [];
+  if (isTicked(item)) problems.push({ field: 'item', message: 'This item is already done; only an open item can be removed from scope.' });
+  const len = String(reason || '').trim().length;
+  if (len < REASON_MIN || len > REASON_MAX) problems.push({ field: 'reason', message: `Explain why the work was removed from the contract (${REASON_MIN}–${REASON_MAX} characters).` });
+  return problems;
+}
+
 /** The phases with one phase's points changed (input untouched). */
 function withPoints(phases, phase, points) {
   return phases.map((p) => (p.id === phase.id ? { ...p, points, accomplishment: percentFromPoints(points, p.weight) } : p));
@@ -326,6 +339,13 @@ export function tickPatch({ phases, phase, item, note = '' }) {
     changes: [{ phase, from, to, note: extra ? `${item.description} — ${extra}` : item.description }],
     phases: withPoints(phases, phase, to),
   };
+}
+
+/** What removing an item from scope changes, for the report: like a tick, labelled "Removed from scope". */
+export function removePatch({ phases, phase, item, reason }) {
+  const t = tickPatch({ phases, phase, item });
+  t.changes[0].note = `Removed from scope: ${item.description} — ${String(reason).trim()}`;
+  return t;
 }
 
 /** What an untick changes, for the report: the phase loses the item's points. Same shape as tickPatch. */

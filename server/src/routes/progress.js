@@ -77,5 +77,15 @@ r.post(
   validate(s.checklistUncheck),
   h(checklist.uncheckItem),
 );
+// 054: only the System Administrator removes work from scope (with a reason; logged)
+r.post(
+  '/projects/:id/checklist/:itemId/remove-from-scope',
+  requireAuth,
+  requireRole(ROLES.ADMIN),
+  requireWriteAccess,
+  requireUnlockedProject,
+  validate(s.checklistRemove),
+  h(checklist.removeFromScope),
+);
 
 export default r;

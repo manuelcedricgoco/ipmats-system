@@ -55,6 +55,7 @@ export function buildAnnex({ receipts = [], records = [], phases = [], items = [
         points: Number(i.points),
         date: i.checked_at,
         by: i.checked_by_name || '—',
+        removedReason: i.removed_from_scope ? i.removed_reason || '—' : null, // 054: closed by the Admin, no work done
         files,
       };
     });

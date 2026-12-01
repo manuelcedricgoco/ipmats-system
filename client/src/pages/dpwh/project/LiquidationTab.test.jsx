@@ -13,6 +13,7 @@ vi.mock('react-router-dom', async (importOriginal) => ({
 vi.mock('../../../hooks/useApi.js', () => ({ useApi: (path) => ({ data: apiData.current[path], loading: false, error: null, reload: () => {} }) }));
 vi.mock('../../../context/ToastContext.jsx', () => ({ useToast: () => ({ success: () => {}, error: () => {} }) }));
 vi.mock('../../../lib/supabaseClient.js', () => ({ supabase: { auth: { getSession: async () => ({ data: {} }) } } }));
+vi.mock('../../../context/AuthContext.jsx', () => ({ useAuth: () => ({ role: 'dpwh_personnel', hasRole: () => false }) }));
 
 const { default: LiquidationTab } = await import('./LiquidationTab.jsx');
 vi.stubGlobal('document', { body: {} });

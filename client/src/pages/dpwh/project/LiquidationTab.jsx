@@ -5,6 +5,7 @@ import FinanceSection from '../../../components/liquidation/FinanceSection.jsx';
 import PhaseChecklist, { PhaseProgress } from '../../../components/liquidation/PhaseChecklist.jsx';
 import PhaseMaterialCards from '../../../components/liquidation/PhaseMaterialCards.jsx';
 import { useApi } from '../../../hooks/useApi.js';
+import { useAuth } from '../../../context/AuthContext.jsx';
 
 /**
  * Liquidation (048): the project's money and, per construction phase, the work done and the materials used.
@@ -15,6 +16,7 @@ import { useApi } from '../../../hooks/useApi.js';
  */
 export default function LiquidationTab() {
   const { project, reloadProject, canEdit, canReport, locked } = useOutletContext();
+  const { role } = useAuth(); // the System Administrator may remove work from scope (054)
   const checklist = useApi(`/projects/${project.id}/checklist`, undefined, { select: (r) => r.data });
   const phases = checklist.data?.phases || [];
   const byId = new Map(phases.map((p) => [p.id, p]));
@@ -39,7 +41,7 @@ export default function LiquidationTab() {
             <>
               <div className="px-5 pt-3"><PhaseProgress phase={cp} /></div>
               <div className="mt-3">
-                <PhaseChecklist project={project} phase={cp} canEdit={canEdit && !locked} canReport={canReport && !locked} onChanged={changed} />
+                <PhaseChecklist project={project} phase={cp} canEdit={canEdit && !locked} canReport={canReport && !locked} canRemoveScope={role === 'admin' && !locked} onChanged={changed} />
               </div>
             </>
           );

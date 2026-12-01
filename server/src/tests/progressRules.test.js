@@ -388,7 +388,7 @@ describe('the lock', () => {
     const src = readFileSync(new URL('../controllers/phasesController.js', import.meta.url), 'utf8');
     assert.equal(src.match(/assertNotLocked\(project\);/g).length, 1); // replacePhases (ticks: checklistController)
     const checklist = readFileSync(new URL('../controllers/checklistController.js', import.meta.url), 'utf8');
-    assert.equal(checklist.match(/assertNotLocked\(project\);/g).length, 3); // save, tick, untick
+    assert.equal(checklist.match(/assertNotLocked\(project\);/g).length, 4); // save, tick, untick, remove from scope (054)
     const locked = { completion_verified_at: '2026-11-28T00:00:00Z', actual_completion_date: '2026-11-15' };
     assert.throws(() => assertCompletionDateEditable(locked, { actual_completion_date: null }), (e) => e.status === 409 && e.message === VERIFIED_LOCK_MESSAGE);
     assert.throws(() => assertCompletionDateEditable(locked, { actual_completion_date: '2026-11-16' }), (e) => e.status === 409);

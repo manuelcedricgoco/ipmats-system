@@ -181,7 +181,7 @@ async function downloadFile(bucket, path) {
  */
 async function loadAnnex(db, { phases, records, receipts, reviews, findings }) {
   const phaseIds = phases.map((p) => p.id);
-  const items = phaseIds.length ? unwrap(await db.from('phase_checklist_items').select('id, phase_id, sequence_no, description, points, checked_at, checked_by, progress_update_id').in('phase_id', phaseIds)) : [];
+  const items = phaseIds.length ? unwrap(await db.from('phase_checklist_items').select('id, phase_id, sequence_no, description, points, checked_at, checked_by, progress_update_id, removed_from_scope, removed_reason').in('phase_id', phaseIds)) : [];
   const ticked = items.filter((i) => i.checked_at);
   const photos = ticked.length
     ? unwrap(await db.from('progress_photos').select('id, checklist_item_id, progress_update_id, storage_path, created_at').in('checklist_item_id', ticked.map((i) => i.id)).order('created_at'))

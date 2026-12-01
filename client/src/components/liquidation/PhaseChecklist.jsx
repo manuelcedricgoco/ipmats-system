@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Check, CheckCircle2, Circle, ListChecks, Lock, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Ban, Check, CheckCircle2, Circle, ListChecks, Lock, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Pill } from '../common/Badges.jsx';
 import Button from '../common/Button.jsx';
@@ -43,10 +43,12 @@ export function PhaseProgress({ phase }) {
 
 /**
  * A phase's checklist of completed activities (048). Each ticked item shows when, by whom and its proof photos.
- * `canReport`: Mark done / Undo; `canEdit`: Edit checklist. A complete phase (100%) offers neither.
+ * `canReport`: Mark done / Undo; `canEdit`: Edit checklist; `canRemoveScope` (System Administrator, 054): close an
+ * open item whose work was removed from the contract. A complete phase (100%) offers none of them.
  */
-export default function PhaseChecklist({ project, phase, canEdit = false, canReport = false, onChanged }) {
+export default function PhaseChecklist({ project, phase, canEdit = false, canReport = false, canRemoveScope = false, onChanged }) {
   const [ticking, setTicking] = useState(null);
+  const [removing, setRemoving] = useState(null);
   const [undoing, setUndoing] = useState(null);
   const [editing, setEditing] = useState(false);
   const open = !phase.complete;
@@ -64,7 +66,9 @@ export default function PhaseChecklist({ project, phase, canEdit = false, canRep
       <ul className="mt-3 space-y-2">
         {phase.items.map((item) => (
           <li key={item.id} className="flex flex-col gap-2 rounded-lg bg-white p-3 ring-1 ring-slate-200 sm:flex-row sm:items-start">
-            {item.checked_at ? (
+            {item.removed_from_scope ? (
+              <Ban className="mt-0.5 h-5 w-5 shrink-0 text-slate-500" aria-label="Removed from scope" />
+            ) : item.checked_at ? (
               <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" aria-label="Done" />
             ) : (
               <Circle className="mt-0.5 h-5 w-5 shrink-0 text-slate-300" aria-label="Not done" />
@@ -73,9 +77,15 @@ export default function PhaseChecklist({ project, phase, canEdit = false, canRep
               <p className={`text-sm ${item.is_legacy ? 'italic text-slate-600' : 'text-slate-800'}`}>{item.description}</p>
               <p className="mt-0.5 text-xs text-slate-500">
                 <span className="font-semibold tabular-nums">{item.points} pts</span>
-                {item.checked_at && ` · Done ${date(item.checked_at)}`}
+                {item.checked_at && (item.removed_from_scope ? ` · Closed ${date(item.checked_at)}` : ` · Done ${date(item.checked_at)}`)}
                 {item.checked_by_name && ` · ${item.checked_by_name}`}
               </p>
+              {item.removed_from_scope && (
+                <p className="mt-1 rounded bg-slate-100 px-2 py-1 text-xs text-slate-700">
+                  <Pill className="mr-1.5 bg-slate-700 text-white">Removed from scope</Pill>
+                  Points counted, no work done: {item.removed_reason}
+                </p>
+              )}
               {item.note && <p className="mt-1 text-xs text-slate-600">{item.note}</p>}
               {item.photos?.some((p) => p.url) && (
                 <div className="mt-2 flex flex-wrap gap-2">
@@ -87,6 +97,13 @@ export default function PhaseChecklist({ project, phase, canEdit = false, canRep
                 </div>
               )}
             </div>
+            {canRemoveScope && open && !item.checked_at && (
+              <div className="shrink-0">
+                <button type="button" onClick={() => setRemoving(item)} className="inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-semibold text-slate-700 ring-1 ring-inset ring-slate-300 hover:bg-slate-50">
+                  <Ban className="h-3.5 w-3.5" aria-hidden /><span>Remove from scope</span>
+                </button>
+              </div>
+            )}
             {canReport && open && (
               <div className="shrink-0">
                 {item.checked_at ? (
@@ -102,6 +119,7 @@ export default function PhaseChecklist({ project, phase, canEdit = false, canRep
         ))}
       </ul>
       {ticking && <TickModal project={project} phase={phase} item={ticking} onClose={() => setTicking(null)} onSaved={() => { setTicking(null); onChanged?.(); }} />}
+      {removing && <RemoveScopeModal project={project} item={removing} onClose={() => setRemoving(null)} onSaved={() => { setRemoving(null); onChanged?.(); }} />}
       {undoing && <UndoModal project={project} item={undoing} onClose={() => setUndoing(null)} onSaved={() => { setUndoing(null); onChanged?.(); }} />}
       {editing && <ChecklistEditor project={project} phase={phase} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); onChanged?.(); }} />}
     </div>
@@ -191,6 +209,50 @@ function UndoModal({ project, item, onClose, onSaved }) {
     >
       {error && <Alert tone="error">{error}</Alert>}
       <Field label="Reason" required hint={`${len}/${UNCHECK_REASON_MAX} · at least ${UNCHECK_REASON_MIN} characters. Recorded as a correction report.`}>
+        {(a) => <Textarea {...a} rows={3} maxLength={UNCHECK_REASON_MAX} value={reason} onChange={(e) => setReason(e.target.value)} autoFocus />}
+      </Field>
+    </Modal>
+  );
+}
+
+/** System Administrator (054): close an open item whose work was removed from the contract, with a reason. */
+function RemoveScopeModal({ project, item, onClose, onSaved }) {
+  const toast = useToast();
+  const [reason, setReason] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
+  const len = reason.trim().length;
+
+  const save = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      await api.post(`/projects/${project.id}/checklist/${item.id}/remove-from-scope`, { reason: reason.trim() });
+      toast.success('Item removed from scope. Its points count and it is labelled in the reports.');
+      onSaved();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      size="sm"
+      title="Remove this item from scope?"
+      description={`${item.description} · ${item.points} pts`}
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button icon={Ban} onClick={save} disabled={len < UNCHECK_REASON_MIN || saving} loading={saving}>Remove from scope</Button></>}
+    >
+      {error && <Alert tone="error">{error}</Alert>}
+      <p className="mb-3 text-sm text-slate-600">
+        Use this only when the work was taken out of the contract (for example by a deductive variation order). The item is closed and its
+        points count, so the phase can complete; it is labelled &quot;Removed from scope&quot; in the checklist, the progress history and the audit
+        report, and the reason is logged for the Auditor.
+      </p>
+      <Field label="Reason" required hint={`${len}/${UNCHECK_REASON_MAX} · at least ${UNCHECK_REASON_MIN} characters, e.g. the variation order number.`}>
         {(a) => <Textarea {...a} rows={3} maxLength={UNCHECK_REASON_MAX} value={reason} onChange={(e) => setReason(e.target.value)} autoFocus />}
       </Field>
     </Modal>
