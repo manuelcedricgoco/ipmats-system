@@ -26,7 +26,8 @@ export default function AgenciesPage() {
   const canEdit = hasRole('admin');
   const toast = useToast();
   const ref = useApi('/reference', undefined, { select: (r) => r.data.agencies });
-  const projects = useApi('/projects', { pageSize: 100 }, { select: (r) => r.data });
+  // counts and contract totals of every project per office, from the server (no 100-project limit)
+  const projectStats = useApi('/projects/stats', undefined, { select: (r) => r.data.by_agency || {} });
   const visibleAgencies = ref.data?.filter((agency) => !RETIRED_ROLE_OFFICE_CODES.has(agency.code));
   const [editing, setEditing] = useState(null);
   const [deleting, setDeleting] = useState(null);
@@ -44,14 +45,9 @@ export default function AgenciesPage() {
   // Projects and contract totals per office (only projects the user may see).
   const stats = useMemo(() => {
     const m = new Map();
-    for (const p of projects.data || []) {
-      const s = m.get(p.agency_id) || { count: 0, total: 0 };
-      s.count += 1;
-      s.total += Number(p.contract_amount || 0);
-      m.set(p.agency_id, s);
-    }
+    for (const [agencyId, s] of Object.entries(projectStats.data || {})) m.set(Number(agencyId), { count: s.count, total: s.contract_total });
     return m;
-  }, [projects.data]);
+  }, [projectStats.data]);
 
   return (
     <>
