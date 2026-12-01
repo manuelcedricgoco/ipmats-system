@@ -196,3 +196,25 @@ describe('owner decision 2026-12-02: NTP / target edits cannot conflict with fin
     assert.deepEqual(checkScheduleChange({ ntp: '2026-06-14', target: '2026-10-31', phases, firstReportDate: '2026-07-01' }), []);
   });
 });
+
+describe('no silent 1000-row / 100-project caps (2026-12-02)', async () => {
+  const { statsFromRows } = await import('../controllers/projectsController.js');
+  const { pickLatest, chunks } = await import('../controllers/mapController.js');
+  it('project stats count and total every project per office', () => {
+    const rows = Array.from({ length: 1500 }, (_, i) => ({ agency_id: i % 3, contract_amount: 100, status: 'ongoing', approved_budget: 0, overall_progress: 0, phase_count: 1 }));
+    const s = statsFromRows(rows);
+    assert.equal(s.total_projects, 1500);
+    assert.deepEqual(s.by_agency['0'], { count: 500, contract_total: 50000 });
+  });
+  it('the latest photo per project wins whatever order the rows come in', () => {
+    const rows = [
+      { project_id: 'a', inspection_date: '2026-01-01', created_at: '2026-01-01T00:00:00Z', storage_path: 'old' },
+      { project_id: 'a', inspection_date: '2026-03-01', created_at: '2026-03-01T00:00:00Z', storage_path: 'new' },
+      { project_id: 'a', inspection_date: '2026-03-01', created_at: '2026-02-28T00:00:00Z', storage_path: 'same-day-earlier' },
+    ];
+    assert.equal(pickLatest(rows).a.storage_path, 'new');
+  });
+  it('long id lists are split for the query string', () => {
+    assert.deepEqual(chunks([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]]);
+  });
+});

@@ -5,6 +5,7 @@
  * Reads run as the signed-in user (RLS); writes use the service key after the
  * role check in the route.
  */
+import { readAllPages } from '../utils/pagination.js';
 import { adminClient } from '../config/supabase.js';
 import { addDays } from '../services/completion.js';
 import { pagination } from '../utils/pagination.js';
@@ -65,28 +66,40 @@ export async function getProject(req, res) {
   res.json({ data: project });
 }
 
-/** Dashboard numbers (counts and totals of the projects the user can see). */
+/** Counts and totals of the given projects, including per office (`by_agency`: { count, contract_total }). */
+export function statsFromRows(rows) {
+  const countBy = (k) => rows.reduce((acc, r) => ({ ...acc, [r[k]]: (acc[r[k]] || 0) + 1 }), {});
+  const sum = (k) => rows.reduce((t, r) => t + Number(r[k] || 0), 0);
+  const byAgency = {};
+  for (const r of rows) {
+    const x = (byAgency[r.agency_id] ||= { count: 0, contract_total: 0 });
+    x.count += 1;
+    x.contract_total += Number(r.contract_amount || 0);
+  }
+  return {
+    total_projects: rows.length,
+    by_status: countBy('status'),
+    by_type: countBy('project_type'),
+    by_agency: byAgency,
+    total_approved_budget: sum('approved_budget'),
+    total_contract_amount: sum('contract_amount'),
+    contractors_with_projects: new Set(rows.map((r) => r.contractor_id).filter(Boolean)).size,
+    offices_with_projects: new Set(rows.map((r) => r.agency_id)).size,
+    // Week 2
+    average_progress: rows.length ? Math.round((sum('overall_progress') / rows.length) * 100) / 100 : 0,
+    projects_without_phases: rows.filter((r) => !Number(r.phase_count)).length,
+    total_revised_contract: sum('revised_contract_amount'),
+    total_disbursed: sum('total_disbursed'),
+    total_remaining_balance: sum('remaining_balance'),
+  };
+}
+
+/** Dashboard numbers (counts and totals of every project the user can see, read page by page). */
 export async function projectStats(req, res) {
-  const rows = unwrap(await req.db.from('v_project_summary').select('status, project_type, approved_budget, contract_amount, agency_id, contractor_id, overall_progress, phase_count, revised_contract_amount, total_disbursed, remaining_balance'));
-  const countBy = (k) => rows.reduce((a, r) => ({ ...a, [r[k]]: (a[r[k]] || 0) + 1 }), {});
-  const sum = (k) => rows.reduce((s, r) => s + Number(r[k] || 0), 0);
-  res.json({
-    data: {
-      total_projects: rows.length,
-      by_status: countBy('status'),
-      by_type: countBy('project_type'),
-      total_approved_budget: sum('approved_budget'),
-      total_contract_amount: sum('contract_amount'),
-      contractors_with_projects: new Set(rows.map((r) => r.contractor_id).filter(Boolean)).size,
-      offices_with_projects: new Set(rows.map((r) => r.agency_id)).size,
-      // Week 2
-      average_progress: rows.length ? Math.round((sum('overall_progress') / rows.length) * 100) / 100 : 0,
-      projects_without_phases: rows.filter((r) => !Number(r.phase_count)).length,
-      total_revised_contract: sum('revised_contract_amount'),
-      total_disbursed: sum('total_disbursed'),
-      total_remaining_balance: sum('remaining_balance'),
-    },
-  });
+  const rows = await readAllPages(() =>
+    req.db.from('v_project_summary').select('id, status, project_type, approved_budget, contract_amount, agency_id, contractor_id, overall_progress, phase_count, revised_contract_amount, total_disbursed, remaining_balance'),
+  );
+  res.json({ data: statsFromRows(rows) });
 }
 
 /** The barangay an edit leaves on the project: the one sent (null clears it), else the current one. */
