@@ -13,6 +13,18 @@ const SIGNING_STATUS_META = {
 export const SIGNING_STATUS_OPTIONS = Object.entries(SIGNING_STATUS_META).map(([value, m]) => ({ value, label: m.label }));
 export const signingStatusMeta = (status) => SIGNING_STATUS_META[status] || { label: status || '—', cls: 'bg-slate-100 text-slate-700' };
 
+export const SIGNED_PAGES_MAX = 10;
+const PHOTO_TYPES = SIGNED_COPY_TYPES.slice(1);
+
+/** The problem with the page photos taken with the camera (052; the API combines them into one PDF), or null. */
+export function checkSignedPages(pages = []) {
+  if (!pages.length) return 'Take a photo of every signed page.';
+  if (pages.length > SIGNED_PAGES_MAX) return `Attach at most ${SIGNED_PAGES_MAX} page photos.`;
+  if (pages.some((p) => !PHOTO_TYPES.includes(p.type))) return 'Photos must be JPEG, PNG or WebP.';
+  if (pages.some((p) => p.size > SIGNED_COPY_MAX_BYTES)) return 'Each page photo can be at most 15 MB.';
+  return null;
+}
+
 /** The problem with a chosen scan (the API checks the bytes again), or null. */
 export function checkSignedFile(file) {
   if (!file) return 'Choose the scanned, signed copy.';
