@@ -12,7 +12,7 @@
  */
 import { manilaDate } from './citizenReports.js';
 import { badRequest } from '../utils/httpError.js';
-import { isoDate, phasePoints } from './completion.js';
+import { isoDate, phaseDone, phasePoints } from './completion.js';
 
 /** Today in the Philippines (Asia/Manila), not the UTC day: dates typed before 08:00 Manila time are not "the future". */
 const today = (now) => manilaDate(now ? new Date(now) : new Date());
@@ -272,6 +272,28 @@ export function checkContractAmountChange({ contractAmount, approvedBudget, curr
     if (additive > 0 && additive > contract * VARIATION_ORDER_LIMIT + 0.005) {
       problems.push({ field: 'contract_amount', message: `The additive variation orders (${peso(additive)}) would be more than 10% of a contract of ${peso(contract)}.` });
     }
+  }
+  return problems;
+}
+
+/**
+ * Owner decision (2026-12-02): moving the Notice to Proceed or the target date must not contradict finished work.
+ * A completed phase is locked, so its planned dates can no longer move: the NTP may not fall after its planned start
+ * and the target may not fall before its planned end. The NTP may not move after the first progress report either.
+ * (Unfinished phases may still be re-planned in the phase plan.)
+ */
+export function checkScheduleChange({ ntp, target, phases = [], firstReportDate = null }) {
+  const problems = [];
+  for (const p of phases.filter(phaseDone)) {
+    if (ntp && p.planned_start && p.planned_start < ntp) {
+      problems.push({ field: 'notice_to_proceed', message: `The Notice to Proceed cannot be after the planned start of the completed phase "${p.name}" (${p.planned_start}).` });
+    }
+    if (target && p.planned_end && p.planned_end > target) {
+      problems.push({ field: 'duration_days', message: `The target completion cannot be before the planned end of the completed phase "${p.name}" (${p.planned_end}).` });
+    }
+  }
+  if (ntp && firstReportDate && firstReportDate < ntp) {
+    problems.push({ field: 'notice_to_proceed', message: `The Notice to Proceed cannot be after the first progress report (${firstReportDate}).` });
   }
   return problems;
 }

@@ -11,7 +11,7 @@ import { pagination } from '../utils/pagination.js';
 import { changedFields, logActivity } from '../services/activityLog.js';
 import { assertCompletionDateEditable } from '../services/completionVerification.js';
 import { reevaluate } from '../services/projectEvaluation.js';
-import { assertValid, checkContractAmountChange, isLocationChange } from '../services/validationRules.js';
+import { assertValid, checkContractAmountChange, checkScheduleChange, isLocationChange } from '../services/validationRules.js';
 import { OUTSIDE_PROVINCE_MESSAGE, isWithinOccidentalMindoro } from '../utils/geo.js';
 import { badRequest, forbidden, notFound, unwrap } from '../utils/httpError.js';
 
@@ -190,6 +190,14 @@ export async function updateProject(req, res) {
   const days = body.duration_days ?? current.duration_days;
   if ((body.notice_to_proceed || body.duration_days) && !body.target_completion_date && ntp && days) {
     body.target_completion_date = addDays(ntp, days);
+  }
+  if (body.notice_to_proceed !== undefined || body.target_completion_date !== undefined) {
+    const [phases, first] = await Promise.all([
+      adminClient.from('project_phases').select('name, weight, points, accomplishment, planned_start, planned_end').eq('project_id', id).then(unwrap),
+      adminClient.from('progress_updates').select('report_date').eq('project_id', id).order('report_date').limit(1).then(unwrap),
+    ]);
+    const target = body.target_completion_date ?? (await adminClient.from('projects').select('target_completion_date').eq('id', id).single().then(unwrap)).target_completion_date;
+    assertValid(checkScheduleChange({ ntp, target, phases, firstReportDate: first[0]?.report_date ?? null }));
   }
   const before = unwrap(await adminClient.from('projects').select('*').eq('id', id).single());
   unwrap(await adminClient.from('projects').update({ ...body, updated_by: req.user.id }).eq('id', id));

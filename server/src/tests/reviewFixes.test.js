@@ -177,3 +177,22 @@ describe('owner decision 2026-12-02: the actual completion date comes from the f
     assert.doesNotThrow(() => assertCompletionDateEditable({ actual_completion_date: '2026-11-15' }, { actual_completion_date: '2026-11-15' }));
   });
 });
+
+describe('owner decision 2026-12-02: NTP / target edits cannot conflict with finished work', async () => {
+  const { checkScheduleChange } = await import('../services/validationRules.js');
+  const phases = [
+    { name: 'Site Preparation', weight: 10, points: 10, planned_start: '2026-06-14', planned_end: '2026-07-31' },
+    { name: 'Earthworks', weight: 20, points: 5, planned_start: '2026-08-01', planned_end: '2026-12-31' },
+  ];
+  it('the target cannot move before the planned end of a completed phase', () => {
+    const p = checkScheduleChange({ ntp: '2026-06-14', target: '2026-06-30', phases, firstReportDate: '2026-07-01' });
+    assert.ok(p.some((x) => /Site Preparation/.test(x.message)));
+  });
+  it('the NTP cannot move after a completed phase starts, or after the first progress report', () => {
+    assert.ok(checkScheduleChange({ ntp: '2026-07-01', target: '2027-04-10', phases, firstReportDate: null }).some((x) => x.field === 'notice_to_proceed'));
+    assert.ok(checkScheduleChange({ ntp: '2026-07-05', target: '2027-04-10', phases: [], firstReportDate: '2026-07-01' }).some((x) => /progress report/.test(x.message)));
+  });
+  it('an unfinished phase does not block (it can still be re-planned)', () => {
+    assert.deepEqual(checkScheduleChange({ ntp: '2026-06-14', target: '2026-10-31', phases, firstReportDate: '2026-07-01' }), []);
+  });
+});
