@@ -70,7 +70,7 @@ export default function ProjectLayout() {
         <StatusBadge status={p.status} verifiedAt={p.completion_verified_at} />
         {showPacc && <PaccCaseChip status={p.pacc_case_status} />}
         <Pill>{PROJECT_TYPES[p.project_type]}</Pill>
-        {!canEdit && !canDelete && !canReport && <Pill className="bg-slate-800 text-white">Read-only</Pill>}
+        {!canEdit && !canDelete && !canReport && role !== 'auditor' && <Pill className="bg-slate-800 text-white">Read-only</Pill>}
         <ProgressBar value={p.overall_progress} size="sm" className="w-full max-w-[12rem]" />
         {isLocked(p) && <Pill className="bg-emerald-700 text-white">Progress locked</Pill>}
       </div>

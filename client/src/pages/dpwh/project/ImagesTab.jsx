@@ -51,6 +51,10 @@ function Checks({ img }) {
  * Every uploaded photo is shown on the public portal at once (no approval step); with no connection a photo is
  * saved on the device and uploaded later (lib/offlineUploads.js).
  */
+const NO_PHASES = [];
+/** The phase a new photo is for: the first phase not yet complete, else the last one. */
+const defaultPhaseId = (phases) => (phases.find((ph) => Number(ph.accomplishment) < 100) || phases.at(-1))?.id || '';
+
 export default function ImagesTab() {
   // canReport: upload (DPWH Personnel); canEdit: the final mark (Personnel);
   // canDelete: delete (System Administrator).
@@ -102,7 +106,7 @@ export default function ImagesTab() {
       open={uploading}
       onClose={() => setUploading(false)}
       project={project}
-      phases={phases.data || []}
+      phases={phases.data || NO_PHASES}
       canConfirmCompletion={canConfirmCompletion}
       onDone={(msg) => {
         setUploading(false);
@@ -227,9 +231,12 @@ function UploadModal({ open, onClose, project, phases, canConfirmCompletion = fa
     setErr(null);
     setResult(null);
     setQueued(false);
-    const currentPhase = phases.find((ph) => Number(ph.accomplishment) < 100) || phases.at(-1);
-    setForm({ inspection_date: todayIso(), phase_id: currentPhase?.id || '', latitude: '', longitude: '', caption: '', ...(canConfirmCompletion ? { is_final: false } : {}) });
-  }, [open, phases, canConfirmCompletion]);
+    setForm({ inspection_date: todayIso(), phase_id: defaultPhaseId(phases), latitude: '', longitude: '', caption: '', ...(canConfirmCompletion ? { is_final: false } : {}) });
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps -- reset only when the form opens
+  // phases that arrive after the form opened fill in the phase, without wiping the chosen photo or location
+  useEffect(() => {
+    if (open && phases.length) setForm((f) => (f.phase_id ? f : { ...f, phase_id: defaultPhaseId(phases) }));
+  }, [open, phases]);
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
   const useMyLocation = () => {
