@@ -4,6 +4,7 @@ import { Card, CardBody, CardHeader } from '../../components/common/Card.jsx';
 import { ErrorState, Skeleton } from '../../components/common/Feedback.jsx';
 import { useApi } from '../../hooks/useApi.js';
 import { pct, pesoCompact } from '../../lib/format.js';
+import { DashboardCharts as DashboardChartsSkeleton } from '../../components/skeletons/pageSkeletons.jsx';
 
 /**
  * WEEK 3 — Admin / DPWH / Auditor dashboard charts (Tracy Ann Milaflores, front-end):
@@ -14,7 +15,8 @@ export default function DashboardCharts() {
   const perf = useApi('/dashboard/performance', undefined, { select: (r) => r.data });
   const fin = useApi('/dashboard/financial', undefined, { select: (r) => r.data });
   if (perf.error) return <ErrorState error={perf.error} onRetry={perf.reload} />;
-  if (!perf.data || !fin.data) return <Skeleton className="mt-6 h-72 w-full" />;
+  // the chart cards' own shape (3 + 2 + 1 cards), not one grey block
+  if (!perf.data || !fin.data) return <div className="mt-6" role="status" aria-live="polite"><span className="sr-only">Loading charts…</span><DashboardChartsSkeleton /></div>;
   const p = perf.data;
   const f = fin.data;
 

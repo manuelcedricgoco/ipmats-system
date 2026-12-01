@@ -4,7 +4,6 @@ import { useOutletContext } from 'react-router-dom';
 import Button from '../common/Button.jsx';
 import { Card, CardHeader } from '../common/Card.jsx';
 import { EmptyState, ErrorState } from '../common/Feedback.jsx';
-import { TabSkeleton } from '../common/RouteSkeleton.jsx';
 import { Field, Input, Select, Textarea } from '../common/Form.jsx';
 import Modal from '../common/Modal.jsx';
 import { useToast } from '../../context/ToastContext.jsx';
@@ -12,6 +11,7 @@ import { useApi } from '../../hooks/useApi.js';
 import { api } from '../../lib/api.js';
 import { date, todayIso } from '../../lib/format.js';
 import { ViewerLink } from '../../context/ImageViewerContext.jsx';
+import { PhaseCardsSkeleton } from '../skeletons/pageSkeletons.jsx';
 
 const quantity = (value) => Number(value).toLocaleString('en-PH', { maximumFractionDigits: 3 });
 const quantityLabel = (value, unit) => `${quantity(value)} ${unit}`;
@@ -94,7 +94,7 @@ export default function PhaseMaterialCards({ embedded = false, completePhaseIds 
     }
   };
 
-  if (loading && !data) return <TabSkeleton label="Loading phase materials…" />;
+  if (loading && !data) return <PhaseCardsSkeleton />;
   if (error) return <ErrorState error={error} onRetry={reload} />;
 
   const phases = data?.phases || [];

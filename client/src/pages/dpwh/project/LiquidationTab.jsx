@@ -1,11 +1,11 @@
 import { useOutletContext } from 'react-router-dom';
 import { ErrorState } from '../../../components/common/Feedback.jsx';
-import { TabSkeleton } from '../../../components/common/RouteSkeleton.jsx';
 import FinanceSection from '../../../components/liquidation/FinanceSection.jsx';
 import PhaseChecklist, { PhaseProgress } from '../../../components/liquidation/PhaseChecklist.jsx';
 import PhaseMaterialCards from '../../../components/liquidation/PhaseMaterialCards.jsx';
 import { useApi } from '../../../hooks/useApi.js';
 import { useAuth } from '../../../context/AuthContext.jsx';
+import { PhaseCardsSkeleton } from '../../../components/skeletons/pageSkeletons.jsx';
 
 /**
  * Liquidation (048): the project's money and, per construction phase, the work done and the materials used.
@@ -27,7 +27,7 @@ export default function LiquidationTab() {
   };
 
   let body;
-  if (checklist.loading && !checklist.data) body = <TabSkeleton label="Loading phase checklists…" />;
+  if (checklist.loading && !checklist.data) body = <PhaseCardsSkeleton />; // the phase cards' own shape (not the whole tab again)
   else if (checklist.error) body = <ErrorState error={checklist.error} onRetry={checklist.reload} />;
   else {
     body = (

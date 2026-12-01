@@ -5,6 +5,8 @@ import Logo from './Logo.jsx';
 import PortalLogos from './PortalLogos.jsx';
 import UserMenu from './UserMenu.jsx';
 import WorkspaceShell from './WorkspaceShell.jsx';
+import { Suspense } from 'react';
+import RouteSkeleton from '../common/RouteSkeleton.jsx';
 
 const SECTIONS = [
   {
@@ -64,7 +66,10 @@ export default function PublicLayout() {
           </div>
         </header>
         <main id="main" className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:py-8">
-          <Outlet />
+          {/* the page loads inside the frame: this header stays while About's code loads */}
+          <Suspense fallback={<RouteSkeleton />}>
+            <Outlet />
+          </Suspense>
         </main>
       </div>
     );
