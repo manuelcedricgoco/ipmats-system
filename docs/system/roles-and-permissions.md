@@ -141,8 +141,12 @@ Other limits enforced by the API:
 **Who can register:** anyone can open the Register page and request access as **DPWH Personnel**, **Auditor**, or
 **PACC Investigator**. Nobody can register as an Admin. Browsing the portal and reporting a problem needs no account.
 DPWH applicants choose an active DPWH District Engineering or Field Office and have the fixed position **Engineer**.
-Auditors have the fixed office **Commission on Audit** and position **Auditor**. PACC applicants have the fixed office
-**National Government Offices** and position **Investigator**. All three request types require a government ID image.
+Auditors have no office and the fixed position **Auditor**. PACC applicants have no office and the fixed position
+**Investigator**. All three request types require a government ID image. When the Admin approves a request, the
+Office field is enabled only when DPWH Personnel is the role being granted; for Auditor, PACC and Administrator it is
+disabled and the account is saved with no office. Declining a request requires a reason (5–500 characters), which
+the applicant sees. The former "Commission on Audit" and "National Government Offices" rows were retired in 039 and
+deleted in 056.
 
 **What happens on sign-up** (database trigger `handle_new_user`):
 - The account is created with **no role**.
