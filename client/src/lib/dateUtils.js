@@ -16,3 +16,26 @@ export function toIsoDate(date) {
 export function formatDisplayDate(date) {
   return date ? date.toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }) : '';
 }
+
+/** Months since year 0 — compares two dates by month, ignoring the day. */
+export function monthIndex(date) {
+  return date.getFullYear() * 12 + date.getMonth();
+}
+
+/** Is `month` (0–11) of `year` inside the [start, end] month range? */
+export function monthInRange(year, month, start, end) {
+  const i = year * 12 + month;
+  return i >= monthIndex(start) && i <= monthIndex(end);
+}
+
+/** First day of `date`'s month, moved inside [start, end] if it falls outside. */
+export function clampMonth(date, start, end) {
+  const i = Math.min(Math.max(monthIndex(date), monthIndex(start)), monthIndex(end));
+  return new Date(Math.floor(i / 12), i % 12, 1);
+}
+
+/** Every year from `start`'s to `end`'s, ascending. */
+export function yearsBetween(start, end) {
+  const from = start.getFullYear();
+  return Array.from({ length: Math.max(0, end.getFullYear() - from + 1) }, (_, i) => from + i);
+}
