@@ -18,23 +18,32 @@ import { useRowBusy } from '../../hooks/useRowBusy.js';
 import { api } from '../../lib/api.js';
 import { notifyAccessRequestsChanged } from '../../lib/accessRequestEvents.js';
 import { ROLE_LABELS } from '../../lib/constants.js';
+import { activeImplementingOffices } from '../../lib/agency.js';
 import { ASSIGNABLE_ROLES, userAccountPayload } from '../../lib/permissions.js';
 import { date, dateTime } from '../../lib/format.js';
 import { ViewerLink } from '../../context/ImageViewerContext.jsx';
 
 const USER_ROLE_TABS = [
+  { role: '', label: 'All' },
   { role: 'dpwh_personnel', label: 'Personnel' },
   { role: 'admin', label: 'Admin' },
   { role: 'pacc', label: 'PACC' },
   { role: 'auditor', label: 'Auditor' },
 ];
 
+/** Only DPWH Personnel belong to an implementing office; the Office field is disabled for every other role. */
+const usesOffice = (role) => role === 'dpwh_personnel';
+/** The Office column is shown on the Personnel and All tabs. */
+const showsOffice = (tab) => tab === '' || tab === 'dpwh_personnel';
+/** Decline reasons are 5–500 characters (the server checks the same). */
+const DECLINE_REASON_MIN = 5;
+
 /**
  * WEEK 1 — User accounts and role-based access (admin). Approves sign-ups from the Register page.
  */
 export default function UsersPage() {
   const { profile } = useAuth();
-  const [role, setRole] = useState('dpwh_personnel');
+  const [role, setRole] = useState(''); // '' = all roles
   const [status, setStatus] = useState(''); // '' = all accounts, 'suspended' = suspended only
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -151,7 +160,7 @@ export default function UsersPage() {
       <div role="tablist" aria-label="Accounts by role" className="mb-4 flex gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1">
         {USER_ROLE_TABS.map(({ role: tabRole, label }) => (
           <button
-            key={tabRole}
+            key={tabRole || 'all'}
             type="button"
             role="tab"
             aria-selected={role === tabRole}
@@ -199,7 +208,7 @@ export default function UsersPage() {
                   <span className="text-slate-700">{ROLE_LABELS[u.role] || 'No role'}{u.position ? ` · ${u.position}` : ''}</span>
                 </div>
                 <SuspensionNote user={u} />
-                <p className="mt-1 text-xs text-slate-500">{role === 'dpwh_personnel' && <>{u.agency?.name || 'No office'} · </>}Created {date(u.created_at)}</p>
+                <p className="mt-1 text-xs text-slate-500">{showsOffice(role) && usesOffice(u.role) && <>{u.agency?.name || 'No office'} · </>}Created {date(u.created_at)}</p>
               </li>
             ))}
           </ul>
@@ -209,7 +218,7 @@ export default function UsersPage() {
                 <tr>
                   <th scope="col" className="px-4 py-3">Name</th>
                   <th scope="col" className="px-4 py-3">Role</th>
-                  {role === 'dpwh_personnel' && <th scope="col" className="px-4 py-3">Office</th>}
+                  {showsOffice(role) && <th scope="col" className="px-4 py-3">Office</th>}
                   <th scope="col" className="px-4 py-3">Status</th>
                   <th scope="col" className="px-4 py-3">Presence</th>
                   <th scope="col" className="px-4 py-3">Created</th>
@@ -219,7 +228,7 @@ export default function UsersPage() {
               <tbody className="divide-y divide-slate-100">
                 {data.data.length === 0 && (
                   <tr>
-                    <td colSpan={role === 'dpwh_personnel' ? 7 : 6} className="px-4 py-10 text-center text-sm text-slate-500">No accounts found.</td>
+                    <td colSpan={showsOffice(role) ? 7 : 6} className="px-4 py-10 text-center text-sm text-slate-500">No accounts found.</td>
                   </tr>
                 )}
                 {data.data.map((u) => (
@@ -229,7 +238,7 @@ export default function UsersPage() {
                       {ROLE_LABELS[u.role] || 'No role'}
                       <span className="block text-xs text-slate-500">{u.position}</span>
                     </td>
-                    {role === 'dpwh_personnel' && <td className="px-4 py-3 text-xs">{u.agency?.name || '—'}</td>}
+                    {showsOffice(role) && <td className="px-4 py-3 text-xs">{usesOffice(u.role) ? u.agency?.name || '—' : '—'}</td>}
                     <td className="px-4 py-3"><AccountStatus user={u} /><SuspensionNote user={u} /></td>
                     <td className="px-4 py-3"><PresenceStatus user={u} /></td>
                     <td className="whitespace-nowrap px-4 py-3 text-xs">{date(u.created_at)}</td>
@@ -281,6 +290,11 @@ function UserModal({ value, self, onClose, onSaved }) {
     }
   }, [open, value]);
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const setRoleClearingOffice = (e) => {
+    const next = e.target.value;
+    setForm((f) => ({ ...f, role: next, agency_id: usesOffice(next) ? f.agency_id : '' }));
+  };
+  const offices = officeOptions(ref?.agencies, form.agency_id);
   const fe = fieldErrors(err);
 
   const submit = async (e) => {
@@ -288,7 +302,7 @@ function UserModal({ value, self, onClose, onSaved }) {
     setSaving(true);
     setErr(null);
     try {
-      const { role, ...rest } = userAccountPayload(form);
+      const { role, ...rest } = userAccountPayload({ ...form, agency_id: usesOffice(form.role) ? form.agency_id : '' });
       if (editing) {
         // Suspension is done only with the Suspend / Lift suspension buttons, not from this form.
         await api.patch(`/users/${value.id}`, { full_name: form.full_name, ...(value.approval_status === 'approved' ? { role } : {}), ...rest });
@@ -317,12 +331,14 @@ function UserModal({ value, self, onClose, onSaved }) {
         <Field label="Full name" required error={fe.full_name} className="sm:col-span-2">{(a) => <Input {...a} value={form.full_name} onChange={set('full_name')} required minLength={2} />}</Field>
         <Field label="Role" required hint={isSelf ? 'You cannot change your own role.' : editing && value.approval_status !== 'approved' ? 'Approve the access request to grant a role.' : undefined}>
           {(a) => (
-            <Select {...a} value={form.role} onChange={set('role')} disabled={isSelf || (editing && value.approval_status !== 'approved')}>
+            <Select {...a} value={form.role} onChange={setRoleClearingOffice} disabled={isSelf || (editing && value.approval_status !== 'approved')}>
               {ASSIGNABLE_ROLES.map((k) => <option key={k} value={k}>{ROLE_LABELS[k]}</option>)}
             </Select>
           )}
         </Field>
-        <Field label="Office">{(a) => <Select {...a} value={form.agency_id} onChange={set('agency_id')}><option value="">None</option>{ref?.agencies.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select>}</Field>
+        <Field label="Office" hint={usesOffice(form.role) ? undefined : 'Only DPWH Personnel belong to an office.'}>
+          {(a) => <Select {...a} value={usesOffice(form.role) ? form.agency_id : ''} onChange={set('agency_id')} disabled={!usesOffice(form.role)}><option value="">None</option>{offices.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select>}
+        </Field>
         <Field label="Position" className="sm:col-span-2">{(a) => <Input {...a} value={form.position} onChange={set('position')} />}</Field>
       </form>
     </Modal>
@@ -339,7 +355,8 @@ function ApproveModal({ user, run, onRefresh, refreshing, onClose, onSaved }) {
   const [screening, setScreening] = useState(null);
   useEffect(() => {
     if (user) {
-      setForm({ role: user.requested_role || 'dpwh_personnel', agency_id: user.agency_id || '', position: user.position || '' });
+      const requested = user.requested_role || 'dpwh_personnel';
+      setForm({ role: requested, agency_id: usesOffice(requested) ? user.agency_id || '' : '', position: user.position || '' });
       setErr(null);
       setOverrideReason('');
       setScreening(null);
@@ -348,13 +365,19 @@ function ApproveModal({ user, run, onRefresh, refreshing, onClose, onSaved }) {
     // which must not wipe the role chosen, the override reason or the Gemini ID check
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const setRoleClearingOffice = (e) => {
+    const next = e.target.value;
+    setForm((f) => ({ ...f, role: next, agency_id: usesOffice(next) ? f.agency_id : '' }));
+  };
+  const officeEnabled = usesOffice(form.role);
+  const offices = officeOptions(ref?.agencies, form.agency_id);
   const needsOverride = Boolean(user && ['dpwh_personnel', 'auditor', 'pacc'].includes(user.requested_role) && screening?.status !== 'name_match');
   const submit = async (e) => {
     e.preventDefault();
     setSaving(true);
     try {
       await run(user.id, () => api.post(`/users/${user.id}/approve`, {
-        ...userAccountPayload(form),
+        ...userAccountPayload({ ...form, agency_id: officeEnabled ? form.agency_id : '' }),
         ...(screening?.token ? { screening_token: screening.token } : {}),
         ...(needsOverride ? { override_reason: overrideReason.trim() } : {}),
       }));
@@ -401,7 +424,7 @@ function ApproveModal({ user, run, onRefresh, refreshing, onClose, onSaved }) {
         )}
         <Field label="Role to grant" required hint={user?.requested_role ? `Requested: ${ROLE_LABELS[user.requested_role]}` : undefined}>
           {(a) => (
-            <Select {...a} value={form.role} onChange={set('role')}>
+            <Select {...a} value={form.role} onChange={setRoleClearingOffice}>
               {user?.requested_role === 'pacc' ? (
                 <option value="pacc">PACC Investigator</option>
               ) : (
@@ -414,8 +437,13 @@ function ApproveModal({ user, run, onRefresh, refreshing, onClose, onSaved }) {
             </Select>
           )}
         </Field>
-        <Field label="Office">
-          {(a) => <Select {...a} value={form.agency_id} onChange={set('agency_id')}><option value="">None</option>{ref?.agencies.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select>}
+        <Field label="Office" required={officeEnabled} hint={officeEnabled ? undefined : 'Auditor, PACC and Administrator accounts have no office. Only DPWH Personnel choose one.'}>
+          {(a) => (
+            <Select {...a} value={officeEnabled ? form.agency_id : ''} onChange={set('agency_id')} disabled={!officeEnabled} required={officeEnabled}>
+              <option value="">{officeEnabled ? 'Select an office' : 'None'}</option>
+              {offices.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+            </Select>
+          )}
         </Field>
         <Field label="Position" className="sm:col-span-2">{(a) => <Input {...a} value={form.position} onChange={set('position')} />}</Field>
         <Alert className="sm:col-span-2">
@@ -426,6 +454,16 @@ function ApproveModal({ user, run, onRefresh, refreshing, onClose, onSaved }) {
       </form>
     </Modal>
   );
+}
+
+/**
+ * Offices an account can be placed in: the active DPWH District Engineering and Field Offices. An account's
+ * current office stays listed even if it was retired, so editing it does not silently drop the value.
+ */
+function officeOptions(agencies = [], currentId = '') {
+  const active = activeImplementingOffices(agencies);
+  const current = currentId ? agencies.find((x) => String(x.id) === String(currentId)) : null;
+  return current && !active.includes(current) ? [...active, current] : active;
 }
 
 /** Fields of the account form the page shows a field error under; other errors are shown at the top. */
@@ -441,10 +479,13 @@ function DeclineModal({ user, run, onClose, onSaved }) {
       setErr(null);
     }
   }, [user]);
+  const reasonLength = note.trim().length;
+  const reasonValid = reasonLength >= DECLINE_REASON_MIN && reasonLength <= 500;
   const submit = async () => {
+    if (!reasonValid) return;
     setSaving(true);
     try {
-      await run(user.id, () => api.post(`/users/${user.id}/reject`, { note: note || null }));
+      await run(user.id, () => api.post(`/users/${user.id}/reject`, { note: note.trim() }));
       toast.success('Access request declined.');
       onSaved();
     } catch (e2) {
@@ -460,7 +501,7 @@ function DeclineModal({ user, run, onClose, onSaved }) {
       size="sm"
       title="Decline access request?"
       description={user ? `${user.full_name || ''} · ${user.email}` : ''}
-      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="danger" icon={X} loading={saving} onClick={submit}>Decline request</Button></>}
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="danger" icon={X} loading={saving} disabled={!reasonValid} onClick={submit}>Decline request</Button></>}
     >
       {err && <Alert tone="error" className="mb-3">{err.message}</Alert>}
       {user && (
@@ -469,7 +510,9 @@ function DeclineModal({ user, run, onClose, onSaved }) {
           {['dpwh_personnel', 'auditor', 'pacc'].includes(user.requested_role) && <IdentityDocumentReview user={user} />}
         </>
       )}
-      <Field label="Reason (shown to the applicant)">{(a) => <Textarea {...a} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} placeholder="e.g. Not listed as staff of the Occidental Mindoro DEO" />}</Field>
+      <Field label="Reason (shown to the applicant)" required hint={`${DECLINE_REASON_MIN}–500 characters (${reasonLength}/500). Required before the request can be declined.`}>
+        {(a) => <Textarea {...a} value={note} onChange={(e) => setNote(e.target.value)} required minLength={DECLINE_REASON_MIN} maxLength={500} placeholder="e.g. Not listed as staff of the Occidental Mindoro DEO" />}
+      </Field>
       <p className="mt-2 text-xs text-slate-500">The account keeps public, read-only access and can be approved later.</p>
     </Modal>
   );

@@ -638,8 +638,8 @@ Sidebar items appear only for the roles that can use them. "All staff" = Admin, 
   - **Identity verification:** DPWH Personnel, Auditor and PACC registration requires a government ID image.
     Images are stored in the private `identity-verifications` bucket, with short-lived links shown only to Admins
     reviewing pending applications. Registration fixes DPWH applicants to Engineer and limits their office list to
-    DPWH District Engineering and Field Offices; Auditor is fixed to Commission on Audit / Auditor; PACC is fixed
-    to National Government Offices / Investigator. The Gemini check runs only on the Admin's request
+    DPWH District Engineering and Field Offices; Auditor is fixed to the position Auditor and PACC to Investigator,
+    both with no office. The Gemini check runs only on the Admin's request
     (`POST /users/:userId/identity-screening`, 15 checks per 10 minutes per Admin). On the free tier Google may use
     the submitted image to improve its products.
 - **Touches:** `pages/admin/UsersPage.jsx`; `GET/POST /users`, `PATCH/DELETE /users/:userId`,
