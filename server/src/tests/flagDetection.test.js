@@ -111,3 +111,46 @@ describe('evaluateProject', () => {
     assert.equal(r.status, 'not_started');
   });
 });
+
+// Flag reasons are read by engineers, auditors and the public: plain English, correct singular/plural (2026-12-02)
+describe('flag reasons in plain English', () => {
+  const JARGON = /slippage|accomplishment|disburse|\bABC\b|exceed|\(s\)/i;
+  const messagesOf = (r) => r.reasons.map((x) => x.message);
+  const everyReason = [
+    run({ phases: phases(80) }), // a little behind
+    run({ phases: phases(40) }), // far behind
+    run({ today: '2027-01-10' }), // deadline passed
+    run({ project: { ...project, status: 'suspended' } }),
+    run({ project: { ...project, status: 'terminated' } }),
+    run({ project: { ...project, contract_amount: 1200000 } }),
+    run({ financials: [{ record_type: 'disbursement', amount: 2000000 }] }),
+    run({ financials: [{ record_type: 'disbursement', amount: 1000000 }] }),
+    run({ images: [] }),
+    run({ images: [image({ inspection_date: '2026-09-01', captured_at: '2026-09-01T09:00:00+08:00' })] }),
+    run({ images: [image(), image({ id: 'img2', inspection_date: '2026-11-12', captured_at: '2026-11-12T09:00:00+08:00' })] }),
+    run({ images: [image({ captured_at: '2025-12-01T09:00:00+08:00' })] }),
+    run({ images: [image({ captured_at: null, latitude: null, longitude: null })] }),
+    run({ images: [image({ gps_source: 'manual', latitude: 13.45, validation: { timestamp_source: 'manual' } })] }),
+    run({ phases: [] }),
+  ];
+
+  it('uses no "slippage", "accomplishment", "disbursement", "ABC" or "(s)"', () => {
+    const all = everyReason.flatMap(messagesOf);
+    assert.ok(all.length > 15);
+    for (const m of all) assert.doesNotMatch(m, JARGON, m);
+  });
+  it('says how far behind in planned vs done terms', () => {
+    const [msg] = messagesOf(run({ phases: phases(40) })).filter((m) => m.includes('behind schedule'));
+    assert.match(msg, /^The project is far behind schedule: it should be [\d.]+% done by now but is only [\d.]+% done \([\d.]+ points behind\)\.$/);
+    assert.match(messagesOf(run({ phases: phases(80) })).join(' '), /a little behind schedule/);
+  });
+  it('says what was paid against the work done', () => {
+    assert.match(messagesOf(run({ phases: phases(60), financials: [{ record_type: 'disbursement', amount: 1000000 }] })).join(' '), /Paid far more than the work done: 100% of the money is paid but only [\d.]+% of the work is finished\./);
+  });
+  it('one photo is singular, several are plural', () => {
+    assert.ok(messagesOf(run({ images: [image({ captured_at: null })] })).includes('1 photo has no date saved in the file.'));
+    const two = run({ images: [image({ captured_at: null }), image({ id: 'img2', file_hash: 'h2', captured_at: null })] });
+    assert.ok(messagesOf(two).includes('2 photos have no date saved in the file.'));
+    assert.ok(messagesOf(run({ today: '2027-01-01' })).some((m) => /passed 1 day ago/.test(m)));
+  });
+});

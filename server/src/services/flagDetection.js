@@ -39,6 +39,14 @@ export function maxFlag(a, b) {
 const peso = (n) =>
   `₱${Number(n || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
+// Flag reasons are read by engineers, auditors and the public, so they are written in plain English:
+// no "slippage", "accomplishment", "ABC" or "disbursement". The official term stays in brackets
+// where staff need it to find the document (Notice to Proceed, suspended, terminated).
+const days = (n) => `${n} ${n === 1 ? 'day' : 'days'}`;
+const meters = (n) => `${Number(n).toLocaleString('en-PH')} m`;
+/** "1 photo was" / "3 photos were" — `one` and `many` are the verb forms. */
+const photos = (n, one, many) => `${n} ${n === 1 ? `photo ${one}` : `photos ${many}`}`;
+
 /**
  * @param {object}   input
  * @param {object}   input.project      projects row
@@ -79,17 +87,17 @@ export function evaluateProject({
   const overallProgress = officialProgress(completion.overallProgress, verified ? project.completion_verified_at : null);
 
   if (isCompleted) {
-    add('completion', 'green', 'COMPLETED', 'All phases are 100% accomplished, completion date recorded and final 360° image on file.');
+    add('completion', 'green', 'COMPLETED', 'All work is 100% done, the finish date is recorded and the final 360° photo is uploaded.');
   } else if (completion.overallProgress >= 100 || completion.hasCompletionDate) {
     add(
       'completion',
       'yellow',
       'COMPLETION_INCOMPLETE_REQUIREMENTS',
-      `Project reported as finished but is missing: ${completion.missing.join(', ')}.`,
+      `The project is marked as finished but these are still missing: ${completion.missing.join(', ')}.`,
     );
   }
   if (!phases.length) {
-    add('completion', 'yellow', 'NO_PHASES', 'No construction phases are set up for this project.');
+    add('completion', 'yellow', 'NO_PHASES', 'The work stages (phases) of this project are not set up yet.');
   }
 
   // ------------------------------------------------------------------ schedule
@@ -105,13 +113,13 @@ export function evaluateProject({
     if (target && actual) {
       const lateDays = daysBetween(target, actual);
       if (lateDays > rules.late_completion_tolerance_days) {
-        add('schedule', 'yellow', 'COMPLETED_LATE', `Completed ${lateDays} day(s) after the target completion date.`);
+        add('schedule', 'yellow', 'COMPLETED_LATE', `The project was finished ${days(lateDays)} after its deadline.`);
       }
     }
   } else if (!hasStarted) {
     scheduledStatus = 'not_started';
-    if (!ntp) add('schedule', 'info', 'NO_NTP', 'No Notice to Proceed date recorded yet.');
-    else add('schedule', 'info', 'NOT_STARTED', `Works have not started; Notice to Proceed effective ${project.notice_to_proceed}.`);
+    if (!ntp) add('schedule', 'info', 'NO_NTP', 'No start date (Notice to Proceed) is recorded yet.');
+    else add('schedule', 'info', 'NOT_STARTED', `Work has not started yet. The start date (Notice to Proceed) is ${project.notice_to_proceed}.`);
   } else if (target && today > target) {
     scheduledStatus = 'delayed';
     const overdue = daysBetween(target, today);
@@ -119,23 +127,33 @@ export function evaluateProject({
       'schedule',
       'red',
       'TARGET_DATE_PASSED',
-      `Target completion date passed ${overdue} day(s) ago without completion (${overallProgress}% accomplished).`,
+      `The deadline passed ${days(overdue)} ago and the project is still not finished (only ${overallProgress}% done).`,
     );
   } else if (slippage > rules.slippage_yellow_max) {
     scheduledStatus = 'delayed';
-    add('schedule', 'red', 'SLIPPAGE_SEVERE', `Slippage of ${slippage} points (planned ${plannedProgress}%, actual ${overallProgress}%).`);
+    add(
+      'schedule',
+      'red',
+      'SLIPPAGE_SEVERE',
+      `The project is far behind schedule: it should be ${plannedProgress}% done by now but is only ${overallProgress}% done (${slippage} points behind).`,
+    );
   } else if (slippage > rules.slippage_green_max) {
     scheduledStatus = 'delayed';
-    add('schedule', 'yellow', 'SLIPPAGE_MINOR', `Slippage of ${slippage} points (planned ${plannedProgress}%, actual ${overallProgress}%).`);
+    add(
+      'schedule',
+      'yellow',
+      'SLIPPAGE_MINOR',
+      `The project is a little behind schedule: it should be ${plannedProgress}% done by now but is only ${overallProgress}% done (${slippage} points behind).`,
+    );
   } else {
     scheduledStatus = 'ongoing';
   }
 
   const status = manualStatus ?? scheduledStatus;
   if (manualStatus === 'suspended') {
-    add('schedule', 'yellow', 'SUSPENDED', 'Project is suspended; work is not progressing.');
+    add('schedule', 'yellow', 'SUSPENDED', 'Work on the project is on hold (suspended).');
   } else if (manualStatus === 'terminated' && !isCompleted) {
-    add('schedule', 'red', 'TERMINATED_INCOMPLETE', `Contract terminated at ${overallProgress}% accomplishment.`);
+    add('schedule', 'red', 'TERMINATED_INCOMPLETE', `The contract was stopped (terminated) when the project was only ${overallProgress}% done.`);
   }
 
   // ------------------------------------------------------------- documentation
@@ -147,12 +165,17 @@ export function evaluateProject({
       'documentation',
       hasStarted || isCompleted ? 'yellow' : 'info',
       'NO_360_IMAGE',
-      'No 360° image is on record for this project.',
+      'No 360° photo has been uploaded for this project yet.',
     );
   } else if (!isCompleted && hasStarted && latest) {
     const age = daysBetween(latest.inspection_date, today);
     if (age > rules.image_max_age_days) {
-      add('documentation', 'yellow', 'IMAGE_OUTDATED', `Latest 360° image is ${age} days old (limit ${rules.image_max_age_days}).`);
+      add(
+        'documentation',
+        'yellow',
+        'IMAGE_OUTDATED',
+        `The latest 360° photo is ${days(age)} old. A new photo is needed at least every ${days(rules.image_max_age_days)}.`,
+      );
     }
   }
 
@@ -169,12 +192,22 @@ export function evaluateProject({
   }
   for (const [hash, dates] of byHash) if (dates.size > 1) reused.add(hash);
   if (reused.size) {
-    add('documentation', 'red', 'IMAGE_REUSED', `${reused.size} 360° image(s) appear to be reused (identical file found elsewhere).`);
+    add(
+      'documentation',
+      'red',
+      'IMAGE_REUSED',
+      `${photos(reused.size, 'is an exact copy', 'are exact copies')} of a photo already used in another project or on another inspection date.`,
+    );
   }
 
   const nearCount = images.filter((img) => nearDuplicateIds.has(img.id)).length;
   if (nearCount) {
-    add('documentation', 'yellow', 'IMAGE_NEAR_DUPLICATE', `${nearCount} 360° image(s) look almost identical to a photo from another project or an earlier inspection.`);
+    add(
+      'documentation',
+      'yellow',
+      'IMAGE_NEAR_DUPLICATE',
+      `${photos(nearCount, 'looks', 'look')} almost the same as a photo from another project or an earlier inspection.`,
+    );
   }
 
   // GPS consistency
@@ -193,17 +226,22 @@ export function evaluateProject({
     else if (d > rules.gps_tolerance_m) farCount += 1;
   }
   if (veryFarCount) {
-    add('documentation', 'red', 'GPS_FAR', `${veryFarCount} image(s) were taken more than ${rules.gps_red_m} m from the project site.`);
+    add('documentation', 'red', 'GPS_FAR', `${photos(veryFarCount, 'was', 'were')} taken more than ${meters(rules.gps_red_m)} away from the project site.`);
   }
   if (farCount) {
-    add('documentation', 'yellow', 'GPS_MISMATCH', `${farCount} image(s) were taken more than ${rules.gps_tolerance_m} m from the project site.`);
+    add('documentation', 'yellow', 'GPS_MISMATCH', `${photos(farCount, 'was', 'were')} taken more than ${meters(rules.gps_tolerance_m)} away from the project site.`);
   }
   const manualGps = images.filter((img) => img.gps_source === 'manual').length;
   if (manualGps) {
-    add('documentation', 'yellow', 'GPS_MANUAL', `${manualGps} image(s) use coordinates typed by the uploader instead of GPS stored in the photo.`);
+    add(
+      'documentation',
+      'yellow',
+      'GPS_MANUAL',
+      `${photos(manualGps, 'has', 'have')} a location typed in by hand instead of the location saved by the camera.`,
+    );
   }
   if (noGpsCount) {
-    add('documentation', 'yellow', 'GPS_MISSING', `${noGpsCount} image(s) have no GPS coordinates.`);
+    add('documentation', 'yellow', 'GPS_MISSING', `${photos(noGpsCount, 'has', 'have')} no location (GPS) saved.`);
   }
 
   // Timestamp consistency (capture time stored in the photo vs. the inspection date)
@@ -220,22 +258,32 @@ export function evaluateProject({
     if (ntp && captured < ntp) beforeNtp += 1;
   }
   if (beforeNtp) {
-    add('documentation', 'red', 'IMAGE_BEFORE_NTP', `${beforeNtp} image(s) were taken before the Notice to Proceed, so they cannot show this project's works.`);
+    add(
+      'documentation',
+      'red',
+      'IMAGE_BEFORE_NTP',
+      `${photos(beforeNtp, 'was', 'were')} taken before work was allowed to start (Notice to Proceed), so ${beforeNtp === 1 ? 'it cannot' : 'they cannot'} show this project's work.`,
+    );
   }
   if (dateMismatch) {
     add(
       'documentation',
       'yellow',
       'IMAGE_DATE_MISMATCH',
-      `${dateMismatch} image(s) were taken more than ${rules.image_date_tolerance_days} days away from their inspection date.`,
+      `${photos(dateMismatch, 'was', 'were')} taken more than ${days(rules.image_date_tolerance_days)} before or after ${dateMismatch === 1 ? 'its' : 'their'} inspection date.`,
     );
   }
   const manualDate = images.filter((img) => img.validation?.timestamp_source === 'manual').length;
   if (manualDate) {
-    add('documentation', 'yellow', 'IMAGE_DATE_MANUAL', `${manualDate} image(s) use a capture time typed by the uploader.`);
+    add(
+      'documentation',
+      'yellow',
+      'IMAGE_DATE_MANUAL',
+      `${photos(manualDate, 'has', 'have')} a date and time typed in by hand instead of the one saved by the camera.`,
+    );
   }
   if (undated) {
-    add('documentation', 'yellow', 'IMAGE_UNDATED', `${undated} image(s) have no capture date in the file.`);
+    add('documentation', 'yellow', 'IMAGE_UNDATED', `${photos(undated, 'has', 'have')} no date saved in the file.`);
   }
   // ----------------------------------------------------------------- financial
   const sumOf = (type) =>
@@ -253,7 +301,7 @@ export function evaluateProject({
       'financial',
       'red',
       'CONTRACT_EXCEEDS_ABC',
-      `Contract amount ${peso(project.contract_amount)} exceeds the approved budget ${peso(project.approved_budget)}.`,
+      `The contract price ${peso(project.contract_amount)} is higher than the approved budget ${peso(project.approved_budget)}.`,
     );
   }
   if (totalDisbursed > revisedContractAmount && revisedContractAmount > 0) {
@@ -261,28 +309,28 @@ export function evaluateProject({
       'financial',
       'red',
       'DISBURSEMENT_EXCEEDS_CONTRACT',
-      `Disbursements ${peso(totalDisbursed)} exceed the revised contract amount ${peso(revisedContractAmount)}.`,
+      `The total paid so far (${peso(totalDisbursed)}) is more than the contract price (${peso(revisedContractAmount)}, including approved changes).`,
     );
   } else if (financialVariance > rules.financial_variance_red) {
     add(
       'financial',
       'red',
       'FINANCIAL_AHEAD_SEVERE',
-      `Financial accomplishment (${Math.round(financialProgress)}%) is ${Math.round(financialVariance)} points ahead of physical accomplishment (${overallProgress}%).`,
+      `Paid far more than the work done: ${Math.round(financialProgress)}% of the money is paid but only ${overallProgress}% of the work is finished.`,
     );
   } else if (financialVariance > rules.financial_variance_yellow) {
     add(
       'financial',
       'yellow',
       'FINANCIAL_AHEAD_MINOR',
-      `Financial accomplishment (${Math.round(financialProgress)}%) is ${Math.round(financialVariance)} points ahead of physical accomplishment (${overallProgress}%).`,
+      `Paid a little more than the work done: ${Math.round(financialProgress)}% of the money is paid but only ${overallProgress}% of the work is finished.`,
     );
   }
 
   // ---------------------------------------------------------------- final flag
   const flag = reasons.reduce((acc, r) => (r.severity === 'info' ? acc : maxFlag(acc, r.severity)), 'green');
   if (flag === 'green' && status !== 'not_started' && !reasons.some((r) => r.severity === 'green')) {
-    add('summary', 'green', 'ON_TRACK', 'Reported progress meets the planned schedule and documentation is complete.');
+    add('summary', 'green', 'ON_TRACK', 'The project is on schedule and its photos are complete.');
   }
 
   return {

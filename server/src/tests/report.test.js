@@ -36,7 +36,7 @@ const project = {
   latitude: 13.22, longitude: 120.6, status: 'ongoing', current_flag: 'red', auto_flag: 'red', flag_review_status: 'pending',
   audit_status: 'not_audited', overall_progress: 40, planned_progress: 60, financial_progress: 30, approved_budget: 1000000,
   contract_amount: 900000, revised_contract_amount: 900000, total_disbursed: 270000,
-  auto_flag_reasons: [{ severity: 'red', check: 'schedule', message: 'Slippage of 20% (planned 60%, actual 40%).' }],
+  auto_flag_reasons: [{ severity: 'red', check: 'schedule', message: 'The project is far behind schedule: it should be 60% done by now but is only 40% done (20 points behind).' }],
 };
 const preparedBy = { name: 'Ana Auditor', title: 'Auditor III', at: new Date('2026-11-28T07:05:00Z') };
 const many = (n) =>
