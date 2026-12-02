@@ -28,6 +28,7 @@ import { tryStandingsFor } from '../services/contractorStanding.js';
 import { signedUrls } from '../services/storage.js';
 import { HttpError, notFound, unwrap } from '../utils/httpError.js';
 import { pagination, readAllPages } from '../utils/pagination.js';
+import { searchTerm } from '../utils/search.js';
 
 /** Landing-page counters: which project statuses each card counts (besides Total). */
 export const STAT_GROUPS = Object.freeze({
@@ -72,10 +73,8 @@ export async function publicProjects(req, res) {
   if (req.query.municipality_id) q = q.eq('municipality_id', req.query.municipality_id);
   if (req.query.status === 'delayed_or_stalled') q = q.in('status', STAT_GROUPS.delayed_or_stalled);
   else if (STATUSES.includes(req.query.status)) q = q.eq('status', req.query.status);
-  if (req.query.search) {
-    const s = String(req.query.search).replace(/[%,()]/g, ' ').trim().slice(0, 80);
-    if (s) q = q.or(`name.ilike.%${s}%,project_code.ilike.%${s}%,municipality_name.ilike.%${s}%,barangay_name.ilike.%${s}%,contractor_name.ilike.%${s}%`);
-  }
+  const s = searchTerm(req.query.search);
+  if (s) q = q.or(`name.ilike.%${s}%,project_code.ilike.%${s}%,municipality_name.ilike.%${s}%,barangay_name.ilike.%${s}%,contractor_name.ilike.%${s}%`);
   const ascending = ['name', 'project_code', 'target_completion_date'].includes(sort);
   const { data, count, error } = await q.order(sort, { ascending }).range(from, to);
   unwrap({ data, error });

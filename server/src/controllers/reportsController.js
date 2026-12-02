@@ -22,9 +22,10 @@ import { verificationState } from '../services/completionVerification.js';
 import { projectLiquidation } from '../services/liquidation.js';
 import { badRequest, notFound, unwrap } from '../utils/httpError.js';
 import { readAllPages } from '../utils/pagination.js';
+import { searchTerm } from '../utils/search.js';
 import { loadVerifications } from './completionController.js';
 import { loadFinanceOverview, loadReceipts } from './financeController.js';
-import { FILTERABLE_STATUSES, applyProjectFilters, searchTerm } from './projectsController.js';
+import { FILTERABLE_STATUSES, applyProjectFilters } from './projectsController.js';
 
 const stamp = () => new Date().toISOString().slice(0, 10);
 const RANK = { red: 0, yellow: 1, green: 2 };

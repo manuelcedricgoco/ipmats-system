@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildQuery } from './api.js';
-import { pct, peso, pesoWhole, sentenceCase, titleCase } from './format.js';
+import { date, dateTime, pct, peso, pesoWhole, sentenceCase, titleCase } from './format.js';
 
 describe('format', () => {
   it('formats pesos and percentages', () => {
@@ -39,5 +39,13 @@ describe('public drawer formatting', () => {
     expect(sentenceCase('Concreting of Tilik Port Access Road', places)).toBe('Concreting of Tilik port access road');
     expect(sentenceCase('Concreting of Lourdes–Nicolas Barangay Road', ['Lourdes', 'Nicolas'])).toBe('Concreting of Lourdes–Nicolas barangay road');
     expect(sentenceCase('Replacement of Balao Bridge along Mindoro West Coastal Road', ['Balao'])).toBe('Replacement of Balao bridge along Mindoro west coastal road');
+  });
+});
+
+describe('dates', () => {
+  it('shows a dash, never "Invalid Date", for a value that is not a date', () => {
+    expect(date('not a date')).toBe('—');
+    expect(dateTime('not a date')).toBe('—');
+    expect(dateTime(null)).toBe('—');
   });
 });

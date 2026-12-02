@@ -12,6 +12,7 @@ import { DEFAULT_RULES } from '../services/flagDetection.js';
 import { getFlagRules } from '../services/settings.js';
 import { unwrap } from '../utils/httpError.js';
 import { pagination } from '../utils/pagination.js';
+import { searchTerm } from '../utils/search.js';
 
 export const ACTIVITY_AREAS = ['project', 'phases', 'checklist', 'progress', 'phase_material', 'finance', 'image', 'document', 'report', 'flag', 'finding', 'completion', 'contractor', 'agency', 'user', 'account', 'settings'];
 
@@ -23,10 +24,8 @@ export async function listActivity(req, res) {
   if (req.query.project_id) q = q.eq('project_id', String(req.query.project_id));
   if (/^\d{4}-\d{2}-\d{2}$/.test(req.query.from || '')) q = q.gte('created_at', `${req.query.from}T00:00:00+08:00`);
   if (/^\d{4}-\d{2}-\d{2}$/.test(req.query.to || '')) q = q.lte('created_at', `${req.query.to}T23:59:59.999+08:00`);
-  if (req.query.search) {
-    const s = String(req.query.search).replace(/[%,()]/g, ' ').trim().slice(0, 80);
-    if (s) q = q.or(`summary.ilike.%${s}%,actor_name.ilike.%${s}%`);
-  }
+  const s = searchTerm(req.query.search);
+  if (s) q = q.or(`summary.ilike.%${s}%,actor_name.ilike.%${s}%`);
   const { data, count, error } = await q.range(from, to);
   unwrap({ data, error });
   res.json({ data, page, pageSize, total: count ?? 0 });

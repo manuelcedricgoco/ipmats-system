@@ -14,6 +14,7 @@
  */
 import { adminClient } from '../config/supabase.js';
 import { unwrap } from '../utils/httpError.js';
+import { readAllPages } from '../utils/pagination.js';
 import { evaluateProject, maxFlag } from './flagDetection.js';
 import { findNearDuplicates, isEarlier } from './perceptualHash.js';
 import { getFlagRules } from './settings.js';
@@ -30,18 +31,9 @@ export function findReusedHashes(images, others) {
   return reused;
 }
 
-const PAGE_SIZE = 1000; // PostgREST returns at most this many rows per request
-
 /** Every site_images row that has a perceptual hash, read page by page (a single query is capped at max_rows). */
-export async function loadHashedImages(db) {
-  const rows = [];
-  for (let from = 0; ; from += PAGE_SIZE) {
-    const page = unwrap(
-      await db.from('site_images').select('id, project_id, phash, inspection_date, created_at').not('phash', 'is', null).order('id').range(from, from + PAGE_SIZE - 1),
-    );
-    rows.push(...page);
-    if (page.length < PAGE_SIZE) return rows;
-  }
+export function loadHashedImages(db) {
+  return readAllPages(() => db.from('site_images').select('id, project_id, phash, inspection_date, created_at').not('phash', 'is', null));
 }
 
 async function loadEvaluationInput(db, projectId, phashCandidates) {

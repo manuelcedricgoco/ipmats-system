@@ -17,7 +17,9 @@ export function date(value, opts = {}) {
 
 export function dateTime(value) {
   if (!value) return '—';
-  return new Date(value).toLocaleString('en-PH', { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '—'; // same as date(): never "Invalid Date" on screen
+  return d.toLocaleString('en-PH', { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
 const pesoWholeFmt = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', minimumFractionDigits: 0, maximumFractionDigits: 0 });

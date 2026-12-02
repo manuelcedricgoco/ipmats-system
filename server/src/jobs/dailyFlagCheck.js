@@ -11,6 +11,7 @@ import { env } from '../config/env.js';
 import { logActivity } from '../services/activityLog.js';
 import { evaluateAndSave, loadHashedImages } from '../services/projectEvaluation.js';
 import { getFlagRules } from '../services/settings.js';
+import { readAllPages } from '../utils/pagination.js';
 
 /**
  * Whether a check run without a person (daily or start-up) gets an activity-log entry. The daily check always
@@ -24,8 +25,8 @@ export async function runFlagCheck({ trigger = 'daily_check', actorId = null, to
   if (!adminClient) throw new Error('SUPABASE_SERVICE_ROLE_KEY is required for the flag check.');
   const started = Date.now();
   const rules = await getFlagRules(adminClient);
-  const { data: projects, error } = await adminClient.from('projects').select('id, project_code');
-  if (error) throw error;
+  // every project, page by page: a single select stops silently at PostgREST's max_rows (1000)
+  const projects = await readAllPages(() => adminClient.from('projects').select('id, project_code'));
   const phashCandidates = await loadHashedImages(adminClient);
   const summary = { evaluated: 0, changed: 0, failed: 0, green: 0, yellow: 0, red: 0, changes: [] };
   for (const p of projects) {

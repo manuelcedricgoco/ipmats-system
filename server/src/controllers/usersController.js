@@ -5,6 +5,7 @@ import { logPacc } from '../services/paccActivity.js';
 import { HttpError, badRequest, conflict, notFound, unwrap } from '../utils/httpError.js';
 import { avatarUrl, removeAvatarFile, setAvatar, uploadAvatar } from '../services/avatars.js';
 import { pagination } from '../utils/pagination.js';
+import { searchTerm } from '../utils/search.js';
 import { suspendAccount, unsuspendAccount } from '../services/accountSuspension.js';
 import { identityDocumentExists, identityDocumentUrl, removeIdentityDocument, saveIdentityDocumentPath, storeIdentityDocument } from '../services/identityVerification.js';
 import { screenIdentityDocument, signScreening, verifyScreening } from '../services/identityScreening.js';
@@ -63,10 +64,8 @@ export async function listUsers(req, res) {
   if (req.query.status === 'suspended') q = q.or('suspended_at.not.is.null,is_active.eq.false');
   else if (req.query.status === 'active') q = q.eq('is_active', true);
   if (req.query.approval_status) q = q.eq('approval_status', req.query.approval_status);
-  if (req.query.search) {
-    const s = String(req.query.search).replace(/[%,()]/g, ' ').trim();
-    if (s) q = q.or(`email.ilike.%${s}%,full_name.ilike.%${s}%`);
-  }
+  const s = searchTerm(req.query.search);
+  if (s) q = q.or(`email.ilike.%${s}%,full_name.ilike.%${s}%`);
   const { data, count, error } = await q.range(from, to);
   unwrap({ data, error });
   // Name of the Administrator who suspended each suspended account.
