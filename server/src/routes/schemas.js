@@ -126,7 +126,8 @@ export const userApprove = z.object({
   /** Required when the Gemini ID check did not confirm a name match (checked by the controller). */
   override_reason: nullable(text(500)),
 });
-export const userReject = z.object({ note: nullable(text(500)) });
+/** Declining always needs a reason: it is shown to the applicant. */
+export const userReject = z.object({ note: text(500).min(5, 'Give a reason of at least 5 characters') });
 /** Suspending an account always needs a reason (kept on the profile and in the activity log). */
 export const userSuspend = z.object({ reason: text(500).min(5, 'Give a reason of at least 5 characters') });
 

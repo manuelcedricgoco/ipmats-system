@@ -300,7 +300,8 @@ export async function approveUser(req, res) {
       .from('profiles')
       .update({
         role: req.body.role,
-        ...(req.body.agency_id !== undefined ? { agency_id: req.body.agency_id } : {}),
+        // Only DPWH Personnel belong to an implementing office; Auditor, PACC and Administrator accounts have none.
+        ...(req.body.role !== 'dpwh_personnel' ? { agency_id: null } : req.body.agency_id !== undefined ? { agency_id: req.body.agency_id } : {}),
         ...(req.body.position !== undefined ? { position: req.body.position } : {}),
         approval_status: 'approved',
         is_active: true,
@@ -333,7 +334,7 @@ export async function rejectUser(req, res) {
   const row = unwrap(
     await adminClient
       .from('profiles')
-      .update({ role: null, approval_status: 'rejected', reviewed_by: req.user.id, reviewed_at: new Date().toISOString(), review_note: req.body.note ?? null })
+      .update({ role: null, approval_status: 'rejected', reviewed_by: req.user.id, reviewed_at: new Date().toISOString(), review_note: req.body.note })
       .eq('id', userId)
       .select('*')
       .single(),
