@@ -33,8 +33,8 @@ const USER_ROLE_TABS = [
 
 /** Only DPWH Personnel belong to an implementing office; the Office field is disabled for every other role. */
 const usesOffice = (role) => role === 'dpwh_personnel';
-/** The Office column is shown on the Personnel and All tabs. */
-const showsOffice = (tab) => tab === '' || tab === 'dpwh_personnel';
+/** The Office column is shown on the Personnel tab only. */
+const showsOffice = (tab) => tab === 'dpwh_personnel';
 /** Decline reasons are 5–500 characters (the server checks the same). */
 const DECLINE_REASON_MIN = 5;
 

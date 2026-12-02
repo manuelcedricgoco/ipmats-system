@@ -5,6 +5,7 @@ import { StatusBadge } from '../../components/common/Badges.jsx';
 import { Card, CardBody, CardHeader, PageHeader, StatCard } from '../../components/common/Card.jsx';
 import { EmptyState, ErrorState, PageLoader } from '../../components/common/Feedback.jsx';
 import { Select } from '../../components/common/Form.jsx';
+import Pagination from '../../components/common/Pagination.jsx';
 import UtilizationBar from '../../components/common/UtilizationBar.jsx';
 import { useApi } from '../../hooks/useApi.js';
 import { useReference } from '../../hooks/useReference.js';
@@ -21,6 +22,9 @@ const SORTS = {
   gap: ['Paid ahead of work', (a, b) => b.utilization_pct - b.overall_progress - (a.utilization_pct - a.overall_progress)],
 };
 
+/** Projects per page. The overview API returns every project (sorting is done here), so the pages are cut here too. */
+const PAGE_SIZE = 20;
+
 /**
  * WEEK 2 — Financial monitoring page (Jonalyn Pagilagan, front-end).
  * Approved budget, contract amount, disbursements and remaining balance of every
@@ -31,14 +35,18 @@ export default function FinancePage() {
   const { ref } = useReference();
   const [filters, setFilters] = useState({ municipality_id: '', agency_id: '', status: '' });
   const [sort, setSort] = useState('project_code');
+  const [page, setPage] = useState(1);
   const { data, loading, error, reload } = useApi('/finance/overview', filters);
 
   if (loading && !data) return <PageLoader label="Loading financial monitoring…" />;
   if (error) return <ErrorState error={error} onRetry={reload} />;
   const t = data.totals;
   const rows = [...data.data].map((r) => ({ ...r, remaining_balance: Number(r.remaining_balance), total_disbursed: Number(r.total_disbursed), overall_progress: Number(r.overall_progress) })).sort(SORTS[sort][1]);
+  // A filter can shrink the list below the current page: show its last page instead of an empty one.
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(rows.length / PAGE_SIZE)));
+  const pageRows = rows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   const offices = activeImplementingOffices(ref?.agencies);
-  const set = (k) => (e) => setFilters((f) => ({ ...f, [k]: e.target.value }));
+  const set = (k) => (e) => { setFilters((f) => ({ ...f, [k]: e.target.value })); setPage(1); };
 
   return (
     <>
@@ -76,7 +84,7 @@ export default function FinancePage() {
             <option value="">Any status</option>
             {Object.entries(STATUS_META).map(([k, m]) => <option key={k} value={k}>{m.label}</option>)}
           </Select>
-          <Select aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value)}>
+          <Select aria-label="Sort" value={sort} onChange={(e) => { setSort(e.target.value); setPage(1); }}>
             {Object.entries(SORTS).map(([k, [label]]) => <option key={k} value={k}>Sort: {label}</option>)}
           </Select>
         </div>
@@ -102,7 +110,7 @@ export default function FinancePage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {rows.map((r) => {
+                {pageRows.map((r) => {
                   const gap = r.utilization_pct - r.overall_progress;
                   return (
                     <tr key={r.id} className="group transition-colors hover:bg-brand-50/40">
@@ -154,6 +162,7 @@ export default function FinancePage() {
               </tfoot>
             </table>
           </div>
+          <Pagination page={currentPage} pageSize={PAGE_SIZE} total={rows.length} onChange={setPage} />
         </Card>
       )}
     </>

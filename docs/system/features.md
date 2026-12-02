@@ -335,7 +335,8 @@ Sidebar items appear only for the roles that can use them. "All staff" = Admin, 
   - **Project table:** one row per project, with filters by municipality, office and status, and sorting
     (including "paid ahead of work" and "Liquidated %"). The **Liquidated** column (031) shows the % of
     disbursements + expenses backed by accepted receipts and the amount (unliquidated on hover); the total row
-    shows the portfolio's %.
+    shows the portfolio's %. The table shows 20 projects per page; the totals cover every project that matches
+    the filters, not only the page shown.
   - **Project Finance tab:** summary cards, a utilization breakdown, physical vs financial progress, the list of
     records, and the form to add a variation order, obligation, disbursement or expense.
     - A record can be tied to a construction phase; the tab shows the totals per phase.
@@ -632,6 +633,7 @@ Sidebar items appear only for the roles that can use them. "All staff" = Admin, 
   - **Suspend:** with a reason; it blocks sign-in and every API call. Lift the suspension later.
   - **Delete:** only accounts with no records in the system.
   - **Find accounts:** search, and filter by role (PACC and legacy Contractor included), status and approval.
+    The Office column appears only on the Personnel tab, the one role that belongs to an office.
   - **PACC account boundary:** PACC accounts appear in the account list and can be managed by an Admin. PACC members
     can also manage one another from [PACC Members](#pacc-members). The PACC operational activity log remains
     readable only by PACC; Admin account-management actions are recorded in the separate staff Activity Logs.
