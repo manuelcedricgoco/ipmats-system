@@ -45,10 +45,15 @@ function RequiredMirror({ value }) {
   );
 }
 
+/** Lists longer than this can be searched by typing (2026-12-02: was 8, which made short lists such as the 11
+ * municipalities a search box). */
+export const SEARCH_THRESHOLD = 15;
+
 /**
  * Modern dropdown with the same API as a native <select>:
  *   <Select value={v} onChange={(e) => set(e.target.value)}><option value="">All</option>…</Select>
- * Lists with more than 8 options are searchable (combobox).
+ * Lists with more than SEARCH_THRESHOLD (15) options are searchable (combobox): long lists such as barangays or
+ * contractors. Shorter ones (e.g. the 11 municipalities) are a plain dropdown you only click. `searchable` forces either.
  */
 export default function Select({
   value,
@@ -68,7 +73,7 @@ export default function Select({
   const current = String(value ?? '');
   const selected = options.find((o) => o.value === current);
   const emit = (v) => onChange?.(changeEvent(v ?? '', name));
-  const useSearch = searchable ?? options.length > 8;
+  const useSearch = searchable ?? options.length > SEARCH_THRESHOLD;
   const [query, setQuery] = useState('');
   const aria = { id, 'aria-label': ariaLabel, 'aria-invalid': ariaInvalid, 'aria-describedby': ariaDescribedBy };
   const wrapper = `relative ${widthClass(className)} ${className}`;
