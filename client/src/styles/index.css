@@ -84,7 +84,6 @@
   --rdp-day_button-width: 34px;
   --rdp-day_button-border-radius: 8px;
   --rdp-selected-border: 0;
-  --rdp-nav-height: 2.5rem;
   font-size: 0.875rem;
 }
 .dpwh-calendar .rdp-day_button {
@@ -103,26 +102,11 @@
   font-weight: 700;
   box-shadow: inset 0 0 0 1px theme('colors.accent.400');
 }
-.dpwh-calendar .rdp-dropdown_root {
-  border-radius: 6px;
-  padding: 2px 4px;
-  transition: background-color 120ms ease;
-}
-.dpwh-calendar .rdp-dropdown_root:hover {
-  background-color: theme('colors.slate.100');
-}
-.dpwh-calendar .rdp-caption_label {
-  font-weight: 600;
-  color: theme('colors.slate.900');
-}
 .dpwh-calendar .rdp-weekday {
   font-size: 0.7rem;
   font-weight: 600;
   text-transform: uppercase;
   color: theme('colors.slate.500');
-}
-.dpwh-calendar .rdp-chevron {
-  fill: theme('colors.brand.700');
 }
 
 /* Password fields: hide the browser's own reveal / clear icons (Edge, old IE) — PasswordInput has its own eye button. */
