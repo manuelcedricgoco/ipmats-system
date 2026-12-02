@@ -206,8 +206,8 @@ export function detectCompletion({ project, phases = [], images = [] }) {
   const hasCompletionDate = Boolean(project.actual_completion_date);
   const hasFinalImage = images.some((img) => img.is_final);
   const missing = [];
-  if (!allPhasesComplete) missing.push('all phases at 100%');
-  if (!hasCompletionDate) missing.push('actual completion date');
-  if (!hasFinalImage) missing.push('final 360° image');
+  if (!allPhasesComplete) missing.push('every phase 100% done');
+  if (!hasCompletionDate) missing.push('the date the work was actually finished');
+  if (!hasFinalImage) missing.push('the final 360° photo');
   return { isCompleted: missing.length === 0, overallProgress, allPhasesComplete, hasCompletionDate, hasFinalImage, missing };
 }
