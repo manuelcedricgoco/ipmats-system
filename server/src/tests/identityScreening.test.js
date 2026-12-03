@@ -218,6 +218,12 @@ describe('Gemini failures say what went wrong', () => {
     assert.equal(calls, 2);
     assert.deepEqual(result.names, ['ANA CRUZ']);
   });
+  it('a project with no free tier says how to fix it', async () => {
+    await assert.rejects(
+      readIdentityDocument(Buffer.from('x'), { apiKey: 'k', fetchImpl: fail(400, { status: 'FAILED_PRECONDITION', message: 'free tier is not available in your country' }) }),
+      { status: 503, message: /no free tier.*Turn on billing/s },
+    );
+  });
   it('never puts the message text from Gemini in the Admin message', () => {
     const msg = geminiFailureMessage(400, { status: 'INVALID_ARGUMENT', message: 'secret-ish detail' }, 'm');
     assert.ok(!msg.includes('secret-ish detail'));

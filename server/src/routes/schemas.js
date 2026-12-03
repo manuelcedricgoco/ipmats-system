@@ -209,6 +209,22 @@ export const financialRecord = z
   .refine((r) => r.amount !== 0, { message: 'Amount cannot be zero', path: ['amount'] })
   .refine((r) => r.record_type === 'variation_order' || r.amount > 0, { message: 'Amount must be positive (only a variation order can be negative)', path: ['amount'] });
 
+/**
+ * Edit a financial record (DPWH Personnel). The type never changes — delete and record it again instead —
+ * and the same contract ceilings as a new record are checked against the other records.
+ */
+export const financialRecordUpdate = z
+  .object({
+    amount: z.coerce.number().finite().min(-1e13).max(1e13).transform((v) => Math.round(v * 100) / 100).optional(),
+    record_date: isoDate.optional(),
+    reference_no: nullable(text(80)).optional(),
+    description: nullable(text(1000)).optional(),
+    phase_id: nullable(z.string().uuid()).optional(),
+  })
+  .transform((o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)))
+  .refine((o) => Object.keys(o).length > 0, 'Nothing to update')
+  .refine((o) => o.amount === undefined || o.amount !== 0, { message: 'Amount cannot be zero', path: ['amount'] });
+
 export const financialRecordOrder = z.object({
   record_ids: z.array(z.string().uuid()).min(1).refine((ids) => new Set(ids).size === ids.length, 'Each financial record can appear only once.'),
 });
