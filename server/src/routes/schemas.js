@@ -355,7 +355,8 @@ const findingFields = {
   // Gap fix: the DPWH personnel account responsible for the corrective action
   assigned_to: nullable(z.string().uuid()),
 };
-export const findingCreate = z.object(findingFields);
+// A new finding always starts Open. Closed is only set later, after the corrective action has been checked.
+export const findingCreate = z.object({ ...findingFields, action_status: z.enum(['open']).default('open') });
 export const findingUpdate = z
   .object(Object.fromEntries(Object.entries(findingFields).map(([k, v]) => [k, v.optional()])))
   .transform((o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)))

@@ -30,6 +30,9 @@ describe('Gap fixes — validation rules', () => {
   });
   it('a finding may be assigned to an account; the assignee can only set In progress / Resolved', () => {
     assert.equal(findingCreate.parse({ title: 'Missing as-built photo', description: 'No final photo uploaded.', assigned_to: PH1 }).assigned_to, PH1);
+    // a new finding always starts Open; it cannot be created as In progress, Resolved or Closed
+    assert.equal(findingCreate.parse({ title: 'Missing as-built photo', description: 'No final photo uploaded.' }).action_status, 'open');
+    assert.equal(findingCreate.safeParse({ title: 'Missing as-built photo', description: 'No final photo uploaded.', action_status: 'closed' }).success, false);
     assert.equal(findingAction.safeParse({ action_status: 'resolved' }).success, true);
     assert.equal(findingAction.safeParse({ action_status: 'closed' }).success, false);
     assert.equal(findingAction.safeParse({}).success, false);
