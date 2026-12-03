@@ -198,6 +198,11 @@ export function checkFinancialRecord({ project, records = [], record, now }) {
     return problems;
   }
 
+  // Every obligation, disbursement and expense belongs to one construction phase (no "whole project" records for new entries).
+  if (['obligation', 'disbursement', 'expense'].includes(record.record_type) && !record.phase_id) {
+    add('phase_id', 'Choose the construction phase this amount is for. Whole-project amounts are not accepted.');
+  }
+
   if (record.reference_no) {
     const dup = records.some((r) => r.record_type === record.record_type && r.reference_no && r.reference_no.trim().toLowerCase() === record.reference_no.trim().toLowerCase());
     if (dup) add('reference_no', `Reference no. ${record.reference_no} is already recorded for this project.`);
