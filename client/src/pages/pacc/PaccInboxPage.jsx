@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { FlagBadge, Pill } from '../../components/common/Badges.jsx';
 import { Card, PageHeader, StatCard } from '../../components/common/Card.jsx';
+import DraftCases from '../../components/pacc/DraftCases.jsx';
 import { EmptyState, ErrorState, PageLoader } from '../../components/common/Feedback.jsx';
 import { Select } from '../../components/common/Form.jsx';
 import { useApi } from '../../hooks/useApi.js';
@@ -16,6 +17,7 @@ import { date, number } from '../../lib/format.js';
 export default function PaccInboxPage() {
   const navigate = useNavigate();
   const { data, loading, error, reload } = useApi('/pacc/inbox', undefined, { select: (r) => r.data });
+  const drafts = useApi('/pacc/drafts', undefined, { select: (r) => r.data });
   const [reason, setReason] = useState('');
   const rows = useMemo(() => (data || []).filter((p) => !reason || p.reasons.includes(reason)), [data, reason]);
 
@@ -43,6 +45,8 @@ export default function PaccInboxPage() {
           <StatCard label="Open citizen reports" value={number(openReports)} hint="Not yet closed by PACC" tone="yellow" icon={MessageSquareWarning} />
           <StatCard label="Open cases" value={number(count('open_case'))} tone="slate" icon={FolderSearch} />
         </div>
+
+        <DraftCases drafts={drafts.data || []} onChanged={() => { drafts.reload(); reload(); }} />
 
         <Card className="p-4">
           <Select aria-label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} className="w-60">

@@ -7,6 +7,8 @@ const project = { id: 'p', notice_to_proceed: '2026-03-01', target_completion_da
 const NOW = '2026-11-18';
 const messages = (problems) => problems.map((p) => p.message).join(' | ');
 
+const PHASE = '11111111-1111-4111-8111-111111111111';
+
 describe('checkPhasePlan', () => {
   const plan = [
     { sequence_no: 1, name: 'Site Preparation', weight: 40, planned_start: '2026-03-01', planned_end: '2026-05-01' },
@@ -63,13 +65,22 @@ describe('checkProgressUpdate', () => {
 describe('checkFinancialRecord', () => {
   const records = [{ record_type: 'disbursement', amount: 900000, reference_no: 'DV-001' }];
   const rec = (r) => checkFinancialRecord({ project, records, record: { record_date: '2026-11-01', ...r }, now: NOW });
-  it('accepts a disbursement within the remaining balance', () => assert.deepEqual(rec({ record_type: 'disbursement', amount: 100000 }), []));
+  it('accepts a disbursement within the remaining balance', () => assert.deepEqual(rec({ record_type: 'disbursement', amount: 100000, phase_id: PHASE }), []));
   it('rejects disbursements above the contract amount', () => {
     assert.match(messages(rec({ record_type: 'disbursement', amount: 100001 })), /above the contract amount/);
   });
+  it('every obligation, disbursement and expense needs a phase (whole-project amounts are refused)', () => {
+    for (const type of ['obligation', 'disbursement', 'expense']) {
+      assert.match(messages(rec({ record_type: type, amount: 1000 })), /construction phase/, type);
+      assert.deepEqual(rec({ record_type: type, amount: 1000, phase_id: PHASE }), [], type);
+    }
+  });
+  it('a variation order does not need a phase', () => {
+    assert.deepEqual(rec({ record_type: 'variation_order', amount: -1000 }), []);
+  });
   it('today is the Manila day: a record dated today at 06:30 in Manila is accepted', () => {
     const early = new Date('2026-11-30T22:30:00Z');
-    assert.deepEqual(checkFinancialRecord({ project, records, record: { record_type: 'disbursement', amount: 1000, record_date: '2026-12-01' }, now: early }), []);
+    assert.deepEqual(checkFinancialRecord({ project, records, record: { record_type: 'disbursement', amount: 1000, record_date: '2026-12-01', phase_id: PHASE }, now: early }), []);
   });
   it('rejects payments before the Notice to Proceed and future dates', () => {
     assert.match(messages(rec({ record_type: 'disbursement', amount: 1, record_date: '2026-02-01' })), /Notice to Proceed/);

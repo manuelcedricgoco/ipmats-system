@@ -198,6 +198,11 @@ export function checkFinancialRecord({ project, records = [], record, now }) {
     return problems;
   }
 
+  // Every obligation, disbursement and expense belongs to one construction phase (no "whole project" records for new entries).
+  if (['obligation', 'disbursement', 'expense'].includes(record.record_type) && !record.phase_id) {
+    add('phase_id', 'Choose the construction phase this amount is for. Whole-project amounts are not accepted.');
+  }
+
   if (record.reference_no) {
     const dup = records.some((r) => r.record_type === record.record_type && r.reference_no && r.reference_no.trim().toLowerCase() === record.reference_no.trim().toLowerCase());
     if (dup) add('reference_no', `Reference no. ${record.reference_no} is already recorded for this project.`);
@@ -229,6 +234,9 @@ export function checkFinancialRecord({ project, records = [], record, now }) {
       }
       if (revised + amount < disbursed - 0.005) {
         add('amount', `The revised contract amount (${peso(revised + amount)}) cannot be lower than what is already disbursed (${peso(disbursed)}).`);
+      }
+      if (revised + amount < sum('obligation') - 0.005) {
+        add('amount', `The revised contract amount (${peso(revised + amount)}) cannot be lower than the obligated amount (${peso(sum('obligation'))}). Correct the obligation first.`);
       }
       break;
     }
@@ -268,6 +276,10 @@ export function checkContractAmountChange({ contractAmount, approvedBudget, curr
     if (disbursed > 0 && revised < disbursed - 0.005) {
       problems.push({ field: 'contract_amount', message: `The contract amount cannot be lowered below what is already disbursed (${peso(disbursed)}).` });
     }
+    const obligated = sum('obligation');
+    if (obligated > revised + 0.005) {
+      problems.push({ field: 'contract_amount', message: `The revised contract amount (${peso(revised)}) cannot be lower than the obligated amount (${peso(obligated)}). Correct the obligation first.` });
+    }
     const additive = additiveVariationOrders(records);
     if (additive > 0 && additive > contract * VARIATION_ORDER_LIMIT + 0.005) {
       problems.push({ field: 'contract_amount', message: `The additive variation orders (${peso(additive)}) would be more than 10% of a contract of ${peso(contract)}.` });
@@ -306,6 +318,10 @@ export function checkRecordDelete({ project, record, records = [] }) {
   const disbursed = sum('disbursement');
   if (disbursed > revised + 0.005) {
     return [{ field: 'record', message: `Deleting this variation order would leave ${peso(disbursed)} disbursed against a revised contract of ${peso(revised)}. Record a correction first.` }];
+  }
+  const obligated = sum('obligation');
+  if (obligated > revised + 0.005) {
+    return [{ field: 'record', message: `Deleting this variation order would leave ${peso(obligated)} obligated against a revised contract of ${peso(revised)}. Correct the obligation first.` }];
   }
   return [];
 }

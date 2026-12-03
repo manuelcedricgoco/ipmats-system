@@ -218,3 +218,24 @@ describe('no silent 1000-row / 100-project caps (2026-12-02)', async () => {
     assert.deepEqual(chunks([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]]);
   });
 });
+
+describe('obligated can never be more than the revised contract amount', async () => {
+  const { checkFinancialRecord, checkRecordDelete, checkContractAmountChange } = await import('../services/validationRules.js');
+  const project = { id: 'p', notice_to_proceed: '2026-03-01', target_completion_date: '2026-12-31', contract_amount: 1000000, approved_budget: 1100000 };
+  const records = [{ id: 'o', record_type: 'obligation', amount: 1000000 }];
+  const vo = (amount) => checkFinancialRecord({ project, records, record: { record_type: 'variation_order', amount, record_date: '2026-11-01' }, now: '2026-11-18' });
+  it('a deductive VO that would drop the revised amount below the obligated amount is refused', () => {
+    assert.match(vo(-50000).map((p) => p.message).join(' '), /obligated/);
+  });
+  it('a deductive VO that keeps the revised amount at or above the obligated amount is allowed', () => {
+    assert.deepEqual(checkFinancialRecord({ project, records: [{ id: 'o', record_type: 'obligation', amount: 900000 }], record: { record_type: 'variation_order', amount: -50000, record_date: '2026-11-01' }, now: '2026-11-18' }), []);
+  });
+  it('deleting an additive VO that the obligations depend on is refused', () => {
+    const recs = [{ id: 'vo', record_type: 'variation_order', amount: 100000 }, { id: 'o', record_type: 'obligation', amount: 1100000 }];
+    assert.equal(checkRecordDelete({ project: { contract_amount: 1000000 }, record: recs[0], records: recs }).length, 1);
+  });
+  it('lowering the contract below the obligated amount is refused', () => {
+    assert.equal(checkContractAmountChange({ contractAmount: 900000, records }).length, 1);
+    assert.deepEqual(checkContractAmountChange({ contractAmount: 1000000, records }), []);
+  });
+});

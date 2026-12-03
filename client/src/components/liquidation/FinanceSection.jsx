@@ -519,14 +519,17 @@ function RecordModal({ open, onClose, project, summary, phases = [], onSaved }) 
         </Field>
         {overBalance && <Alert tone="warning" className="sm:col-span-2">This is more than the remaining balance of {peso(summary.remaining_balance)}. The system will not accept it.</Alert>}
         {form.record_type !== 'variation_order' && (
-          <Field label="Construction phase" hint="Optional: the phase this amount is for (financial allocation per phase)." className="sm:col-span-2">
+          <Field label="Construction phase" required hint="The phase this amount is for. Every payment, obligation and expense must belong to one phase." className="sm:col-span-2">
             {(a) => (
-              <Select {...a} value={form.phase_id} onChange={set('phase_id')}>
-                <option value="">Whole project / not phase-specific</option>
+              <Select {...a} value={form.phase_id} onChange={set('phase_id')} required>
+                <option value="">Choose a phase</option>
                 {phases.map((p) => <option key={p.phase_id} value={p.phase_id}>{p.sequence_no}. {p.name}</option>)}
               </Select>
             )}
           </Field>
+        )}
+        {form.record_type !== 'variation_order' && phases.length === 0 && (
+          <Alert tone="warning" className="sm:col-span-2">This project has no phases yet. Set up the phases first, then record this amount.</Alert>
         )}
         <Field label="Reference no." hint="e.g. DV-2026-11-0042, OB number or VO number" className="sm:col-span-2">
           {(a) => <Input {...a} value={form.reference_no} onChange={set('reference_no')} maxLength={80} />}
