@@ -70,7 +70,7 @@ export default function PlanFormula({ rows = [], contractAmount = null, today, n
           )}
         </Step>
 
-        <Step n={4} title="Overall progress and slippage" formula="Overall = Σ points done · Slippage = Σ planned − Σ points done">
+        <Step n={4} title="Overall progress and how far behind" formula="Overall = Σ points done · Behind = Σ planned − Σ points done">
           <p>
             Overall: <strong>{totals.points}%</strong> done against <strong>{totals.planned}%</strong> planned today, so the project is{' '}
             <strong className={ahead ? 'text-emerald-700' : 'text-amber-700'}>
