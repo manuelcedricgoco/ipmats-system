@@ -32,6 +32,7 @@ describe('User guide', () => {
     expect(personnel).toContain('press Mark done on a checklist item');
     expect(personnel).toContain('must belong to a construction phase');
     expect(personnel).toContain('Findings assigned to you');
+    expect(personnel).toContain('Edit this record');
     expect(personnel).not.toContain('All projects');
 
     const admin = renderToStaticMarkup(<UserGuidePage role="admin" />);

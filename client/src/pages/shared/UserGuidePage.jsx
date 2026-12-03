@@ -110,6 +110,7 @@ const COPY = {
         ['Record finances, materials and receipts', [
           'Open Liquidation → Add record: obligation, disbursement, variation order or expense. Every obligation, disbursement and expense must belong to a construction phase.',
           'The obligated amount can never be more than the revised contract amount (contract + variation orders).',
+          'To correct a record, press the pencil (Edit this record) and change the amount, date, reference no., description or phase. The type cannot change, the edit must stay within the contract ceilings, and a record with an accepted receipt can no longer be edited.',
           'In each phase card, plan the phase materials (Plan a phase material) and log the installed or used quantities. An adjustment needs a reason.',
           'On a disbursement or expense, press Upload receipt (PDF, JPEG, PNG or WebP, up to 15 MB). If the receipt includes phase materials, list each item against a planned material.',
           'Only receipts the Auditor accepts count as liquidated. A returned receipt shows the reason; upload a corrected one. You can delete your own receipt until it is accepted.',
@@ -174,6 +175,7 @@ const COPY = {
         ['Pagtatala ng finance, materyales at resibo', [
           'Buksan ang Liquidation → Add record: obligation, disbursement, variation order o expense. Bawat obligation, disbursement at expense ay dapat may construction phase.',
           'Hindi kailanman puwedeng lumampas ang obligated amount sa revised contract amount (contract + variation orders).',
+          'Para itama ang record, pindutin ang lapis (Edit this record) at palitan ang halaga, petsa, reference no., description o phase. Hindi mababago ang type, dapat nasa loob pa rin ng contract ceiling ang edit, at hindi na mae-edit ang record na may accepted na resibo.',
           'Sa bawat phase card, i-plano ang materyales ng phase (Plan a phase material) at itala ang installed o used na dami. Kailangan ng dahilan ang adjustment.',
           'Sa disbursement o expense, pindutin ang Upload receipt (PDF, JPEG, PNG o WebP, hanggang 15 MB). Kung may phase materials ang resibo, ilista ang bawat item at itugma sa planned material.',
           'Resibong tinanggap lang ng Auditor ang bibilang na liquidated. Makikita ang dahilan ng ibinalik na resibo; mag-upload ng naitamang kopya. Maaari mong i-delete ang sarili mong resibo habang hindi pa ito tinatanggap.',
