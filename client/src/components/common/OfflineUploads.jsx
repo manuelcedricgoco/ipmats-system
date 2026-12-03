@@ -6,6 +6,7 @@ import { api } from '../../lib/api.js';
 import { flushUploads, listUploads, onQueueChange, removeUpload, retryUpload, toFormData } from '../../lib/offlineUploads.js';
 import { dateTime } from '../../lib/format.js';
 import Button from './Button.jsx';
+import ConfirmDialog from './ConfirmDialog.jsx';
 import Modal from './Modal.jsx';
 
 /**
@@ -29,6 +30,8 @@ export default function OfflineUploads() {
   const [online, setOnline] = useState(typeof navigator === 'undefined' ? true : navigator.onLine);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  // The photo waiting for the discard confirmation. The list closes while it shows (two stacked modals would both close on Esc).
+  const [discarding, setDiscarding] = useState(null);
 
   const refresh = useCallback(async () => setItems(await listUploads(userId)), [userId]);
 
@@ -71,6 +74,23 @@ export default function OfflineUploads() {
 
   if (!items.length && online) return null;
   const failed = items.filter((i) => i.status === 'failed').length;
+
+  const askToDiscard = (item) => {
+    setOpen(false);
+    setDiscarding(item);
+  };
+  const backToList = (stillListed) => {
+    setDiscarding(null);
+    setOpen(stillListed);
+  };
+  const discard = async () => {
+    await removeUpload(discarding.id);
+    // Back to the list, unless that was the last photo (the list is then hidden while online).
+    // The success message is a modal too, so it shows only when the list stays closed.
+    const stillListed = items.length > 1 || !online;
+    backToList(stillListed);
+    if (!stillListed) toast.success('Photo removed from this device.');
+  };
 
   return (
     <>
@@ -118,7 +138,7 @@ export default function OfflineUploads() {
                   )}
                   <button
                     type="button"
-                    onClick={() => window.confirm('Remove this photo from the waiting list? It is deleted from this device.') && removeUpload(i.id)}
+                    onClick={() => askToDiscard(i)}
                     className="rounded p-1.5 text-slate-500 hover:bg-red-50 hover:text-red-700"
                     aria-label="Discard"
                   >
@@ -130,6 +150,32 @@ export default function OfflineUploads() {
           </ul>
         )}
       </Modal>
+      <ConfirmDialog
+        open={Boolean(discarding)}
+        onClose={() => backToList(true)}
+        title="Discard this photo?"
+        confirmLabel="Discard photo"
+        confirmIcon={Trash2}
+        onConfirm={discard}
+      >
+        {discarding && (
+          <>
+            <dl className="rounded-md bg-slate-50 px-3 py-2 text-xs">
+              <dt className="sr-only">Project and file</dt>
+              <dd className="break-all text-sm font-semibold text-slate-900">{discarding.projectCode} · {discarding.fileName}</dd>
+              <dt className="sr-only">Inspection and saved</dt>
+              <dd className="text-slate-500">Inspection {discarding.fields?.inspection_date} · saved {dateTime(discarding.createdAt)}</dd>
+              {discarding.status === 'failed' && (
+                <>
+                  <dt className="sr-only">Server answer</dt>
+                  <dd className="mt-1 font-medium text-red-700">Refused: {discarding.error}</dd>
+                </>
+              )}
+            </dl>
+            <p><strong>This cannot be undone.</strong> The photo is deleted from this device and is never uploaded. If you still need it, upload it again from the camera's files.</p>
+          </>
+        )}
+      </ConfirmDialog>
     </>
   );
 }

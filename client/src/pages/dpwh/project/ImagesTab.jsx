@@ -4,6 +4,7 @@ import { useOutletContext } from 'react-router-dom';
 import { FlagBadge, Pill } from '../../../components/common/Badges.jsx';
 import Button from '../../../components/common/Button.jsx';
 import { Card, CardHeader } from '../../../components/common/Card.jsx';
+import ConfirmDialog from '../../../components/common/ConfirmDialog.jsx';
 import { Alert, EmptyState, ErrorState } from '../../../components/common/Feedback.jsx';
 import { TabSkeleton } from '../../../components/common/RouteSkeleton.jsx';
 import { Checkbox, Field, Input, Select } from '../../../components/common/Form.jsx';
@@ -70,6 +71,7 @@ export default function ImagesTab() {
   const [compare, setCompare] = useState(false);
   const [compareId, setCompareId] = useState(null);
   const [uploading, setUploading] = useState(false);
+  const [deleting, setDeleting] = useState(null); // the image waiting for the delete confirmation
 
   if (images.loading && !images.data) return <TabSkeleton label="Loading 360° images…" />;
   if (images.error) return <ErrorState error={images.error} onRetry={images.reload} />;
@@ -91,14 +93,11 @@ export default function ImagesTab() {
       toast.error(e.message);
     }
   };
-  const remove = async (img) => {
-    if (!window.confirm(`Delete the 360° image from ${date(img.inspection_date)}? This cannot be undone.`)) return;
-    try {
-      await api.del(`/projects/${project.id}/images/${img.id}`);
-      changed('360° image deleted.');
-    } catch (e) {
-      toast.error(e.message);
-    }
+  // Called by ConfirmDialog: an error is thrown on so the dialog shows it and stays open.
+  const remove = async () => {
+    await api.del(`/projects/${project.id}/images/${deleting.id}`);
+    setDeleting(null);
+    changed('360° image deleted.');
   };
 
   const uploadModal = (
@@ -193,7 +192,7 @@ export default function ImagesTab() {
                       </button>
                     )}
                     {canDelete && (
-                      <button type="button" onClick={() => remove(img)} className="inline-flex items-center gap-1 text-xs font-semibold text-red-700 hover:underline">
+                      <button type="button" onClick={() => setDeleting(img)} className="inline-flex items-center gap-1 text-xs font-semibold text-red-700 hover:underline">
                         <Trash2 className="h-3.5 w-3.5" aria-hidden /> Delete
                       </button>
                     )}
@@ -205,6 +204,40 @@ export default function ImagesTab() {
         </ul>
       </Card>
       {uploadModal}
+      <ConfirmDialog
+        open={Boolean(deleting)}
+        onClose={() => setDeleting(null)}
+        title="Delete 360° image?"
+        confirmLabel="Delete image"
+        confirmIcon={Trash2}
+        onConfirm={remove}
+      >
+        {deleting && (
+          <>
+            <div className="flex gap-3 rounded-md bg-slate-50 p-2">
+              <div className="aspect-[2/1] w-28 shrink-0 overflow-hidden rounded bg-slate-200">
+                {deleting.url && <img src={deleting.url} alt="" className="h-full w-full object-cover" />}
+              </div>
+              <dl className="min-w-0 text-xs">
+                <dt className="sr-only">Inspection date</dt>
+                <dd className="font-semibold text-slate-900">Inspection {date(deleting.inspection_date)}</dd>
+                {deleting.phase_name && (
+                  <>
+                    <dt className="sr-only">Phase</dt>
+                    <dd className="break-words text-slate-600">{deleting.phase_name}</dd>
+                  </>
+                )}
+                <dt className="sr-only">Uploaded by</dt>
+                <dd className="text-slate-500">Uploaded by {byLabel(deleting.uploaded_by_name, deleting.uploaded_by_role)}</dd>
+              </dl>
+            </div>
+            {deleting.is_final && (
+              <Alert tone="warning">This is the final as-built image. Without it the project no longer counts as Completed.</Alert>
+            )}
+            <p><strong>This cannot be undone.</strong> The photo is removed from the project and from the public portal.</p>
+          </>
+        )}
+      </ConfirmDialog>
     </div>
   );
 }

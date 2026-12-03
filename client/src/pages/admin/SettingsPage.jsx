@@ -2,6 +2,7 @@ import { RotateCcw, Save, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import Button from '../../components/common/Button.jsx';
 import { Card, CardBody, CardHeader, PageHeader } from '../../components/common/Card.jsx';
+import ConfirmDialog from '../../components/common/ConfirmDialog.jsx';
 import { Alert, ErrorState, PageLoader } from '../../components/common/Feedback.jsx';
 import { Field, Input, fieldErrors } from '../../components/common/Form.jsx';
 import { useToast } from '../../context/ToastContext.jsx';
@@ -48,7 +49,7 @@ export default function SettingsPage() {
   const toast = useToast();
   const { data, loading, error, reload } = useApi('/settings/flag-rules', undefined, { select: (r) => r.data });
   const [form, setForm] = useState(null);
-  const [saving, setSaving] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [err, setErr] = useState(null);
   const [result, setResult] = useState(null);
 
@@ -62,10 +63,17 @@ export default function SettingsPage() {
   const fe = fieldErrors(err);
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
-  const save = async (e) => {
+  // The numbers that differ from the saved ones, shown in the confirmation.
+  const changes = GROUPS.flatMap((g) => g.fields)
+    .filter(([key]) => Number(form[key]) !== Number(data.rules[key]))
+    .map(([key, label, , unit]) => ({ key, label, from: data.rules[key], to: form[key], unit }));
+
+  const askToSave = (e) => {
     e.preventDefault();
-    if (!window.confirm('Save the new numbers? Every project is checked again right away, and some flags may change.')) return;
-    setSaving(true);
+    setConfirming(true);
+  };
+  // Called by the confirmation. A refusal (e.g. "Red must be bigger than Yellow") closes it and is shown on the page, next to the fields.
+  const save = async () => {
     setErr(null);
     setResult(null);
     try {
@@ -76,13 +84,13 @@ export default function SettingsPage() {
     } catch (e2) {
       setErr(e2);
     } finally {
-      setSaving(false);
+      setConfirming(false);
     }
   };
 
   return (
     <>
-    <form onSubmit={save}>
+    <form onSubmit={askToSave}>
       <PageHeader
         eyebrow="System configuration"
         title="Automatic flag rules"
@@ -92,7 +100,7 @@ export default function SettingsPage() {
             <Button variant="secondary" icon={RotateCcw} onClick={() => setForm(Object.fromEntries(Object.entries(data.defaults).map(([k, v]) => [k, String(v)])))}>
               Defaults
             </Button>
-            <Button type="submit" icon={Save} loading={saving}>Save and check all projects</Button>
+            <Button type="submit" icon={Save}>Save and check all projects</Button>
           </>
         }
       />
@@ -145,6 +153,34 @@ export default function SettingsPage() {
         is saved in the Activity Log.
       </p>
     </form>
+    <ConfirmDialog
+      open={confirming}
+      onClose={() => setConfirming(false)}
+      title="Save and check all projects?"
+      confirmLabel="Save and check"
+      confirmVariant="primary"
+      confirmIcon={Save}
+      onConfirm={save}
+    >
+      {changes.length ? (
+        <>
+          <p>{changes.length === 1 ? 'This number changes:' : `These ${changes.length} numbers change:`}</p>
+          <ul className="divide-y divide-slate-200 rounded-md bg-slate-50 px-3 text-xs">
+            {changes.map((c) => (
+              <li key={c.key} className="flex items-start justify-between gap-3 py-2">
+                <span className="text-slate-600">{c.label}</span>
+                <span className="shrink-0 whitespace-nowrap font-semibold text-slate-900">
+                  {c.from} → {c.to} <span className="font-normal text-slate-500">{c.unit}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <p>No number was changed. Every project is still checked again with the current numbers.</p>
+      )}
+      <p>Every project is checked again right away, and some flags may change. The change is saved in the Activity Log.</p>
+    </ConfirmDialog>
     </>
   );
 }
