@@ -13,6 +13,17 @@ export const REFERRAL_LABELS = {
   open_case: 'Open case',
 };
 
+/**
+ * Whether a project in the staff flag queue has been sent to the PACC inbox because of its flag: the automatic flag
+ * is Red, or an Auditor confirmed or set Red (server: services/citizenReports.js referralReasons, system_red and
+ * auditor_red). Built from flag data only, so it never tells staff whether PACC opened a case. Citizen-report
+ * referrals are PACC-only and are not counted here.
+ */
+export function referredToPacc(project) {
+  const reviewedRed = ['confirmed', 'overridden'].includes(project?.flag_review_status) && project?.current_flag === 'red';
+  return project?.auto_flag === 'red' || reviewedRed;
+}
+
 /** Pill colours for the referral reasons. */
 export const REFERRAL_CLS = {
   system_red: 'bg-red-600 text-white',

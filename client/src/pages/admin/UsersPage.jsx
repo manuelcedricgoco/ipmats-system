@@ -486,7 +486,7 @@ function DeclineModal({ user, run, onClose, onSaved }) {
     setSaving(true);
     try {
       await run(user.id, () => api.post(`/users/${user.id}/reject`, { note: note.trim() }));
-      toast.success('Access request declined.');
+      toast.success('Access request declined. The account was deleted.');
       onSaved();
     } catch (e2) {
       setErr(e2);
@@ -510,10 +510,10 @@ function DeclineModal({ user, run, onClose, onSaved }) {
           {['dpwh_personnel', 'auditor', 'pacc'].includes(user.requested_role) && <IdentityDocumentReview user={user} />}
         </>
       )}
-      <Field label="Reason (shown to the applicant)" required hint={`${DECLINE_REASON_MIN}–500 characters (${reasonLength}/500). Required before the request can be declined.`}>
+      <Field label="Reason (saved in the Activity Log)" required hint={`${DECLINE_REASON_MIN}–500 characters (${reasonLength}/500). Required before the request can be declined.`}>
         {(a) => <Textarea {...a} value={note} onChange={(e) => setNote(e.target.value)} required minLength={DECLINE_REASON_MIN} maxLength={500} placeholder="e.g. Not listed as staff of the Occidental Mindoro DEO" />}
       </Field>
-      <p className="mt-2 text-xs text-slate-500">The account keeps public, read-only access and can be approved later.</p>
+      <p className="mt-2 text-xs text-slate-500"><strong>This cannot be undone.</strong> The account, its sign-in and its uploaded ID are deleted. The person can register again with the same email.</p>
     </Modal>
   );
 }

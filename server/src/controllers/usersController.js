@@ -323,24 +323,40 @@ export async function approveUser(req, res) {
   res.json({ data: row });
 }
 
-/** Decline a staff access request. The account gets no role: it can browse the public portal like any visitor. */
+/**
+ * Decline an access request: the account and its sign-in are deleted (nothing of the applicant is kept, so the
+ * person can register again with the same email). The reason is kept in the Activity Log only.
+ */
 export async function rejectUser(req, res) {
   const { userId } = req.params;
   if (userId === req.user.id) throw badRequest('You cannot decline your own account.');
-  const target = unwrap(await adminClient.from('profiles').select('id, email, role, approval_status, requested_role').eq('id', userId).maybeSingle());
+  const target = unwrap(
+    await adminClient
+      .from('profiles')
+      .select('id, email, full_name, role, approval_status, requested_role, avatar_path, verification_document_path')
+      .eq('id', userId)
+      .maybeSingle(),
+  );
   if (!target) throw notFound('User not found');
   if (target.role === 'pacc') throw badRequest('PACC accounts are managed from User Management, not staff access requests.');
   if (target.approval_status !== 'pending') throw badRequest('Only pending requests can be declined.');
-  const row = unwrap(
-    await adminClient
-      .from('profiles')
-      .update({ role: null, approval_status: 'rejected', reviewed_by: req.user.id, reviewed_at: new Date().toISOString(), review_note: req.body.note })
-      .eq('id', userId)
-      .select('*')
-      .single(),
-  );
-  await logActivity(req, { action: 'user.decline', entityType: 'user', entityId: userId, summary: `Declined the ${target.requested_role || 'staff'} access request of ${target.email}` });
-  res.json({ data: row });
+  // An applicant has no project history; if this one somehow does, keep it intact (activity log entries are
+  // only the applicant's own sign-up steps and lose just their author link).
+  const records = (await countUserRecords(userId)).filter(([label]) => label !== 'activity log entries');
+  if (records.length) {
+    const list = records.map(([label, n]) => `${n} ${label}`).join(', ');
+    throw conflict(`This account has records in the system (${list}). Suspend it instead so the history stays intact.`);
+  }
+
+  await removeAccount(target);
+  await logActivity(req, {
+    action: 'user.decline',
+    entityType: 'user',
+    entityId: userId,
+    summary: `Declined and deleted the ${target.requested_role || 'staff'} access request of ${target.email}`,
+    details: { email: target.email, full_name: target.full_name, requested_role: target.requested_role, reason: req.body.note },
+  });
+  res.json({ data: { id: userId, deleted: true } });
 }
 
 // ---------------------------------------------------------------------------
@@ -416,6 +432,24 @@ async function countPaccCaseRecords(userId) {
   return counts.filter(([, count]) => count > 0);
 }
 
+/** Delete the Auth user (the profile goes with it), then its photo and ID image. */
+async function removeAccount(target) {
+  // Deleting the Auth user removes the profile too (profiles.id → auth.users ON DELETE CASCADE).
+  const { error } = await adminClient.auth.admin.deleteUser(target.id);
+  if (error) throw Object.assign(new HttpError(500, 'The account could not be deleted.'), { cause: error });
+  // Remove the files only once the account is gone, so a failed delete never leaves a broken link.
+  try {
+    await removeAvatarFile(target.avatar_path);
+  } catch (e) {
+    console.error('[users] avatar cleanup failed', e.message);
+  }
+  try {
+    await removeIdentityDocument(target.verification_document_path);
+  } catch (e) {
+    console.error('[users] identity document cleanup failed', e.message);
+  }
+}
+
 export async function deleteUser(req, res) {
   const { userId } = req.params;
   if (userId === req.user.id) throw badRequest('You cannot delete your own account.');
@@ -432,20 +466,7 @@ export async function deleteUser(req, res) {
     throw conflict(`This account has records in the system (${list}). Suspend it instead so the history stays intact.`);
   }
 
-  // Deleting the Auth user removes the profile too (profiles.id → auth.users ON DELETE CASCADE).
-  const { error } = await adminClient.auth.admin.deleteUser(userId);
-  if (error) throw Object.assign(new HttpError(500, 'The account could not be deleted.'), { cause: error });
-  // Remove the photo only once the account is gone, so a failed delete never leaves a broken photo link.
-  try {
-    await removeAvatarFile(target.avatar_path);
-  } catch (e) {
-    console.error('[users] avatar cleanup failed', e.message);
-  }
-  try {
-    await removeIdentityDocument(target.verification_document_path);
-  } catch (e) {
-    console.error('[users] identity document cleanup failed', e.message);
-  }
+  await removeAccount(target);
 
   await logActivity(req, {
     action: 'user.delete',
