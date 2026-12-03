@@ -118,7 +118,7 @@ export default function AgenciesPage() {
           </div>
         </Card>
       )}
-      {!canEdit && ref.data && <p className="mt-3 text-xs text-slate-500">Only the System Administrator can add, edit, suspend or delete offices.</p>}
+      {!canEdit && ref.data && <p className="mt-3 text-xs text-slate-500">Only the System Administrator can add, edit, or delete offices.</p>}
       <AgencyModal
         value={editing}
         onClose={() => setEditing(null)}
