@@ -4,6 +4,7 @@ import { useOutletContext } from 'react-router-dom';
 import { Pill } from '../../../components/common/Badges.jsx';
 import Button from '../../../components/common/Button.jsx';
 import { Card, CardHeader } from '../../../components/common/Card.jsx';
+import ConfirmDialog from '../../../components/common/ConfirmDialog.jsx';
 import { Alert, EmptyState, ErrorState } from '../../../components/common/Feedback.jsx';
 import { TabSkeleton } from '../../../components/common/RouteSkeleton.jsx';
 import { Field, Input, Select, Textarea } from '../../../components/common/Form.jsx';
@@ -51,20 +52,18 @@ export default function DocumentsTab() {
   const phases = useApi(`/projects/${project.id}/phases`, undefined, { select: (r) => r.data.phases });
   const [uploading, setUploading] = useState(false);
   const [type, setType] = useState('');
+  const [deleting, setDeleting] = useState(null); // the document waiting for the delete confirmation
 
   if (docs.loading && !docs.data) return <TabSkeleton label="Loading documents…" />;
   if (docs.error) return <ErrorState error={docs.error} onRetry={docs.reload} />;
   const list = (docs.data || []).filter((d) => !type || d.doc_type === type);
 
-  const remove = async (d) => {
-    if (!window.confirm(`Delete "${d.title}"? This cannot be undone.`)) return;
-    try {
-      await api.del(`/projects/${project.id}/documents/${d.id}`);
-      toast.success('Document deleted.');
-      docs.reload();
-    } catch (e) {
-      toast.error(e.message);
-    }
+  // Called by ConfirmDialog: an error is thrown on so the dialog shows it and stays open.
+  const remove = async () => {
+    await api.del(`/projects/${project.id}/documents/${deleting.id}`);
+    setDeleting(null);
+    toast.success('Document deleted.');
+    docs.reload();
   };
 
   const modal = (
@@ -137,7 +136,7 @@ export default function DocumentsTab() {
                 <span className="text-xs text-slate-400">File not available</span>
               )}
               {(hasRole('admin') || (canEdit && d.uploaded_by === profile?.id)) && (
-                <button type="button" onClick={() => remove(d)} className="rounded p-2 text-slate-400 hover:bg-red-50 hover:text-red-700" aria-label={`Delete ${d.title}`}>
+                <button type="button" onClick={() => setDeleting(d)} className="rounded p-2 text-slate-400 hover:bg-red-50 hover:text-red-700" aria-label={`Delete ${d.title}`}>
                   <Trash2 className="h-4 w-4" />
                 </button>
               )}
@@ -148,6 +147,31 @@ export default function DocumentsTab() {
       </ul>
       {modal}
     </Card>
+    <ConfirmDialog
+      open={Boolean(deleting)}
+      onClose={() => setDeleting(null)}
+      title="Delete document?"
+      confirmLabel="Delete document"
+      confirmIcon={Trash2}
+      onConfirm={remove}
+    >
+      {deleting && (
+        <>
+          <div className="flex items-start gap-3 rounded-md bg-slate-50 px-3 py-2">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-700"><FileIcon mime={deleting.mime_type} /></span>
+            <dl className="min-w-0 text-xs">
+              <dt className="sr-only">Title</dt>
+              <dd className="break-words text-sm font-semibold text-slate-900">{deleting.title}</dd>
+              <dt className="sr-only">Type</dt>
+              <dd className="text-slate-600">{deleting.type_label}{deleting.document_date ? ` · Dated ${date(deleting.document_date)}` : ''}</dd>
+              <dt className="sr-only">File</dt>
+              <dd className="break-all text-slate-500">{deleting.file_name} ({sizeText(deleting.size_bytes)})</dd>
+            </dl>
+          </div>
+          <p><strong>This cannot be undone.</strong> The document and its file are removed from the project.</p>
+        </>
+      )}
+    </ConfirmDialog>
     </div>
   );
 }
