@@ -293,7 +293,7 @@ export function buildAuditReportPdf({ project: p, phases = [], findings = [], re
   r.kpis([
     { label: 'Flag', value: flag ? FLAG_STYLE[flag].label : 'NOT EVALUATED', color: flag ? FLAG_STYLE[flag].color : COLORS.muted, hint: `${fmt.label(p.flag_review_status)} · automatic ${String(p.auto_flag || '—').toUpperCase()}` },
     { label: 'Progress', value: fmt.pct(actual), hint: label ?? `Planned ${fmt.pct(planned)} as of today` },
-    { label: 'Slippage', value: `${slip > 0 ? '' : slip < 0 ? '+' : ''}${Math.abs(slip).toFixed(2)} pts`, color: slippageColor(slip), hint: slip > 15 ? 'Behind schedule (severe)' : slip > 5 ? 'Behind schedule' : slip > 0 ? 'Slightly behind (within 5 pts)' : 'On or ahead of schedule' },
+    { label: 'Ahead / behind plan', value: `${slip > 0 ? '' : slip < 0 ? '+' : ''}${Math.abs(slip).toFixed(2)} pts`, color: slippageColor(slip), hint: slip > 15 ? 'Behind schedule (severe)' : slip > 5 ? 'Behind schedule' : slip > 0 ? 'Slightly behind (within 5 pts)' : 'On or ahead of schedule' },
     { label: 'Disbursed', value: fmt.pct(p.financial_progress), hint: `${fmt.peso(p.total_disbursed)} paid` },
     { label: 'Liquidated', value: fmt.pct(liq.liquidated_pct ?? 0), color: FLAG_STYLE.green.color, hint: 'Of disbursed + expenses' },
   ]);

@@ -94,7 +94,7 @@ export default function ProgressTab() {
         <StatCard label="Overall completion" value={pct(d.overall_progress)} hint={d.completion_label || 'Sum of the points done'} icon={TrendingUp} tone="green" />
         <StatCard label="Planned as of today" value={pct(d.planned_progress)} hint="From the phase schedule" icon={ClipboardList} />
         <StatCard
-          label="Slippage"
+          label="Ahead / behind plan"
           value={`${d.slippage > 0 ? '+' : ''}${Math.round(d.slippage)} pts`}
           hint={slipping ? 'Behind schedule' : 'On or ahead of schedule'}
           icon={slipping ? TrendingDown : TrendingUp}

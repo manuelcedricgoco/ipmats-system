@@ -62,6 +62,12 @@ async function recordVerification(req, res, role) {
       .single(),
   );
 
+  // An Auditor who verifies the completion has audited the project: a project still "Not audited" or
+  // "Under review" becomes "Verified" (an Auditor's later flag review or finding can still change it).
+  if (role === 'auditor' && decision === 'verified') {
+    unwrap(await adminClient.from('projects').update({ audit_status: 'verified' }).eq('id', id).in('audit_status', ['not_audited', 'under_review']));
+  }
+
   const code = await projectCode(id);
   const entry = {
     action: decision === 'verified' ? 'completion.verify' : 'completion.not_yet',

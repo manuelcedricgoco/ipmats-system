@@ -82,12 +82,42 @@ export function summarizeIdentityReading(reading, applicantName) {
 
 const unavailable = (message) => new HttpError(503, message);
 
-/** Send one image to Gemini and return its structured reading. */
-export async function readIdentityDocument(image, { mimeType = 'image/webp', apiKey = env.geminiApiKey, model = env.geminiModel, fetchImpl = fetch } = {}) {
+/** Gemini's own error (status and message) from a failed answer, or empties. Never contains the API key. */
+async function geminiError(response) {
+  const body = typeof response.json === 'function' ? await response.json().catch(() => null) : null;
+  return { status: String(body?.error?.status || ''), message: String(body?.error?.message || '') };
+}
+
+/**
+ * A plain message for the Admin from a failed Gemini answer, by HTTP status and Gemini's error.
+ * Exported for tests. `model` is the model name from GEMINI_MODEL (not secret).
+ */
+export function geminiFailureMessage(httpStatus, { status = '', message = '' } = {}, model = env.geminiModel) {
+  const manual = 'Review the ID image yourself and approve with an override reason.';
+  if (httpStatus === 429) return `The free Gemini quota is used up for now. Try again later. ${manual}`;
+  if (/api key not valid|api_key_invalid|api key expired/i.test(message)) {
+    return `The Gemini API key on the server is not valid or has expired. Make a new key in Google AI Studio and put it in GEMINI_API_KEY on the API server (Render). ${manual}`;
+  }
+  if (httpStatus === 403 || status === 'PERMISSION_DENIED') {
+    return `The Gemini API key is not allowed to use the Gemini API (the key may be restricted or its project blocked). Check the key in Google AI Studio. ${manual}`;
+  }
+  if (httpStatus === 404 || status === 'NOT_FOUND') {
+    return `The Gemini model "${model}" was not found. Set GEMINI_MODEL on the API server to a current model. ${manual}`;
+  }
+  if (status === 'FAILED_PRECONDITION' || /location is not supported|billing/i.test(message)) {
+    return `Gemini refused the request for this account (free tier not available, or billing needed). Check the key's project in Google AI Studio. ${manual}`;
+  }
+  if (httpStatus >= 500) return `Google's Gemini service is busy or down right now (error ${httpStatus}). Try again in a few minutes. ${manual}`;
+  return `The Gemini ID check failed (error ${httpStatus}${status ? ` ${status}` : ''}). ${manual}`;
+}
+
+const RETRY_STATUSES = new Set([500, 502, 503, 504]);
+
+/** Send one image to Gemini and return its structured reading. Busy answers (5xx) are tried once more. */
+export async function readIdentityDocument(image, { mimeType = 'image/webp', apiKey = env.geminiApiKey, model = env.geminiModel, fetchImpl = fetch, retryDelayMs = 2000 } = {}) {
   if (!apiKey) throw unavailable('The Gemini ID check is not set up on the server (GEMINI_API_KEY). Review the ID image manually.');
-  let response;
-  try {
-    response = await fetchImpl(`${GEMINI_URL}/${encodeURIComponent(model)}:generateContent`, {
+  const send = () =>
+    fetchImpl(`${GEMINI_URL}/${encodeURIComponent(model)}:generateContent`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
       signal: AbortSignal.timeout(45_000),
@@ -96,15 +126,23 @@ export async function readIdentityDocument(image, { mimeType = 'image/webp', api
         generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema: RESPONSE_SCHEMA },
       }),
     });
+  let response;
+  try {
+    response = await send();
+    if (RETRY_STATUSES.has(response.status)) {
+      await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
+      response = await send();
+    }
   } catch (cause) {
     console.error('[identity-screening] Gemini request failed', cause?.name || cause);
     throw unavailable('Gemini could not be reached. Try again later or review the ID image manually.');
   }
 
-  if (response.status === 429) throw unavailable('The free Gemini quota is used up for now. Try again later or review the ID image manually.');
   if (!response.ok) {
-    console.error('[identity-screening] Gemini answered', response.status);
-    throw unavailable('The Gemini ID check failed. Try again later or review the ID image manually.');
+    const err = await geminiError(response);
+    // Logged for the server owner (Render logs): HTTP status and Gemini's own error, never the key or the image.
+    console.error('[identity-screening] Gemini answered', response.status, err.status, err.message.slice(0, 300));
+    throw unavailable(geminiFailureMessage(response.status, err, model));
   }
 
   const body = await response.json().catch(() => null);

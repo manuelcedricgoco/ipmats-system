@@ -117,10 +117,17 @@ export default function FlagsTab() {
           <CardHeader title="Audit" />
           <CardBody className="space-y-3 text-sm">
             <p className="flex justify-between"><span className="text-slate-500">Audit status</span><span className="font-semibold">{AUDIT_STATUS[project.audit_status]}</span></p>
-            <p className="flex justify-between"><span className="text-slate-500">Auditor decisions</span><span className="font-semibold">{reviews.length}</span></p>
+            {verification.data?.is_completed && (
+              <p className="flex justify-between">
+                <span className="text-slate-500">Completion check (Auditor)</span>
+                <span className="font-semibold">{verification.data.auditor?.decision === 'verified' ? 'Verified' : verification.data.auditor ? 'Not yet' : 'Waiting'}</span>
+              </p>
+            )}
+            <p className="flex justify-between"><span className="text-slate-500">Flag decisions</span><span className="font-semibold">{reviews.length}</span></p>
             <p className="flex justify-between"><span className="text-slate-500">Findings</span><span className="font-semibold">{findings.data?.length ?? '—'}</span></p>
             <p className="rounded-md bg-slate-50 p-3 text-xs text-slate-600">
-              When the automatic flag changes, the earlier auditor decision no longer applies and the flag goes back to "Awaiting auditor review".
+              Audit status changes when an Auditor reviews the flag, adds a finding, or verifies the completion. When the automatic flag changes, the
+              earlier flag decision no longer applies and the flag goes back to "Awaiting auditor review".
             </p>
           </CardBody>
         </Card>

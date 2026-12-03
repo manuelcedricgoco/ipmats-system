@@ -8,6 +8,7 @@ import request from 'supertest';
 import { checkApproval } from '../controllers/usersController.js';
 import { requireRole, ROLES } from '../middleware/role.js';
 import {
+  geminiFailureMessage,
   readIdentityDocument,
   screenIdentityDocument,
   signScreening,
@@ -80,7 +81,7 @@ describe('readIdentityDocument (Gemini call)', () => {
   it('is unavailable (503) without a key, when the quota is used up, or when Gemini fails', async () => {
     await assert.rejects(readIdentityDocument(Buffer.from('x'), { apiKey: '' }), { status: 503 });
     await assert.rejects(readIdentityDocument(Buffer.from('x'), { apiKey: 'k', fetchImpl: async () => ({ ok: false, status: 429 }) }), { status: 503, message: /quota/ });
-    await assert.rejects(readIdentityDocument(Buffer.from('x'), { apiKey: 'k', fetchImpl: async () => ({ ok: false, status: 500 }) }), { status: 503 });
+    await assert.rejects(readIdentityDocument(Buffer.from('x'), { apiKey: 'k', retryDelayMs: 0, fetchImpl: async () => ({ ok: false, status: 500 }) }), { status: 503, message: /busy or down/ });
     await assert.rejects(readIdentityDocument(Buffer.from('x'), { apiKey: 'k', fetchImpl: async () => { throw new Error('offline'); } }), { status: 503 });
   });
 
@@ -196,5 +197,29 @@ describe('approval loopholes (2026-12-02 review)', () => {
     assert.throws(() => assertRoleEditAllowed({ approval_status: 'pending' }, { role: 'admin' }), /Access requests/);
     assert.doesNotThrow(() => assertRoleEditAllowed({ approval_status: 'approved' }, { role: 'auditor' }));
     assert.doesNotThrow(() => assertRoleEditAllowed({ approval_status: 'pending' }, { position: 'Engineer' }));
+  });
+});
+
+describe('Gemini failures say what went wrong', () => {
+  const fail = (status, error) => async () => ({ ok: false, status, json: async () => ({ error }) });
+  it('names the cause: bad key, blocked key, missing model', async () => {
+    await assert.rejects(readIdentityDocument(Buffer.from('x'), { apiKey: 'k', fetchImpl: fail(400, { status: 'INVALID_ARGUMENT', message: 'API key not valid. Please pass a valid API key.' }) }), { status: 503, message: /API key on the server is not valid/ });
+    await assert.rejects(readIdentityDocument(Buffer.from('x'), { apiKey: 'k', fetchImpl: fail(403, { status: 'PERMISSION_DENIED', message: 'denied' }) }), { status: 503, message: /not allowed to use the Gemini API/ });
+    await assert.rejects(readIdentityDocument(Buffer.from('x'), { apiKey: 'k', model: 'old-model', fetchImpl: fail(404, { status: 'NOT_FOUND', message: 'models/old-model is not found' }) }), { status: 503, message: /"old-model" was not found/ });
+  });
+  it('tries a busy answer once more and succeeds', async () => {
+    let calls = 0;
+    const fetchImpl = async () => {
+      calls += 1;
+      if (calls === 1) return { ok: false, status: 503, json: async () => ({ error: { status: 'UNAVAILABLE', message: 'The model is overloaded.' } }) };
+      return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: JSON.stringify({ readable: true, is_identity_document: true, names: ['ANA CRUZ'] }) }] } }] }) };
+    };
+    const result = await readIdentityDocument(Buffer.from('x'), { apiKey: 'k', retryDelayMs: 0, fetchImpl });
+    assert.equal(calls, 2);
+    assert.deepEqual(result.names, ['ANA CRUZ']);
+  });
+  it('never puts the message text from Gemini in the Admin message', () => {
+    const msg = geminiFailureMessage(400, { status: 'INVALID_ARGUMENT', message: 'secret-ish detail' }, 'm');
+    assert.ok(!msg.includes('secret-ish detail'));
   });
 });
