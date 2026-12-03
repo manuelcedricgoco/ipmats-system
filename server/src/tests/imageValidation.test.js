@@ -48,6 +48,19 @@ describe('360° image validation', () => {
     assert.equal(v.gpsSource, 'manual');
     assert.ok(v.validation.warnings.some((w) => /No GPS data/.test(w)));
   });
+  it("says when the phone's location was used instead of typed coordinates", async () => {
+    const noGps = await make({ latitude: null, longitude: null });
+    const device = await validateImage({ buffer: noGps, project, manualLatitude: 13.4, manualLongitude: 120.7, manualMethod: 'device', inspectionDate: '2026-11-10', rules: DEFAULT_RULES });
+    assert.equal(device.gpsSource, 'manual');
+    assert.equal(device.validation.location_method, 'device');
+    assert.ok(device.validation.warnings.some((w) => /phone location at upload time/.test(w)));
+    const typed = await validateImage({ buffer: noGps, project, manualLatitude: 13.4, manualLongitude: 120.7, inspectionDate: '2026-11-10', rules: DEFAULT_RULES });
+    assert.equal(typed.validation.location_method, 'typed');
+    // the photo's own GPS always wins; how other coordinates were found is then irrelevant
+    const exif = await validateImage({ buffer: await make(), project, manualLatitude: 13.5, manualLongitude: 120.8, manualMethod: 'device', inspectionDate: '2026-11-10', rules: DEFAULT_RULES });
+    assert.equal(exif.gpsSource, 'exif');
+    assert.equal(exif.validation.location_method, null);
+  });
   it('detects an identical file uploaded before', async () => {
     const v = await validateImage({ buffer: await make(), project, inspectionDate: '2026-11-10', existingWithHash: [{ project_id: 'other' }], rules: DEFAULT_RULES });
     assert.equal(v.validation.reused_elsewhere, true);

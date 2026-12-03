@@ -1,5 +1,5 @@
-import { AlertTriangle, CalendarClock, CloudOff, Columns2, Crosshair, MapPin, Star, Trash2, Upload } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { AlertTriangle, CalendarClock, CheckCircle2, CloudOff, Columns2, Crosshair, Loader2, MapPin, Star, Trash2, Upload } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { FlagBadge, Pill } from '../../../components/common/Badges.jsx';
 import Button from '../../../components/common/Button.jsx';
@@ -17,6 +17,7 @@ import { api } from '../../../lib/api.js';
 import { byLabel } from '../../../lib/permissions.js';
 import { date, dateTime, todayIso } from '../../../lib/format.js';
 import { isNetworkError, queueUpload } from '../../../lib/offlineUploads.js';
+import { checkPanoramaFile, shapeLabel } from '../../../lib/panoramaCheck.js';
 import { VERIFIED_LOCK_MESSAGE } from '../../../lib/progress.js';
 
 /** What the server found when it checked the photo's GPS and timestamp. */
@@ -28,7 +29,7 @@ function Checks({ img }) {
       <p className="inline-flex items-center gap-1">
         <MapPin className="h-3 w-3 shrink-0" aria-hidden />
         {img.latitude != null ? `${Number(img.latitude).toFixed(5)}, ${Number(img.longitude).toFixed(5)}` : 'No GPS'}
-        <span className="text-slate-400">({img.gps_source === 'exif' ? 'from photo' : img.gps_source === 'manual' ? 'entered' : 'none'})</span>
+        <span className="text-slate-400">({img.gps_source === 'exif' ? 'from photo' : img.gps_source === 'manual' ? (v.location_method === 'device' ? 'phone location' : 'entered') : 'none'})</span>
         {v.distance_m != null && <span className={far ? 'font-semibold text-amber-700' : ''}>· {v.distance_m} m from site</span>}
       </p>
       <p className="inline-flex items-center gap-1">
@@ -255,6 +256,10 @@ function UploadModal({ open, onClose, project, phases, canConfirmCompletion = fa
   const [result, setResult] = useState(null);
   const [queued, setQueued] = useState(false);
   const [locating, setLocating] = useState(false);
+  const [locError, setLocError] = useState(null);
+  // What the browser found in the chosen photo (lib/panoramaCheck.js): null, { checking: true } or the checklist.
+  const [check, setCheck] = useState(null);
+  const chosen = useRef(null); // the file being checked; a slower check of an earlier file is ignored
   const preview = useMemo(() => (file ? URL.createObjectURL(file) : null), [file]);
   useEffect(() => () => preview && URL.revokeObjectURL(preview), [preview]);
 
@@ -264,7 +269,10 @@ function UploadModal({ open, onClose, project, phases, canConfirmCompletion = fa
     setErr(null);
     setResult(null);
     setQueued(false);
-    setForm({ inspection_date: todayIso(), phase_id: defaultPhaseId(phases), latitude: '', longitude: '', caption: '', ...(canConfirmCompletion ? { is_final: false } : {}) });
+    setCheck(null);
+    setLocError(null);
+    chosen.current = null;
+    setForm({ inspection_date: todayIso(), phase_id: defaultPhaseId(phases), latitude: '', longitude: '', location_method: '', caption: '', ...(canConfirmCompletion ? { is_final: false } : {}) });
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps -- reset only when the form opens
   // phases that arrive after the form opened fill in the phase, without wiping the chosen photo or location
   useEffect(() => {
@@ -272,17 +280,49 @@ function UploadModal({ open, onClose, project, phases, canConfirmCompletion = fa
   }, [open, phases]);
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
-  const useMyLocation = () => {
-    if (!navigator.geolocation) return;
+  // Typing a coordinate makes the location "typed"; the phone's own location is "device" (shown as such to the auditor).
+  const setCoord = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value, location_method: 'typed' }));
+  /** The phone's location. `overwrite` false (the automatic call): coordinates already typed are kept. */
+  const locate = (overwrite = true) => {
+    if (!navigator.geolocation) {
+      setLocError('This browser cannot share its location. Type the coordinates below.');
+      return;
+    }
     setLocating(true);
+    setLocError(null);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        setForm((f) => ({ ...f, latitude: pos.coords.latitude.toFixed(6), longitude: pos.coords.longitude.toFixed(6) }));
+        setForm((f) =>
+          !overwrite && (f.latitude || f.longitude)
+            ? f
+            : { ...f, latitude: pos.coords.latitude.toFixed(6), longitude: pos.coords.longitude.toFixed(6), location_method: 'device' },
+        );
         setLocating(false);
       },
-      () => setLocating(false),
-      { enableHighAccuracy: true, timeout: 10000 },
+      (e2) => {
+        setLocating(false);
+        setLocError(
+          e2?.code === 1
+            ? 'Location permission was denied. Allow location for this site in the browser, or type the coordinates below.'
+            : 'Could not get this phone\'s location. Type the coordinates below.',
+        );
+      },
+      { enableHighAccuracy: true, timeout: 15000 },
     );
+  };
+
+  /** A photo was chosen: check it at once, and use the phone's location when the photo has no GPS. */
+  const pickFile = (f) => {
+    setFile(f);
+    setErr(null);
+    chosen.current = f;
+    if (!f) return setCheck(null);
+    setCheck({ checking: true });
+    checkPanoramaFile(f).then((r) => {
+      if (chosen.current !== f) return;
+      setCheck(r);
+      if (!r.gps.ok) locate(false);
+    });
   };
 
   const submit = async (e) => {
@@ -290,10 +330,12 @@ function UploadModal({ open, onClose, project, phases, canConfirmCompletion = fa
     if (!file) return setErr({ message: 'Choose a 360° photo to upload.' });
     setSaving(true);
     setErr(null);
+    // how the location was found only matters when there is one
+    const fields = form.latitude && form.longitude ? form : { ...form, location_method: '' };
     // No signal: keep the photo on this device and send it later.
     const saveOffline = async (idempotencyKey) => {
       try {
-        await queueUpload({ projectId: project.id, projectCode: project.project_code, fields: form, file, ownerId: profile?.id, idempotencyKey });
+        await queueUpload({ projectId: project.id, projectCode: project.project_code, fields, file, ownerId: profile?.id, idempotencyKey });
         setQueued(true);
       } catch (e3) {
         setErr({ message: `No connection, and this browser cannot keep the photo offline (${e3.message}).` });
@@ -306,7 +348,7 @@ function UploadModal({ open, onClose, project, phases, canConfirmCompletion = fa
     }
     const fd = new FormData();
     fd.append('file', file);
-    Object.entries(form).forEach(([k, v]) => v !== '' && v !== undefined && fd.append(k, String(v)));
+    Object.entries(fields).forEach(([k, v]) => v !== '' && v !== undefined && fd.append(k, String(v)));
     try {
       const res = await api.post(`/projects/${project.id}/images`, fd);
       setResult(res.data);
@@ -377,12 +419,13 @@ function UploadModal({ open, onClose, project, phases, canConfirmCompletion = fa
                 {...a}
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
-                onChange={(e) => setFile(e.target.files?.[0] || null)}
+                onChange={(e) => pickFile(e.target.files?.[0] || null)}
                 className="block w-full text-sm text-slate-700 file:mr-3 file:rounded-md file:border-0 file:bg-brand-50 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-brand-800 hover:file:bg-brand-100"
               />
             )}
           </Field>
           {preview && <img src={preview} alt="Selected photo preview" className="aspect-[2/1] w-full rounded-md object-cover" />}
+          {check && <PhotoChecklist check={check} form={form} locating={locating} locError={locError} />}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Inspection date" required>{(a) => <Input {...a} type="date" value={form.inspection_date || ''} max={todayIso()} onChange={set('inspection_date')} required />}</Field>
             <Field label="Construction phase">
@@ -393,10 +436,10 @@ function UploadModal({ open, onClose, project, phases, canConfirmCompletion = fa
                 </Select>
               )}
             </Field>
-            <Field label="Latitude" hint="Only used when the photo has no GPS">{(a) => <Input {...a} type="number" step="0.000001" value={form.latitude || ''} onChange={set('latitude')} placeholder={String(project.latitude)} />}</Field>
-            <Field label="Longitude">{(a) => <Input {...a} type="number" step="0.000001" value={form.longitude || ''} onChange={set('longitude')} placeholder={String(project.longitude)} />}</Field>
+            <Field label="Latitude" hint="Only used when the photo has no GPS">{(a) => <Input {...a} type="number" step="0.000001" value={form.latitude || ''} onChange={setCoord('latitude')} placeholder={String(project.latitude)} />}</Field>
+            <Field label="Longitude">{(a) => <Input {...a} type="number" step="0.000001" value={form.longitude || ''} onChange={setCoord('longitude')} placeholder={String(project.longitude)} />}</Field>
           </div>
-          <Button variant="ghost" size="sm" icon={Crosshair} onClick={useMyLocation} loading={locating}>Use my current location</Button>
+          <Button variant="ghost" size="sm" icon={Crosshair} onClick={() => locate(true)} loading={locating}>Use my current location</Button>
           <Field label="Caption">{(a) => <Input {...a} value={form.caption || ''} onChange={set('caption')} maxLength={300} placeholder="e.g. Station 0+250, facing north" />}</Field>
           {canConfirmCompletion && (
             <Checkbox
@@ -409,5 +452,74 @@ function UploadModal({ open, onClose, project, phases, canConfirmCompletion = fa
         </form>
       )}
     </Modal>
+  );
+}
+
+/** One line of the photo checklist: a green tick or an amber warning, with an optional tip under it. */
+function CheckRow({ ok, title, children }) {
+  const Icon = ok ? CheckCircle2 : AlertTriangle;
+  return (
+    <li className="flex items-start gap-2">
+      <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${ok ? 'text-emerald-600' : 'text-amber-600'}`} aria-hidden />
+      <div className="min-w-0">
+        <p className={`font-medium ${ok ? 'text-slate-900' : 'text-amber-900'}`}>{title}</p>
+        {children && <div className="mt-0.5 text-xs text-slate-600">{children}</div>}
+      </div>
+    </li>
+  );
+}
+
+/**
+ * What the browser found in the chosen photo, before it is uploaded: the same three things the server checks.
+ * Nothing here blocks the upload; it tells the uploader on site what to fix while they still can.
+ */
+function PhotoChecklist({ check, form, locating, locError }) {
+  if (check.checking) {
+    return (
+      <p className="flex items-center gap-2 rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-600">
+        <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Checking the photo…
+      </p>
+    );
+  }
+  const { shape, gps, date } = check;
+  const coords = form.latitude && form.longitude ? `${form.latitude}, ${form.longitude}` : null;
+  return (
+    <section aria-label="Photo check" className="space-y-3 rounded-md border border-slate-200 p-3 text-sm">
+      <p className="font-semibold text-slate-900">Photo check</p>
+      <ul className="space-y-2.5">
+        <CheckRow
+          ok={shape.ok}
+          title={shape.ok ? `360° panorama shape (2:1), ${shape.width} × ${shape.height}` : shape.width ? `Not a 360° panorama: ${shape.width} × ${shape.height} (${shapeLabel(shape.ratio)} shape)` : 'The photo\'s size could not be read'}
+        >
+          {!shape.ok && 'In the 360° camera app, save or export the full 360° photo (equirectangular, 2:1), not a screenshot or a flat view. Otherwise the 360° viewer looks distorted.'}
+        </CheckRow>
+        <CheckRow ok={gps.ok} title={gps.ok ? `GPS saved in the photo: ${gps.latitude.toFixed(5)}, ${gps.longitude.toFixed(5)}` : 'No GPS saved in the photo'}>
+          {!gps.ok && (
+            <>
+              {locating ? (
+                <span className="inline-flex items-center gap-1"><Loader2 className="h-3 w-3 animate-spin" aria-hidden /> Getting this phone&apos;s location…</span>
+              ) : coords && form.location_method === 'device' ? (
+                <span>This phone&apos;s location will be used: <span className="font-mono">{coords}</span>. Upload while you are at the site.</span>
+              ) : coords ? (
+                <span>The coordinates you typed will be used: <span className="font-mono">{coords}</span>.</span>
+              ) : (
+                <span className="text-amber-800">{locError || 'Type the site\'s coordinates below, or press “Use my current location” at the site.'}</span>
+              )}
+              <span className="mt-0.5 block">Next time: turn on Location on the phone and allow the 360° camera app to use it.</span>
+            </>
+          )}
+        </CheckRow>
+        <CheckRow ok={date.ok} title={date.ok ? `Capture date saved in the photo: ${dateTime(date.capturedAt)}` : 'No capture date saved in the photo'}>
+          {!date.ok && 'The inspection date below will be used instead.'}
+        </CheckRow>
+      </ul>
+      {check.strippedLikely && (
+        <Alert tone="warning" title="Was this photo sent through Messenger or Facebook?">
+          Chat apps shrink photos and erase their GPS and date. Upload the original file from the phone&apos;s gallery, or open this system on the phone
+          and upload from there.
+        </Alert>
+      )}
+      {check.allOk && <p className="text-xs font-medium text-emerald-700">Everything the system checks is in this photo.</p>}
+    </section>
   );
 }

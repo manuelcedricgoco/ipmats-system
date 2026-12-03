@@ -49,12 +49,13 @@ export async function readImageMetadata(buffer) {
  * @param {object} p.project               { latitude, longitude }
  * @param {number|null} p.manualLatitude    coordinates entered by the uploader
  * @param {number|null} p.manualLongitude
+ * @param {'device'|'typed'|null} p.manualMethod  how they were found: the phone's location at upload time, or typed in
  * @param {string|null} p.capturedAt
  * @param {object[]} p.existingWithHash     site_images rows that already have this hash
  * @param {string[]} p.nearDuplicateIn      ids of projects holding a near-identical photo
  * @param {object} p.rules                  flag rules (gps_tolerance_m, gps_red_m)
  */
-export async function validateImage({ buffer, project, manualLatitude, manualLongitude, capturedAt, inspectionDate, existingWithHash = [], nearDuplicateIn = [], rules }) {
+export async function validateImage({ buffer, project, manualLatitude, manualLongitude, manualMethod = null, capturedAt, inspectionDate, existingWithHash = [], nearDuplicateIn = [], rules }) {
   const meta = await readImageMetadata(buffer);
   const fileHash = sha256(buffer);
   const warnings = [];
@@ -62,12 +63,20 @@ export async function validateImage({ buffer, project, manualLatitude, manualLon
   let latitude = meta.exifLatitude;
   let longitude = meta.exifLongitude;
   let gpsSource = 'exif';
+  // Where a location that is not from the photo came from. Stored in `validation` only: gps_source stays 'manual'
+  // (the database allows exif / manual / none), and either way it is not the camera's own GPS.
+  let locationMethod = null;
   if (latitude == null || longitude == null) {
     if (manualLatitude != null && manualLongitude != null) {
       latitude = manualLatitude;
       longitude = manualLongitude;
       gpsSource = 'manual';
-      warnings.push('No GPS data in the image; coordinates entered by the uploader were used.');
+      locationMethod = manualMethod === 'device' ? 'device' : 'typed';
+      warnings.push(
+        locationMethod === 'device'
+          ? "No GPS data in the image; the uploader's phone location at upload time was used."
+          : 'No GPS data in the image; coordinates entered by the uploader were used.',
+      );
     } else {
       latitude = null;
       longitude = null;
@@ -132,6 +141,7 @@ export async function validateImage({ buffer, project, manualLatitude, manualLon
       aspect_ratio_ok: aspectRatioOk,
       projection_type: meta.projectionType,
       exif_gps: meta.exifLatitude != null,
+      location_method: locationMethod,
       warnings,
     },
   };
