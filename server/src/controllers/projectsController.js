@@ -52,7 +52,7 @@ export async function listProjects(req, res) {
   const sort = sortable.includes(req.query.sort) ? req.query.sort : 'updated_at';
   const ascending = req.query.order === 'asc';
   let q = req.db.from('v_project_summary').select(LIST_COLUMNS, { count: 'exact' });
-  q = applyProjectFilters(q, req.query).order(sort, { ascending }).range(from, to);
+  q = applyProjectFilters(q, req.query).order(sort, { ascending, nullsFirst: false }).range(from, to);
   const { data, count, error } = await q;
   unwrap({ data, error });
   res.json({ data, page, pageSize, total: count ?? 0 });

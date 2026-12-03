@@ -20,7 +20,9 @@ export async function getReference(req, res) {
     req.db.from('agencies').select('id, code, name, office_type, address, is_active').order('name').then(unwrap),
     withContractors ? req.db.from('contractors').select('id, name, is_active').order('name').then(unwrap) : [],
   ]);
-  res.set('Cache-Control', 'private, max-age=60');
+  // no-cache: the browser must re-check every time (cheap 304 via ETag). A max-age kept showing an office
+  // for up to a minute after it was added, edited or deleted, because the page's reload hit the browser cache.
+  res.set('Cache-Control', 'private, no-cache');
   res.json({ data: { municipalities, barangays, agencies, contractors } });
 }
 
