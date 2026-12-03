@@ -100,6 +100,15 @@ describe('checkFinancialRecord', () => {
     const r = checkFinancialRecord({ project: { ...project, contract_amount: null }, records: [], record: { record_type: 'disbursement', amount: 1, record_date: '2026-11-01' }, now: NOW });
     assert.match(messages(r), /contract must be awarded/);
   });
+  // PATCH /projects/:id/finance/:recordId passes the OTHER records, so an edit is checked against the same ceilings
+  it('an edited record is checked against the other records only', () => {
+    const edited = { id: 'r1', record_type: 'disbursement', amount: 900000, reference_no: 'DV-001', phase_id: PHASE };
+    const others = [edited, { id: 'r2', record_type: 'disbursement', amount: 50000, reference_no: 'DV-002' }].filter((r) => r.id !== 'r1');
+    const check = (amount) => checkFinancialRecord({ project, records: others, record: { ...edited, amount, record_date: '2026-11-01' }, now: NOW });
+    // raising it to the full remaining room is fine; its own old amount is not counted twice
+    assert.deepEqual(check(950000), []);
+    assert.match(messages(check(950001)), /above the contract amount/);
+  });
 });
 
 describe('checkContractAmountChange', () => {
