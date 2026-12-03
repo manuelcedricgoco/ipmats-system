@@ -50,13 +50,26 @@ export function MunicipalityFlagBar({ rows = [] }) {
   );
 }
 
-/** Planned vs actual completion of the projects furthest behind. */
+const FLAG_COLORS = { green: PALETTE.green, yellow: PALETTE.yellow, red: PALETTE.red };
+
+/** Legend: one Planned swatch, then one Actual swatch per flag colour (the Actual bars are coloured by flag). */
+function plannedVsActualLegend(chart) {
+  const item = (text, color, datasetIndex) => ({ text, fillStyle: color, strokeStyle: color, lineWidth: 0, datasetIndex, hidden: !chart.isDatasetVisible(datasetIndex) });
+  return [
+    item('Planned %', PALETTE.brandLight, 0),
+    item('Actual % – Green', PALETTE.green, 1),
+    item('Actual % – Yellow', PALETTE.yellow, 1),
+    item('Actual % – Red', PALETTE.red, 1),
+  ];
+}
+
+/** Planned vs actual completion of the projects furthest behind (Actual bar colour = the project's current flag). */
 export function PlannedVsActual({ rows = [] }) {
   const data = {
     labels: rows.map((r) => r.project_code),
     datasets: [
       { label: 'Planned %', data: rows.map((r) => r.planned), backgroundColor: PALETTE.brandLight, borderRadius: 3 },
-      { label: 'Actual %', data: rows.map((r) => r.actual), backgroundColor: rows.map((r) => (r.current_flag === 'red' ? PALETTE.red : r.current_flag === 'yellow' ? PALETTE.yellow : PALETTE.brand)), borderRadius: 3 },
+      { label: 'Actual %', data: rows.map((r) => r.actual), backgroundColor: rows.map((r) => FLAG_COLORS[r.current_flag] || PALETTE.slate), borderRadius: 3 },
     ],
   };
   return (
@@ -65,7 +78,7 @@ export function PlannedVsActual({ rows = [] }) {
         data={data}
         role="img"
         aria-label="Planned versus actual completion of the projects furthest behind"
-        options={{ maintainAspectRatio: false, plugins: { legend: { position: 'bottom' }, tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${Math.round(c.parsed.y)}%` } } }, scales: { x: { grid: { display: false } }, y: { min: 0, max: 100, ticks: { callback: (v) => `${v}%` }, grid } } }}
+        options={{ maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { generateLabels: plannedVsActualLegend } }, tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${Math.round(c.parsed.y)}%`, afterLabel: (c) => (c.datasetIndex === 1 && rows[c.dataIndex]?.current_flag ? `Flag: ${rows[c.dataIndex].current_flag}` : '') } } }, scales: { x: { grid: { display: false } }, y: { min: 0, max: 100, ticks: { callback: (v) => `${v}%` }, grid } } }}
       />
     </div>
   );

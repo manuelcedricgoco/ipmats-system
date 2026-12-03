@@ -70,15 +70,15 @@ export default function ProjectsPage() {
                 className="pl-9"
               />
             </div>
-            <Select aria-label="Sort" value={sort} onChange={(e) => setQuery({ ...filters, search, sort: e.target.value })} className="sm:w-52">
-              <option value="updated_at">Recently updated</option>
-              <option value="project_code">Project ID</option>
+            <Select aria-label="Sort" value={sort} onChange={(e) => setQuery({ ...filters, search, sort: e.target.value })} className="sm:w-72">
+              <option value="updated_at">Recently updated (newest first)</option>
+              <option value="project_code">Project ID (A–Z)</option>
               <option value="name">Name (A–Z)</option>
-              <option value="approved_budget">Approved budget</option>
-              <option value="contract_amount">Contract amount</option>
-              <option value="duration_days">Duration</option>
-              <option value="target_completion_date">Target completion</option>
-              <option value="overall_progress">Completion %</option>
+              <option value="approved_budget">Approved budget (highest first)</option>
+              <option value="contract_amount">Contract amount (highest first)</option>
+              <option value="duration_days">Duration (longest first)</option>
+              <option value="target_completion_date">Target completion (latest first)</option>
+              <option value="overall_progress">Completion % (highest first)</option>
             </Select>
           </div>
           <button
