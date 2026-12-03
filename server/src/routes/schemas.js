@@ -341,6 +341,8 @@ export const imageUpload = z.object({
   phase_id: opt(z.string().uuid()),
   latitude: opt(z.coerce.number().min(-90).max(90)),
   longitude: opt(z.coerce.number().min(-180).max(180)),
+  // how latitude / longitude were found when the photo has no GPS: the phone's location ("device") or typed in
+  location_method: opt(z.enum(['device', 'typed'])),
   captured_at: opt(z.string().datetime({ offset: true }).or(isoDate)),
   is_final: z.preprocess(empty, bool.default(false)),
   caption: opt(text(300)),

@@ -250,7 +250,7 @@ export function evaluateProject({
       'documentation',
       'yellow',
       'GPS_MANUAL',
-      `${photos(manualGps, 'has', 'have')} a location typed in by hand instead of the location saved by the camera.`,
+      `${photos(manualGps, 'has', 'have')} a location entered at upload (typed in or the phone's location) instead of the location saved by the camera.`,
     );
   }
   if (noGpsCount) {
