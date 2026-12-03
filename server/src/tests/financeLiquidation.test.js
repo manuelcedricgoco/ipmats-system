@@ -655,3 +655,30 @@ describe('receipt files are removed with their record', () => {
     assert.equal(batches.length, 3);
   });
 });
+
+describe('paid ahead of work uses the flag rules', () => {
+  it('paidAheadLevel: Yellow above financial_variance_yellow, Red above financial_variance_red', async () => {
+    const { paidAheadLevel, DEFAULT_RULES } = await import('../services/flagDetection.js');
+    assert.equal(paidAheadLevel(10, DEFAULT_RULES), null);
+    assert.equal(paidAheadLevel(10.5, DEFAULT_RULES), 'yellow');
+    assert.equal(paidAheadLevel(25, DEFAULT_RULES), 'yellow');
+    assert.equal(paidAheadLevel(25.01, DEFAULT_RULES), 'red');
+    assert.equal(paidAheadLevel(-30, DEFAULT_RULES), null);
+    assert.equal(paidAheadLevel(15, { financial_variance_yellow: 20, financial_variance_red: 40 }), null);
+    assert.equal(paidAheadLevel(NaN, DEFAULT_RULES), null);
+  });
+  it('the overview marks each project and returns the thresholds', async () => {
+    const tables = {
+      v_project_summary: [
+        { id: 'a', project_code: 'A', revised_contract_amount: 100, total_disbursed: 77, total_expenses: 0, overall_progress: 52 },
+        { id: 'b', project_code: 'B', revised_contract_amount: 100, total_disbursed: 80, total_expenses: 0, overall_progress: 0 },
+        { id: 'c', project_code: 'C', revised_contract_amount: 100, total_disbursed: 50, total_expenses: 0, overall_progress: 45 },
+      ],
+      system_settings: [{ key: 'flag_rules', value: { financial_variance_yellow: 10, financial_variance_red: 25 } }],
+    };
+    const res = fakeRes();
+    await finance.financeOverview({ db: pagedDb(tables), query: {} }, res);
+    assert.deepEqual(res.body.data.map((r) => [r.project_code, r.paid_ahead]), [['A', 'yellow'], ['B', 'red'], ['C', null]]);
+    assert.deepEqual(res.body.paid_ahead_rules, { yellow: 10, red: 25 });
+  });
+});
