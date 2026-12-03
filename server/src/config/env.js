@@ -36,6 +36,10 @@ export const env = Object.freeze({
   // Google Gemini (server only): reads applicant ID images on the Admin's request. Never sent to the browser.
   geminiApiKey: process.env.GEMINI_API_KEY || '',
   geminiModel: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
+  // Optional US relay for the Gemini call (client/api/gemini-proxy.js on Vercel): Google refuses Gemini
+  // requests from this server's location. Both set: the check goes through it; blank: straight to Google.
+  geminiProxyUrl: process.env.GEMINI_PROXY_URL || '',
+  geminiProxySecret: process.env.GEMINI_PROXY_SECRET || '',
 });
 
 export function assertEnv() {

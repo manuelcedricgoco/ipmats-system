@@ -10,6 +10,7 @@
  * never a status sent by the browser.
  */
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import sharp from 'sharp';
 import { env } from '../config/env.js';
 import { adminClient } from '../config/supabase.js';
 import { HttpError } from '../utils/httpError.js';
@@ -94,6 +95,9 @@ async function geminiError(response) {
  */
 export function geminiFailureMessage(httpStatus, { status = '', message = '' } = {}, model = env.geminiModel) {
   const manual = 'Review the ID image yourself and approve with an override reason.';
+  if (/^Gemini proxy:/.test(message)) {
+    return `The Gemini relay on Vercel refused the request (${message.replace(/^Gemini proxy:\s*/, '').replace(/\.$/, '')}). Check GEMINI_PROXY_URL and GEMINI_PROXY_SECRET on the API server (Render) and GEMINI_PROXY_SECRET on Vercel. ${manual}`;
+  }
   if (httpStatus === 429) return `The free Gemini quota is used up for now. Try again later. ${manual}`;
   if (/api key not valid|api_key_invalid|api key expired/i.test(message)) {
     return `The Gemini API key on the server is not valid or has expired. Make a new key in Google AI Studio and put it in GEMINI_API_KEY on the API server (Render). ${manual}`;
@@ -104,7 +108,10 @@ export function geminiFailureMessage(httpStatus, { status = '', message = '' } =
   if (httpStatus === 404 || status === 'NOT_FOUND') {
     return `The Gemini model "${model}" was not found. Set GEMINI_MODEL on the API server to a current model. ${manual}`;
   }
-  if (status === 'FAILED_PRECONDITION' || /location is not supported|billing/i.test(message)) {
+  if (/location is not supported/i.test(message)) {
+    return `Google does not accept Gemini requests from the API server's location. Send the check through the US relay: set GEMINI_PROXY_URL and GEMINI_PROXY_SECRET on the API server (Render) and GEMINI_PROXY_SECRET on Vercel (see the README). ${manual}`;
+  }
+  if (status === 'FAILED_PRECONDITION' || /billing|free tier/i.test(message)) {
     return `The Gemini key's Google project has no free tier (its region is not covered, or billing is off). Turn on billing for that project in Google AI Studio, or put a key from a project that has the free tier in GEMINI_API_KEY on the API server (Render). ${manual}`;
   }
   if (httpStatus >= 500) return `Google's Gemini service is busy or down right now (error ${httpStatus}). Try again in a few minutes. ${manual}`;
@@ -113,19 +120,53 @@ export function geminiFailureMessage(httpStatus, { status = '', message = '' } =
 
 const RETRY_STATUSES = new Set([500, 502, 503, 504]);
 
-/** Send one image to Gemini and return its structured reading. Busy answers (5xx) are tried once more. */
-export async function readIdentityDocument(image, { mimeType = 'image/webp', apiKey = env.geminiApiKey, model = env.geminiModel, fetchImpl = fetch, retryDelayMs = 2000 } = {}) {
+/** Longest side of the image sent to Gemini. Plenty to read a name (Gemini scales images down itself), and small enough for the relay (Vercel takes at most 4.5 MB). */
+export const GEMINI_IMAGE_SIDE = 1600;
+
+/** A smaller WebP copy for Gemini; the original when it is already small or cannot be read as an image. */
+export async function shrinkForGemini(image, mimeType) {
+  try {
+    const out = await sharp(image, { limitInputPixels: 40_000_000 })
+      .rotate()
+      .resize({ width: GEMINI_IMAGE_SIDE, height: GEMINI_IMAGE_SIDE, fit: 'inside', withoutEnlargement: true })
+      .webp({ quality: 85 })
+      .toBuffer();
+    return out.length < image.length ? { image: out, mimeType: 'image/webp' } : { image, mimeType };
+  } catch {
+    return { image, mimeType };
+  }
+}
+
+/**
+ * Send one image to Gemini and return its structured reading. Busy answers (5xx) are tried once more.
+ * With `proxyUrl` (GEMINI_PROXY_URL) the request goes through the US relay on Vercel, which forwards
+ * it to Google as it is and returns Google's answer as it is.
+ */
+export async function readIdentityDocument(
+  image,
+  { mimeType = 'image/webp', apiKey = env.geminiApiKey, model = env.geminiModel, proxyUrl = env.geminiProxyUrl, proxySecret = env.geminiProxySecret, fetchImpl = fetch, retryDelayMs = 2000 } = {},
+) {
   if (!apiKey) throw unavailable('The Gemini ID check is not set up on the server (GEMINI_API_KEY). Review the ID image manually.');
+  if (proxyUrl && !proxySecret) throw unavailable('GEMINI_PROXY_URL is set on the API server but GEMINI_PROXY_SECRET is not. Review the ID image manually.');
+  const small = await shrinkForGemini(Buffer.from(image), mimeType);
+  const request = {
+    contents: [{ role: 'user', parts: [{ inline_data: { mime_type: small.mimeType, data: small.image.toString('base64') } }, { text: PROMPT }] }],
+    generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema: RESPONSE_SCHEMA },
+  };
   const send = () =>
-    fetchImpl(`${GEMINI_URL}/${encodeURIComponent(model)}:generateContent`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
-      signal: AbortSignal.timeout(45_000),
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ inline_data: { mime_type: mimeType, data: Buffer.from(image).toString('base64') } }, { text: PROMPT }] }],
-        generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema: RESPONSE_SCHEMA },
-      }),
-    });
+    proxyUrl
+      ? fetchImpl(proxyUrl, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey, 'x-proxy-secret': proxySecret },
+          signal: AbortSignal.timeout(55_000),
+          body: JSON.stringify({ model, request }),
+        })
+      : fetchImpl(`${GEMINI_URL}/${encodeURIComponent(model)}:generateContent`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
+          signal: AbortSignal.timeout(45_000),
+          body: JSON.stringify(request),
+        });
   let response;
   try {
     response = await send();

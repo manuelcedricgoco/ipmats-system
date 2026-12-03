@@ -8,8 +8,10 @@ import request from 'supertest';
 import { checkApproval } from '../controllers/usersController.js';
 import { requireRole, ROLES } from '../middleware/role.js';
 import {
+  GEMINI_IMAGE_SIDE,
   geminiFailureMessage,
   readIdentityDocument,
+  shrinkForGemini,
   screenIdentityDocument,
   signScreening,
   summarizeIdentityReading,
@@ -217,6 +219,42 @@ describe('Gemini failures say what went wrong', () => {
     const result = await readIdentityDocument(Buffer.from('x'), { apiKey: 'k', retryDelayMs: 0, fetchImpl });
     assert.equal(calls, 2);
     assert.deepEqual(result.names, ['ANA CRUZ']);
+  });
+  it('a refused server location points to the US relay, not to billing', async () => {
+    await assert.rejects(
+      readIdentityDocument(Buffer.from('x'), { apiKey: 'k', proxyUrl: '', fetchImpl: fail(400, { status: 'FAILED_PRECONDITION', message: 'User location is not supported for the API use.' }) }),
+      { status: 503, message: /does not accept Gemini requests from the API server's location.*GEMINI_PROXY_URL/s },
+    );
+  });
+  it('goes through the relay when GEMINI_PROXY_URL is set, and names the relay when it refuses', async () => {
+    const calls = [];
+    const fetchImpl = async (url, init) => {
+      calls.push({ url, init });
+      return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: JSON.stringify({ readable: true, is_identity_document: true, names: ['ANA CRUZ'] }) }] } }] }) };
+    };
+    const r = await readIdentityDocument(Buffer.from('x'), { apiKey: 'k', model: 'gemini-3.5-flash-lite', proxyUrl: 'https://relay.example/api/gemini-proxy', proxySecret: 'sec', fetchImpl });
+    assert.deepEqual(r.names, ['ANA CRUZ']);
+    assert.equal(calls[0].url, 'https://relay.example/api/gemini-proxy');
+    assert.equal(calls[0].init.headers['x-proxy-secret'], 'sec');
+    assert.equal(calls[0].init.headers['x-goog-api-key'], 'k');
+    const sent = JSON.parse(calls[0].init.body);
+    assert.equal(sent.model, 'gemini-3.5-flash-lite');
+    assert.ok(sent.request.contents[0].parts[0].inline_data.data);
+    await assert.rejects(
+      readIdentityDocument(Buffer.from('x'), { apiKey: 'k', proxyUrl: 'https://relay.example/api/gemini-proxy', proxySecret: 'bad', fetchImpl: fail(401, { status: 'UNAUTHENTICATED', message: 'Gemini proxy: wrong or missing proxy secret.' }) }),
+      { status: 503, message: /relay on Vercel refused the request \(wrong or missing proxy secret\)\./ },
+    );
+    await assert.rejects(readIdentityDocument(Buffer.from('x'), { apiKey: 'k', proxyUrl: 'https://relay.example', proxySecret: '' }), { status: 503, message: /GEMINI_PROXY_SECRET is not/ });
+  });
+  it('sends a smaller copy of a large ID photo to Gemini', async () => {
+    const sharp = (await import('sharp')).default;
+    const big = await sharp({ create: { width: 4000, height: 3000, channels: 3, background: '#c0d0e0' } }).png().toBuffer();
+    const small = await shrinkForGemini(big, 'image/png');
+    const meta = await sharp(small.image).metadata();
+    assert.equal(small.mimeType, 'image/webp');
+    assert.ok(Math.max(meta.width, meta.height) <= GEMINI_IMAGE_SIDE);
+    const notAnImage = Buffer.from('x');
+    assert.equal((await shrinkForGemini(notAnImage, 'image/webp')).image, notAnImage);
   });
   it('a project with no free tier says how to fix it', async () => {
     await assert.rejects(
