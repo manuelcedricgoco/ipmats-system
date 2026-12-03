@@ -18,14 +18,13 @@ export default function AssignedFindings() {
   const toast = useToast();
   const { data, reload } = useApi('/findings/assigned', undefined, { select: (r) => r.data });
   const [acting, setActing] = useState(null);
-  const open = (data || []).filter((f) => f.action_status !== 'closed');
   if (!data) return null;
 
   return (
     <Card className="mt-6 overflow-hidden">
       <CardHeader
         title="Findings assigned to you"
-        description={open.length ? `${open.length} corrective action(s) to work on. The auditor closes a finding after checking it.` : 'No open findings are assigned to you.'}
+        description={data.length ? `${data.length} corrective action(s) to work on. Once you mark one Resolved, it leaves this list until the auditor checks it.` : 'No open findings are assigned to you.'}
       />
       {data.length === 0 ? (
         <p className="flex items-center gap-2 px-5 py-6 text-sm text-slate-500"><ClipboardList className="h-4 w-4" /> When an auditor assigns a finding to you, it appears here.</p>
@@ -43,7 +42,7 @@ export default function AssignedFindings() {
                 </p>
                 {f.corrective_action && <p className="mt-1 text-xs text-slate-600"><strong>Your update:</strong> {f.corrective_action}</p>}
               </div>
-              {f.action_status !== 'closed' && <Button size="sm" variant="secondary" icon={UserCheck} onClick={() => setActing(f)}>Update action</Button>}
+              <Button size="sm" variant="secondary" icon={UserCheck} onClick={() => setActing(f)}>Update action</Button>
             </li>
           ))}
         </ul>

@@ -189,7 +189,7 @@ export default function FlagsTab() {
                       </button>
                     )}
                     {canAudit && <button type="button" onClick={() => setEditing(f)} className="text-xs font-semibold text-brand-700 hover:underline">Edit</button>}
-                    {f.assigned_to === profile?.id && f.action_status !== 'closed' && (
+                    {f.assigned_to === profile?.id && (f.action_status === 'open' || f.action_status === 'in_progress') && (
                       <Button size="sm" variant="secondary" icon={UserCheck} onClick={() => setActing(f)}>Update action</Button>
                     )}
                   </div>
