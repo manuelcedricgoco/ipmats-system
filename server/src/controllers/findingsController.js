@@ -54,10 +54,20 @@ export async function listFindings(req, res) {
   res.json({ data: await present(rows) });
 }
 
-/** Findings assigned to the signed-in person (DPWH personnel), open ones first. */
+/**
+ * Findings assigned to the signed-in person (DPWH personnel) that still need work.
+ * Once the action is Resolved (waiting for the auditor) or Closed, it leaves this list.
+ */
 export async function assignedFindings(req, res) {
-  const rows = unwrap(await req.db.from('audit_findings').select(SELECT).eq('assigned_to', req.user.id).order('created_at', { ascending: false }));
-  const order = { open: 0, in_progress: 1, resolved: 2, closed: 3 };
+  const rows = unwrap(
+    await req.db
+      .from('audit_findings')
+      .select(SELECT)
+      .eq('assigned_to', req.user.id)
+      .in('action_status', ['open', 'in_progress'])
+      .order('created_at', { ascending: false }),
+  );
+  const order = { open: 0, in_progress: 1 };
   rows.sort((a, b) => order[a.action_status] - order[b.action_status]);
   res.json({ data: await present(rows) });
 }
@@ -146,6 +156,8 @@ export async function updateFindingAction(req, res) {
   const isReviewer = ['auditor', 'admin'].includes(req.user.role);
   if (!isReviewer && f.assigned_to !== req.user.id) throw forbidden('Only the person assigned to this finding can update its corrective action.');
   if (f.action_status === 'closed') throw badRequest('This finding is closed by the auditor and can no longer be changed.');
+  // Once reported as Resolved, the personnel is locked out until the auditor checks it (auditor / admin may still edit).
+  if (!isReviewer && f.action_status === 'resolved') throw badRequest('You already reported this as Resolved. The auditor will check it next.');
   const patch = { action_updated_by: req.user.id, action_updated_at: new Date().toISOString() };
   if (req.body.corrective_action !== undefined) patch.corrective_action = req.body.corrective_action;
   if (req.body.action_status !== undefined) patch.action_status = req.body.action_status;
