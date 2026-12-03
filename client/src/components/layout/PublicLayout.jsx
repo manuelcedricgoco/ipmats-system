@@ -2,7 +2,6 @@ import { Clock3, FolderKanban, Home, Info, LogIn, Map, SearchCheck, BookOpen, XC
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.jsx';
 import Logo from './Logo.jsx';
-import PortalLogos from './PortalLogos.jsx';
 import UserMenu from './UserMenu.jsx';
 import WorkspaceShell from './WorkspaceShell.jsx';
 import { Suspense } from 'react';
@@ -79,7 +78,6 @@ export default function PublicLayout() {
     <WorkspaceShell
       homeTo="/"
       tag="Public"
-      logoSet="public"
       sections={SECTIONS}
       topNavigation={DESKTOP_LINKS}
       headerExtra={!isAuthenticated && (
@@ -91,7 +89,7 @@ export default function PublicLayout() {
       pageFooter={
         <div className="grid gap-7 sm:grid-cols-[1.2fr_1fr_1.3fr]">
           <div>
-            <PortalLogos set="public" size="sm" className="mb-3 text-white" />
+            <img src="/infrawatch-logo.png" alt="InfraWatch PH" width="40" height="40" className="mb-3 h-10 w-10 rounded-full bg-white object-contain p-0.5 shadow-sm ring-2 ring-white/70" />
             <h2 className="text-base font-bold text-white">InfraWatch PH</h2>
             <p className="mt-2 text-sm leading-relaxed text-brand-200">Public Infrastructure Project Monitoring and Transparency System for Occidental Mindoro, MIMAROPA.</p>
           </div>
