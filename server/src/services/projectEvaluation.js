@@ -18,6 +18,7 @@ import { readAllPages } from '../utils/pagination.js';
 import { evaluateProject, maxFlag } from './flagDetection.js';
 import { findNearDuplicates, isEarlier } from './perceptualHash.js';
 import { getFlagRules } from './settings.js';
+import { openDraftForRed, shouldOpenDraft } from './paccDrafts.js';
 
 /** Hashes of this project's images that appeared EARLIER in a different project. */
 export function findReusedHashes(images, others) {
@@ -130,6 +131,14 @@ export async function evaluateAndSave(admin, projectId, { trigger = 'manual', ac
     }),
   );
   unwrap(await admin.from('projects').update(update).eq('id', projectId));
+  // A system Red makes a draft case for PACC (only when the flag turns Red, so a dismissed draft is not made again).
+  if (shouldOpenDraft({ autoFlag: result.flag, flagChanged })) {
+    try {
+      await openDraftForRed({ project, reasons: result.reasons, db: admin });
+    } catch (err) {
+      console.error(`[pacc] draft case failed for ${projectId}:`, err.message);
+    }
+  }
 
   if (shouldRecordHistory({ trigger, flagChanged, statusChanged })) {
     unwrap(

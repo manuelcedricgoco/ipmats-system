@@ -427,6 +427,10 @@ export const caseCreate = z
     report_ids: z.array(z.string().uuid()).max(200, 'Attach at most 200 reports at a time.').optional(),
   })
   .refine((o) => Boolean(o.contractor_id || o.other_respondents), { message: 'Name at least one respondent.', path: ['contractor_id'] });
+/** A PACC member opens a case from a draft: the charges are written by PACC (same rule as a new case). */
+export const draftAccept = z.object({ charges });
+/** Dismissing a draft needs a short reason, kept in the PACC activity log. */
+export const draftDismiss = z.object({ note: text(1000).min(5, 'Write at least 5 characters.') });
 export const caseUpdate = z
   .object({
     status: z.enum(CASE_STATUSES, { message: 'Choose a valid case status.' }).optional(),

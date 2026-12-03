@@ -1,6 +1,7 @@
 /** PACC portal API. Every route needs an approved PACC account; writes also need the service role. */
 import { Router } from 'express';
 import * as c from '../controllers/paccController.js';
+import * as d from '../controllers/paccDraftsController.js';
 import * as o from '../controllers/paccOverviewController.js';
 import { verifyAsPacc } from '../controllers/completionController.js';
 import { requireAuth } from '../middleware/auth.js';
@@ -13,7 +14,7 @@ import { uuidParams } from './params.js';
 import * as s from './schemas.js';
 
 const r = Router();
-uuidParams(r, 'id', 'reportId', 'userId', 'caseId');
+uuidParams(r, 'id', 'reportId', 'userId', 'caseId', 'draftId');
 r.use(requireAuth, requireRole(ROLES.PACC));
 
 r.get('/dashboard', h(o.dashboard));
@@ -27,6 +28,9 @@ r.post('/projects/:id/reports/close-all', requireWriteAccess, validate(s.reportC
 // 030: PACC verifies a Completed project's completion (refused while a PACC case is open), or records "Not yet".
 r.post('/projects/:id/completion-verification', requireWriteAccess, validate(s.completionVerification), h(verifyAsPacc));
 
+r.get('/drafts', h(d.listDrafts));
+r.post('/drafts/:draftId/accept', requireWriteAccess, validate(s.draftAccept), h(d.acceptDraft));
+r.post('/drafts/:draftId/dismiss', requireWriteAccess, validate(s.draftDismiss), h(d.dismissDraft));
 r.get('/cases', h(c.listCases));
 r.get('/cases/:caseId', h(c.getCase));
 r.post('/projects/:id/cases', requireWriteAccess, validate(s.caseCreate), h(c.createCase));
