@@ -66,7 +66,6 @@ export default function AppLayout() {
     <WorkspaceShell
       homeTo="/app"
       tag={TAGS[role] || 'Staff'}
-      logoSet={role}
       sections={sections}
       footerLinks={FOOTER_LINKS}
       // Offline 360° photos are uploaded by DPWH Personnel, the accounts that upload photos. The queue is per
