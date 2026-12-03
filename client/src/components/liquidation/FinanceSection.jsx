@@ -1,4 +1,4 @@
-import { Banknote, ChevronDown, GripVertical, Landmark, Plus, RotateCcw, Scale, ShieldCheck, Trash2, Upload, Wallet } from 'lucide-react';
+import { Banknote, ChevronDown, GripVertical, Landmark, Pencil, Plus, RotateCcw, Scale, ShieldCheck, Trash2, Upload, Wallet } from 'lucide-react';
 import { Fragment, useEffect, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { Pill } from '../common/Badges.jsx';
@@ -37,6 +37,7 @@ export default function FinanceSection({ children } = {}) {
   const toast = useToast();
   const { data, loading, error, reload } = useApi(`/projects/${project.id}/finance`, undefined, { select: (r) => r.data });
   const [adding, setAdding] = useState(false);
+  const [editingRecord, setEditingRecord] = useState(null); // the record whose amount or details are being corrected
   const [filter, setFilter] = useState('');
   const [removing, setRemoving] = useState(null);
   const [open, setOpen] = useState(() => new Set()); // records whose receipts are shown
@@ -92,7 +93,7 @@ export default function FinanceSection({ children } = {}) {
     else next.add(id);
     return next;
   });
-  const cols = 8 + (canDelete ? 1 : 0);
+  const cols = 8 + (canEdit || canDelete ? 1 : 0);
   const startReview = (receipt, decision) => {
     setNote('');
     setReview({ receipt, decision });
@@ -259,7 +260,7 @@ export default function FinanceSection({ children } = {}) {
                   <th scope="col" className="px-4 py-2.5 text-right">Amount</th>
                   <th scope="col" className="px-4 py-2.5">Liquidation</th>
                   <th scope="col" className="px-4 py-2.5">Receipts</th>
-                  {canDelete && <th scope="col" className="px-4 py-2.5"><span className="sr-only">Actions</span></th>}
+                  {(canEdit || canDelete) && <th scope="col" className="px-4 py-2.5"><span className="sr-only">Actions</span></th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -327,11 +328,24 @@ export default function FinanceSection({ children } = {}) {
                         <span className="text-xs text-slate-400" title="Obligations and variation orders take no receipt; their papers go in the Documents tab.">Not needed</span>
                       )}
                     </td>
-                    {canDelete && (
-                      <td className="px-4 py-2.5 text-right">
-                        <button type="button" onClick={() => setRemoving(r)} className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-700" aria-label={`Delete ${r.reference_no || 'record'}`}>
-                          <Trash2 className="h-4 w-4" />
-                        </button>
+                    {(canEdit || canDelete) && (
+                      <td className="whitespace-nowrap px-4 py-2.5 text-right">
+                        {canEdit && (
+                          <button
+                            type="button"
+                            onClick={() => setEditingRecord(r)}
+                            className="mr-1 rounded p-1 text-slate-400 hover:bg-brand-50 hover:text-brand-700"
+                            aria-label={`Edit ${r.reference_no || 'record'}`}
+                            title="Edit this record"
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </button>
+                        )}
+                        {canDelete && (
+                          <button type="button" onClick={() => setRemoving(r)} className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-700" aria-label={`Delete ${r.reference_no || 'record'}`}>
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        )}
                       </td>
                     )}
                   </tr>
@@ -400,6 +414,15 @@ export default function FinanceSection({ children } = {}) {
       )}
 
       <RecordModal open={adding} onClose={() => setAdding(false)} project={project} summary={s} phases={(data.by_phase || []).filter((p) => p.phase_id)} onSaved={() => { setAdding(false); toast.success('Financial record saved.'); reload(); reloadProject(); }} />
+      <RecordModal
+        open={Boolean(editingRecord)}
+        onClose={() => setEditingRecord(null)}
+        project={project}
+        summary={s}
+        phases={(data.by_phase || []).filter((p) => p.phase_id)}
+        record={editingRecord}
+        onSaved={() => { setEditingRecord(null); toast.success('Financial record updated.'); reload(); reloadProject(); }}
+      />
       <UploadReceiptModal
         open={Boolean(uploadFor)}
         onClose={() => setUploadFor(null)}
@@ -456,34 +479,52 @@ function Meter({ label, value, cls }) {
 
 const EMPTY = { record_type: 'disbursement', amount: '', record_date: todayIso(), reference_no: '', description: '', phase_id: '' };
 
-/** WEEK 2 — Add a financial record. The API checks it against the contract before saving. */
-function RecordModal({ open, onClose, project, summary, phases = [], onSaved }) {
+/**
+ * WEEK 2 — Add a financial record, or edit one (`record`). The API checks it against the contract before saving.
+ * An edit never changes the type, and the API refuses any amount that would pass the revised contract amount.
+ */
+function RecordModal({ open, onClose, project, summary, phases = [], record = null, onSaved }) {
+  const editing = Boolean(record);
   const [form, setForm] = useState(EMPTY);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState(null);
   useEffect(() => {
     if (open) {
-      setForm({ ...EMPTY, record_date: todayIso() });
+      setForm(
+        record
+          ? {
+              record_type: record.record_type,
+              amount: String(record.amount ?? ''),
+              record_date: record.record_date,
+              reference_no: record.reference_no || '',
+              description: record.description || '',
+              phase_id: record.phase_id || '',
+            }
+          : { ...EMPTY, record_date: todayIso() },
+      );
       setErr(null);
     }
-  }, [open]);
+  }, [open, record]);
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const amount = Number(form.amount || 0);
-  const overBalance = form.record_type === 'disbursement' && amount > summary.remaining_balance;
+  // on an edit the record's own amount is already inside the remaining balance, so add it back before comparing
+  const headroom = summary.remaining_balance + (editing && record.record_type === 'disbursement' ? Number(record.amount) : 0);
+  const overBalance = form.record_type === 'disbursement' && amount > headroom;
 
   const submit = async (e) => {
     e.preventDefault();
     setSaving(true);
     setErr(null);
+    const body = {
+      amount,
+      record_date: form.record_date,
+      reference_no: form.reference_no.trim() || null,
+      description: form.description.trim() || null,
+      phase_id: form.record_type === 'variation_order' ? null : form.phase_id || null,
+    };
     try {
-      await api.post(`/projects/${project.id}/finance`, {
-        record_type: form.record_type,
-        amount,
-        record_date: form.record_date,
-        reference_no: form.reference_no.trim() || null,
-        description: form.description.trim() || null,
-        phase_id: form.record_type === 'variation_order' ? null : form.phase_id || null,
-      });
+      if (editing) await api.patch(`/projects/${project.id}/finance/${record.id}`, body);
+      else await api.post(`/projects/${project.id}/finance`, { record_type: form.record_type, ...body });
       onSaved();
     } catch (e2) {
       setErr(e2);
@@ -497,7 +538,7 @@ function RecordModal({ open, onClose, project, summary, phases = [], onSaved }) 
     <Modal
       open={open}
       onClose={onClose}
-      title="Add financial record"
+      title={editing ? 'Edit financial record' : 'Add financial record'}
       description={`Remaining balance: ${peso(summary.remaining_balance)}`}
       footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" form="finance-form" loading={saving}>Save record</Button></>}
     >
@@ -508,8 +549,8 @@ function RecordModal({ open, onClose, project, summary, phases = [], onSaved }) 
             {details.length > 0 && <ul className="mt-1 list-disc pl-4">{details.map((d, i) => <li key={i}>{d.message}</li>)}</ul>}
           </Alert>
         )}
-        <Field label="Type" required hint={RECORD_TYPE_HINTS[form.record_type]} className="sm:col-span-2">
-          {(a) => <Select {...a} value={form.record_type} onChange={set('record_type')}>{Object.entries(RECORD_TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select>}
+        <Field label="Type" required hint={editing ? 'The type cannot be changed. Ask the admin to delete this record and record it again under the right type.' : RECORD_TYPE_HINTS[form.record_type]} className="sm:col-span-2">
+          {(a) => <Select {...a} value={form.record_type} onChange={set('record_type')} disabled={editing}>{Object.entries(RECORD_TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select>}
         </Field>
         <Field label="Amount (PHP)" required>
           {(a) => <Input {...a} type="number" step="0.01" min={form.record_type === 'variation_order' ? undefined : '0.01'} value={form.amount} onChange={set('amount')} required invalid={overBalance} />}
@@ -517,7 +558,7 @@ function RecordModal({ open, onClose, project, summary, phases = [], onSaved }) 
         <Field label="Date" required>
           {(a) => <Input {...a} type="date" value={form.record_date} max={todayIso()} onChange={set('record_date')} required />}
         </Field>
-        {overBalance && <Alert tone="warning" className="sm:col-span-2">This is more than the remaining balance of {peso(summary.remaining_balance)}. The system will not accept it.</Alert>}
+        {overBalance && <Alert tone="warning" className="sm:col-span-2">This is more than the remaining balance of {peso(headroom)}. The system will not accept it.</Alert>}
         {form.record_type !== 'variation_order' && (
           <Field label="Construction phase" required hint="The phase this amount is for. Every payment, obligation and expense must belong to one phase." className="sm:col-span-2">
             {(a) => (

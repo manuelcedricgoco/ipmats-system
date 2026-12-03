@@ -105,7 +105,7 @@ export function geminiFailureMessage(httpStatus, { status = '', message = '' } =
     return `The Gemini model "${model}" was not found. Set GEMINI_MODEL on the API server to a current model. ${manual}`;
   }
   if (status === 'FAILED_PRECONDITION' || /location is not supported|billing/i.test(message)) {
-    return `Gemini refused the request for this account (free tier not available, or billing needed). Check the key's project in Google AI Studio. ${manual}`;
+    return `The Gemini key's Google project has no free tier (its region is not covered, or billing is off). Turn on billing for that project in Google AI Studio, or put a key from a project that has the free tier in GEMINI_API_KEY on the API server (Render). ${manual}`;
   }
   if (httpStatus >= 500) return `Google's Gemini service is busy or down right now (error ${httpStatus}). Try again in a few minutes. ${manual}`;
   return `The Gemini ID check failed (error ${httpStatus}${status ? ` ${status}` : ''}). ${manual}`;

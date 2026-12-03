@@ -372,6 +372,8 @@ function ApproveModal({ user, run, onRefresh, refreshing, onClose, onSaved }) {
   const officeEnabled = usesOffice(form.role);
   const offices = officeOptions(ref?.agencies, form.agency_id);
   const needsOverride = Boolean(user && ['dpwh_personnel', 'auditor', 'pacc'].includes(user.requested_role) && screening?.status !== 'name_match');
+  // why the approve button is off, shown on hover so a greyed-out button is never a dead end
+  const blockedReason = needsOverride && overrideReason.trim().length < 5 ? 'Write an override reason of at least 5 characters above, then approve.' : '';
   const submit = async (e) => {
     e.preventDefault();
     setSaving(true);
@@ -395,7 +397,7 @@ function ApproveModal({ user, run, onRefresh, refreshing, onClose, onSaved }) {
       onClose={onClose}
       title="Approve access request"
       description={user ? `${user.full_name || ''} · ${user.email}` : ''}
-      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" form="approve-form" icon={Check} loading={saving} disabled={Boolean(needsOverride && overrideReason.trim().length < 5)}>Approve and grant access</Button></>}
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" form="approve-form" icon={Check} loading={saving} disabled={blockedReason !== ''} title={blockedReason || undefined}>Approve and grant access</Button></>}
     >
       <form id="approve-form" onSubmit={submit} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {err && (!err.details || err.details.some((d) => !SHOWN_FIELDS.includes(d.field))) && <Alert tone="error" className="sm:col-span-2">{err.message}</Alert>}
@@ -413,7 +415,14 @@ function ApproveModal({ user, run, onRefresh, refreshing, onClose, onSaved }) {
               <IdentityDocumentReview user={user} onScreened={setScreening} />
               {needsOverride && (
                 <div className="mt-3">
-                  <Field label="Override reason" required hint={screening ? 'Gemini did not confirm a name match. Explain how you verified this ID (5–500 characters). It is saved in the activity log.' : 'Run the Gemini check, or explain how you verified this ID without it (5–500 characters). It is saved in the activity log.'}>
+                  <Alert tone="warning" title="This approval needs an override reason" className="mb-2">
+                    {screening?.status === 'failed'
+                      ? 'The Gemini check could not run, so it cannot confirm the name. You can still approve: look at the ID image above yourself and write below how you verified it.'
+                      : screening
+                        ? 'Gemini did not confirm a name match. You can still approve: look at the ID image above yourself and write below how you verified it.'
+                        : 'Approval needs either a Gemini name match or an override reason. Run the check above, or write below how you verified this ID.'}
+                  </Alert>
+                  <Field label="Override reason" required hint="At least 5 characters. It is saved in the activity log.">
                     {(a) => <Textarea {...a} value={overrideReason} onChange={(event) => setOverrideReason(event.target.value)} maxLength={500} rows={2} placeholder="e.g. Checked the ID in person and confirmed with the DEO" />}
                   </Field>
                 </div>
@@ -540,7 +549,10 @@ function IdentityDocumentReview({ user, onScreened }) {
       setScreening(data);
       onScreened?.(data);
     } catch (cause) {
-      setError(cause.message || 'The Gemini ID check failed. Review the image manually.');
+      const message = cause.message || 'The Gemini ID check failed. Review the image manually.';
+      setError(message);
+      // the parent must know the check ran and failed, so it asks for an override reason in the right words
+      onScreened?.({ status: 'failed', summary: message });
     } finally {
       setBusy(false);
     }
@@ -557,7 +569,7 @@ function IdentityDocumentReview({ user, onScreened }) {
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
         <p className="font-semibold text-slate-800">Gemini ID name check</p>
         <Button type="button" size="sm" variant="secondary" loading={busy} disabled={!user.verification_document_url || busy} onClick={runScreening}>
-          {screening ? 'Check again' : 'Check ID with Gemini'}
+          {screening || error ? 'Check again' : 'Check ID with Gemini'}
         </Button>
       </div>
       {error && <p className="mt-2 text-red-700">{error}</p>}

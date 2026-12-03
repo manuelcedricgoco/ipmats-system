@@ -39,7 +39,7 @@ import { fillMissingNames } from '../services/profileNames.js';
 import { reevaluate } from '../services/projectEvaluation.js';
 import { signedUrls } from '../services/storage.js';
 import { assertValid, checkFinancialRecord, checkRecordDelete } from '../services/validationRules.js';
-import { logActivity, projectCode } from '../services/activityLog.js';
+import { changedFields, logActivity, projectCode } from '../services/activityLog.js';
 import { badRequest, conflict, notFound, unwrap } from '../utils/httpError.js';
 import { readAllPages } from '../utils/pagination.js';
 import { applyProjectFilters } from './projectsController.js';
@@ -230,6 +230,45 @@ export async function addFinancialRecord(req, res) {
     details: { record_type: row.record_type, amount: Number(row.amount), reference_no: row.reference_no, phase_id: row.phase_id },
   });
   res.status(201).json({ data: { record: row, summary: summarizeFinance(project, [...records, row]), evaluation } });
+}
+
+/**
+ * Edit a financial record (DPWH Personnel). The record type is never changed, and the contract ceilings are
+ * checked against the OTHER records, so an edit can never push the project past its revised contract amount.
+ * A record with an accepted receipt is final evidence and is not edited.
+ */
+export async function updateFinancialRecord(req, res) {
+  const { id, recordId } = req.params;
+  const existing = unwrap(await adminClient.from('financial_records').select('*').eq('id', recordId).eq('project_id', id).maybeSingle());
+  if (!existing) throw notFound('Financial record not found');
+
+  const accepted = (await readAllPages(() => adminClient.from('finance_receipts').select('id').eq('financial_record_id', recordId).eq('status', 'accepted'))).length;
+  if (accepted) {
+    throw conflict(`This record has ${accepted} accepted receipt${accepted === 1 ? '' : 's'}, which are final. Record a correction (for example a deductive variation order) instead of editing it.`);
+  }
+
+  const project = await loadProject(adminClient, id);
+  const records = await loadRecords(adminClient, id);
+  const merged = { ...existing, ...req.body };
+  // the other records only: the edited one is replaced by `merged`, so its own amount is not counted twice
+  assertValid(checkFinancialRecord({ project, records: records.filter((r) => r.id !== recordId), record: merged }));
+  if (req.body.phase_id) {
+    const ph = unwrap(await adminClient.from('project_phases').select('id').eq('id', req.body.phase_id).eq('project_id', id).maybeSingle());
+    if (!ph) throw badRequest('The selected phase does not belong to this project.', [{ field: 'phase_id', message: 'Choose a phase of this project.' }]);
+  }
+
+  const row = unwrap(await adminClient.from('financial_records').update(req.body).eq('id', recordId).select('*').single());
+  const evaluation = await reevaluate(id, 'financial_record', req.user.id);
+  await logActivity(req, {
+    action: 'finance.update',
+    entityType: 'financial_record',
+    entityId: row.id,
+    projectId: id,
+    summary: `Edited ${String(row.record_type).replace('_', ' ')} of ₱${Number(row.amount).toLocaleString('en-PH', { minimumFractionDigits: 2 })} for ${await projectCode(id)}`,
+    details: { changed: changedFields(existing, row), record_type: row.record_type },
+  });
+  const after = records.map((r) => (r.id === recordId ? row : r));
+  res.json({ data: { record: row, summary: summarizeFinance(project, after), evaluation } });
 }
 
 export async function deleteFinancialRecord(req, res) {
