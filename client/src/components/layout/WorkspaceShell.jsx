@@ -1,12 +1,11 @@
 import { Menu, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import ErrorBoundary from '../common/ErrorBoundary.jsx';
 import RouteSkeleton from '../common/RouteSkeleton.jsx';
 import { routeKey } from '../../lib/routeSkeleton.js';
 import Logo from './Logo.jsx';
-import PortalLogos from './PortalLogos.jsx';
 import UserMenu from './UserMenu.jsx';
 
 function readSidebarPreference() {
@@ -24,7 +23,7 @@ function readSidebarPreference() {
  * sections: [{ title, items: [{ to, label, icon, end?, badge? }] }]
  * footerLinks: [{ to, label, icon }]
  */
-function SidebarPanel({ homeTo, tag, logoSet, sections, footerLinks, onNavigate, onClose, collapsed = false, onToggleCollapse }) {
+function SidebarPanel({ homeTo, tag, sections, footerLinks, onNavigate, onClose, collapsed = false, onToggleCollapse }) {
   const compact = collapsed && !onClose;
   const [tooltip, setTooltip] = useState(null);
   const tooltipTimer = useRef(null);
@@ -46,49 +45,22 @@ function SidebarPanel({ homeTo, tag, logoSet, sections, footerLinks, onNavigate,
       <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-brand-500/25 blur-3xl" aria-hidden />
       <div className="pointer-events-none absolute -bottom-20 -left-10 h-44 w-44 rounded-full bg-accent-500/10 blur-3xl" aria-hidden />
 
-      {logoSet && !compact ? (
-        // 2026-12-02: the portal's seals with InfraWatch (DPWH, COA, PACC, the province), then the name and portal tag
-        <div className="relative shrink-0 border-b border-white/10 px-5 pb-3 pt-3.5">
-          <div className="flex items-start justify-between gap-2">
-            <Link to={homeTo} aria-label="InfraWatch PH home" className="rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-400">
-              <PortalLogos set={logoSet} size="sm" className="text-white" />
-            </Link>
-            {onClose ? (
-              <button type="button" onClick={onClose} className="rounded-lg p-1.5 text-white transition-all duration-200 hover:rotate-90 hover:bg-white/10" aria-label="Close navigation">
-                <X className="h-5 w-5" />
-              </button>
-            ) : <button
-              type="button"
-              onClick={onToggleCollapse}
-              className={`rounded-lg p-1.5 text-white transition-colors hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-400 ${compact ? 'self-center' : ''}`}
-              aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            >
-              {collapsed ? <PanelLeftOpen className="h-4 w-4" aria-hidden /> : <PanelLeftClose className="h-4 w-4" aria-hidden />}
-            </button>}
-          </div>
-          <p className="mt-2 flex items-center gap-2">
-            <span className="text-base font-bold tracking-tight text-white">InfraWatch PH</span>
-            {tag && !onClose && <span className="rounded-full bg-brand-800 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-accent-300">{tag}</span>}
-          </p>
-        </div>
-      ) : (
-        <div className={`relative flex shrink-0 border-b border-white/10 ${compact ? 'h-20 flex-col items-center justify-center gap-1 px-2' : 'h-16 items-center justify-between gap-2 px-5'}`}>
-          <Logo to={homeTo} light subtitle={false} compact={compact} />
-          {onClose ? (
-            <button type="button" onClick={onClose} className="rounded-lg p-1.5 text-white transition-all duration-200 hover:rotate-90 hover:bg-white/10" aria-label="Close navigation">
-              <X className="h-5 w-5" />
-            </button>
-          ) : <button
-            type="button"
-            onClick={onToggleCollapse}
-            className={`rounded-lg p-1.5 text-white transition-colors hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-400 ${compact ? 'self-center' : ''}`}
-            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          >
-            {collapsed ? <PanelLeftOpen className="h-4 w-4" aria-hidden /> : <PanelLeftClose className="h-4 w-4" aria-hidden />}
-          </button>}
-          {!compact && !onClose && tag && <span className="absolute bottom-0 right-5 translate-y-1/2 rounded-full bg-brand-800 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-accent-300">{tag}</span>}
-        </div>
-      )}
+      <div className={`relative flex shrink-0 border-b border-white/10 ${compact ? 'h-20 flex-col items-center justify-center gap-1 px-2' : 'h-16 items-center justify-between gap-2 px-5'}`}>
+        <Logo to={homeTo} light subtitle={false} compact={compact} />
+        {onClose ? (
+          <button type="button" onClick={onClose} className="rounded-lg p-1.5 text-white transition-all duration-200 hover:rotate-90 hover:bg-white/10" aria-label="Close navigation">
+            <X className="h-5 w-5" />
+          </button>
+        ) : <button
+          type="button"
+          onClick={onToggleCollapse}
+          className={`rounded-lg p-1.5 text-white transition-colors hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-400 ${compact ? 'self-center' : ''}`}
+          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        >
+          {collapsed ? <PanelLeftOpen className="h-4 w-4" aria-hidden /> : <PanelLeftClose className="h-4 w-4" aria-hidden />}
+        </button>}
+        {!compact && !onClose && tag && <span className="absolute bottom-0 right-5 translate-y-1/2 rounded-full bg-brand-800 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-accent-300">{tag}</span>}
+      </div>
 
       <nav className={`relative flex-1 space-y-5 overflow-y-auto py-4 [scrollbar-width:thin] ${compact ? 'px-2' : 'px-3'}`} aria-label="Main">
         {sections.map((section) =>
@@ -189,7 +161,7 @@ function SidebarPanel({ homeTo, tag, logoSet, sections, footerLinks, onNavigate,
 /** The sidebar slides in once per page load, not again when the shell remounts (e.g. after sign-in is restored). */
 let sidebarEntered = false;
 
-export default function WorkspaceShell({ homeTo, tag, logoSet, sections, footerLinks = [], headerLeft, headerExtra, contentBefore, pageFooter, topNavigation, content }) {
+export default function WorkspaceShell({ homeTo, tag, sections, footerLinks = [], headerLeft, headerExtra, contentBefore, pageFooter, topNavigation, content }) {
   const [slideIn] = useState(() => !sidebarEntered);
   useEffect(() => {
     sidebarEntered = true;
@@ -226,7 +198,7 @@ export default function WorkspaceShell({ homeTo, tag, logoSet, sections, footerL
   }, [drawer, close]);
 
   const contentKey = routeKey(pathname);
-  const panel = (onNavigate, onClose) => <SidebarPanel homeTo={homeTo} tag={tag} logoSet={logoSet} sections={sections} footerLinks={footerLinks} onNavigate={onNavigate} onClose={onClose} collapsed={sidebarCollapsed} onToggleCollapse={() => setSidebarCollapsed((value) => !value)} />;
+  const panel = (onNavigate, onClose) => <SidebarPanel homeTo={homeTo} tag={tag} sections={sections} footerLinks={footerLinks} onNavigate={onNavigate} onClose={onClose} collapsed={sidebarCollapsed} onToggleCollapse={() => setSidebarCollapsed((value) => !value)} />;
   const closing = drawer === 'closing';
 
   return (
@@ -263,15 +235,7 @@ export default function WorkspaceShell({ homeTo, tag, logoSet, sections, footerL
             <div className={`${topNavigation ? 'mx-auto grid h-16 max-w-7xl grid-cols-[1fr_auto] items-center gap-3 bg-white/95 px-4 backdrop-blur-md sm:px-6 lg:grid-cols-[1fr_auto_1fr]' : 'flex h-16 items-center justify-between gap-3 bg-white/95 px-4 backdrop-blur-md sm:px-6'}`}>
               {topNavigation ? (
                 <>
-                  <Logo to={homeTo} className={`shrink-0 lg:hidden`} />
-                  <Logo to={homeTo} className={`hidden shrink-0 lg:flex ${logoSet ? 'xl:hidden' : ''}`} />
-                  {logoSet && (
-                    // wide screens: every partner seal with InfraWatch (2026-12-02)
-                    <Link to={homeTo} className="hidden shrink-0 items-center gap-3 rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 xl:flex">
-                      <PortalLogos set={logoSet} size="sm" className="text-slate-400" />
-                      <span className="text-base font-bold tracking-tight text-brand-900">InfraWatch PH</span>
-                    </Link>
-                  )}
+                  <Logo to={homeTo} className="shrink-0" />
                   <nav aria-label="Public portal" className="hidden items-center justify-self-center gap-1 lg:col-start-2 lg:row-start-1 lg:flex">
                     {topNavigation.map(({ to, label, end }) => (
                       <NavLink
