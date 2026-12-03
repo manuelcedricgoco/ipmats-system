@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import sharp from 'sharp';
 import { financeByPhase } from '../controllers/financeController.js';
@@ -36,6 +37,11 @@ describe('Gap fixes — validation rules', () => {
     assert.equal(findingAction.safeParse({ action_status: 'resolved' }).success, true);
     assert.equal(findingAction.safeParse({ action_status: 'closed' }).success, false);
     assert.equal(findingAction.safeParse({}).success, false);
+  });
+  it('flag reviews and audit findings are the auditor only; admin is not an auditor', () => {
+    const src = readFileSync(new URL('../routes/audit.js', import.meta.url), 'utf8');
+    assert.match(src, /const auditors = requireRole\(ROLES\.AUDITOR\);/);
+    assert.doesNotMatch(src, /requireRole\(ROLES\.AUDITOR, ROLES\.ADMIN\)/);
   });
   it('documents need a title and a known type; public toggle is a boolean', () => {
     assert.equal(documentUpload.safeParse({ title: 'Signed contract', doc_type: 'contract' }).success, true);

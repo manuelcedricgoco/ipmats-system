@@ -26,7 +26,7 @@ import { referredToPacc } from '../../lib/pacc.js';
  */
 export default function AuditPage() {
   const { hasRole } = useAuth();
-  const canAudit = hasRole('auditor', 'admin');
+  const canAudit = hasRole('auditor');
   const [tab, setTab] = useState('queue');
   return (
     <>

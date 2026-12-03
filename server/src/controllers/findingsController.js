@@ -153,10 +153,10 @@ export async function updateFinding(req, res) {
 export async function updateFindingAction(req, res) {
   const f = unwrap(await adminClient.from('audit_findings').select('*').eq('id', req.params.findingId).maybeSingle());
   if (!f) throw notFound('Finding not found');
-  const isReviewer = ['auditor', 'admin'].includes(req.user.role);
+  const isReviewer = req.user.role === 'auditor';
   if (!isReviewer && f.assigned_to !== req.user.id) throw forbidden('Only the person assigned to this finding can update its corrective action.');
   if (f.action_status === 'closed') throw badRequest('This finding is closed by the auditor and can no longer be changed.');
-  // Once reported as Resolved, the personnel is locked out until the auditor checks it (auditor / admin may still edit).
+  // Once reported as Resolved, the personnel is locked out until the auditor checks it (the auditor may still edit).
   if (!isReviewer && f.action_status === 'resolved') throw badRequest('You already reported this as Resolved. The auditor will check it next.');
   const patch = { action_updated_by: req.user.id, action_updated_at: new Date().toISOString() };
   if (req.body.corrective_action !== undefined) patch.corrective_action = req.body.corrective_action;
