@@ -1,5 +1,5 @@
 /**
- * WEEK 3 — Flags and audit findings (Objective 5). View: staff · Review / findings: Auditor, Admin · Corrective action: assigned DPWH personnel
+ * WEEK 3 — Flags and audit findings (Objective 5). View: staff · Review / findings: Auditor only · Corrective action: assigned DPWH personnel
  * 030 — Completion verification: view staff · verify / "Not yet": Auditor only (PACC verifies under /pacc)
  */
 import { Router } from 'express';
@@ -19,7 +19,8 @@ const r = Router();
 uuidParams(r, 'id', 'findingId');
 const staff = requireRole(STAFF);
 const viewers = requireRole(STAFF);
-const auditors = requireRole(ROLES.AUDITOR, ROLES.ADMIN);
+// Flag reviews and audit findings are the auditor's decisions only. Admin manages accounts and settings, not audit calls (separation of duties).
+const auditors = requireRole(ROLES.AUDITOR);
 
 r.get('/flags', requireAuth, staff, h(f.flagQueue));
 r.post('/flags/recheck', requireAuth, requireRole(ROLES.ADMIN), requireWriteAccess, h(f.recheckAll));

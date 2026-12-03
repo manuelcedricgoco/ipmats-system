@@ -29,7 +29,7 @@ export default function FlagsTab() {
   const { project, reloadProject, isStaff } = useOutletContext();
   const { hasRole, profile } = useAuth();
   const toast = useToast();
-  const canAudit = hasRole('auditor', 'admin');
+  const canAudit = hasRole('auditor');
   const flags = useApi(`/projects/${project.id}/flags`, undefined, { select: (r) => r.data });
   const findings = useApi(`/projects/${project.id}/findings`, undefined, { select: (r) => r.data });
   const phases = useApi(`/projects/${project.id}/phases`, undefined, { select: (r) => r.data.phases });
