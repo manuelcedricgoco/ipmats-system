@@ -43,6 +43,8 @@ import { logActivity, projectCode } from '../services/activityLog.js';
 import { badRequest, conflict, notFound, unwrap } from '../utils/httpError.js';
 import { readAllPages } from '../utils/pagination.js';
 import { applyProjectFilters } from './projectsController.js';
+import { paidAheadLevel } from '../services/flagDetection.js';
+import { getFlagRules } from '../services/settings.js';
 
 /** Remove finance-receipt files (best effort: a failure is logged, the delete already happened). */
 export async function removeReceiptFiles(paths, storage = adminClient?.storage) {
@@ -169,6 +171,8 @@ export async function listFinance(req, res) {
   const receipts = await receiptsForViewer(receiptRows, req.user, project, req.db);
   const phaseName = Object.fromEntries(phases.map((p) => [p.id, p.name]));
   const summary = summarizeFinance(project, records);
+  const rules = await getFlagRules(req.db);
+  const physical = Number(project.overall_progress);
   res.json({
     data: {
       records: records.map((r) => ({
@@ -177,7 +181,13 @@ export async function listFinance(req, res) {
         receipts: receipts.filter((x) => x.financial_record_id === r.id),
         liquidation: recordLiquidation(r, receiptRows),
       })),
-      summary: { ...summary, physical_progress: Number(project.overall_progress) },
+      summary: {
+        ...summary,
+        physical_progress: physical,
+        // 'yellow' | 'red' | null by the flag rules (System Settings), with the thresholds used
+        paid_ahead: paidAheadLevel(round2(Number(summary.utilization_pct) - physical), rules),
+        paid_ahead_rules: { yellow: rules.financial_variance_yellow, red: rules.financial_variance_red },
+      },
       by_phase: financeByPhase(phases, records),
       liquidation: projectLiquidation(records, receiptRows, summary.revised_contract_amount),
       permissions: {
@@ -327,7 +337,10 @@ export async function loadFinanceOverview(db, query = {}) {
 
 export async function financeOverview(req, res) {
   const { rows, totals } = await loadFinanceOverview(req.db, req.query);
-  res.json({ data: rows, totals });
+  const rules = await getFlagRules(req.db);
+  // paid_ahead: 'yellow' | 'red' | null, from the flag rules in System Settings (same thresholds as the flag)
+  const data = rows.map((r) => ({ ...r, paid_ahead: paidAheadLevel(round2(Number(r.utilization_pct) - Number(r.overall_progress || 0)), rules) }));
+  res.json({ data, totals, paid_ahead_rules: { yellow: rules.financial_variance_yellow, red: rules.financial_variance_red } });
 }
 
 // ---------------------------------------------------------------------------

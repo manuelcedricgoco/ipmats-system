@@ -201,12 +201,13 @@ export default function FinanceSection({ children } = {}) {
             <Meter label="Fund utilization (disbursed)" value={s.utilization_pct} cls="bg-brand-600" />
             <div className="flex justify-between border-t border-slate-100 pt-3">
               <span className="text-slate-600">Difference</span>
-              <span className={`font-bold tabular-nums ${gap > 20 ? 'text-red-700' : gap > 10 ? 'text-amber-700' : 'text-emerald-700'}`}>
+              <span className={`font-bold tabular-nums ${s.paid_ahead === 'red' ? 'text-red-700' : s.paid_ahead === 'yellow' ? 'text-amber-700' : 'text-emerald-700'}`}>
                 {gap > 0 ? '+' : ''}{Math.round(gap)} pts
               </span>
             </div>
             <p className="text-xs text-slate-500">
-              {gap > 20 ? 'Payments are well ahead of the work done — check the billings.' : gap > 10 ? 'Payments are slightly ahead of the work done.' : 'Payments are in line with the work done.'}
+              {s.paid_ahead === 'red' ? 'Payments are well ahead of the work done — check the billings.' : s.paid_ahead === 'yellow' ? 'Payments are slightly ahead of the work done.' : 'Payments are in line with the work done.'}
+              {s.paid_ahead_rules && ` Yellow above ${s.paid_ahead_rules.yellow} pts, Red above ${s.paid_ahead_rules.red} pts (System Settings).`}
             </p>
           </CardBody>
         </Card>

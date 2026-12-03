@@ -131,7 +131,14 @@ export default function FinancePage() {
                         <UtilizationBar disbursed={r.total_disbursed} total={r.revised_contract_amount} compact />
                         <p className="mt-1 text-[11px] tabular-nums text-slate-500">
                           paid {pct(r.utilization_pct)} · work {pct(r.overall_progress)}
-                          {gap > 20 && <span className="ml-1 font-semibold text-red-700">paid ahead</span>}
+                          {r.paid_ahead && (
+                            <span
+                              className={`ml-1 font-semibold ${r.paid_ahead === 'red' ? 'text-red-700' : 'text-amber-700'}`}
+                              title={`Paid ${Math.round(gap)} points ahead of the work done (Yellow above ${data.paid_ahead_rules?.yellow}, Red above ${data.paid_ahead_rules?.red}; set in System Settings)`}
+                            >
+                              paid ahead
+                            </span>
+                          )}
                         </p>
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums" title={`Liquidated ${peso(r.liquidated_amount)} · unliquidated ${peso(r.unliquidated_amount)}`}>

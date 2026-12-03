@@ -7,6 +7,8 @@
 import { readAllPages } from '../utils/pagination.js';
 import { behindSchedule, round2 } from '../services/completion.js';
 import { applyProjectFilters } from './projectsController.js';
+import { paidAheadLevel } from '../services/flagDetection.js';
+import { getFlagRules } from '../services/settings.js';
 
 /** Every project matching the filters, page by page (a single read stops at 1000 rows). */
 async function rowsFor(req, columns) {
@@ -54,10 +56,13 @@ export async function performance(req, res) {
 }
 
 export async function financialSummary(req, res) {
-  const rows = await rowsFor(
-    req,
-    'id, project_code, name, municipality_name, current_flag, approved_budget, contract_amount, variation_orders, revised_contract_amount, total_obligated, total_disbursed, total_expenses, remaining_balance, financial_progress, overall_progress',
-  );
+  const [rows, rules] = await Promise.all([
+    rowsFor(
+      req,
+      'id, project_code, name, municipality_name, current_flag, approved_budget, contract_amount, variation_orders, revised_contract_amount, total_obligated, total_disbursed, total_expenses, remaining_balance, financial_progress, overall_progress',
+    ),
+    getFlagRules(req.db),
+  ]);
   const totals = {
     approved_budget: sum(rows, 'approved_budget'),
     contract_amount: sum(rows, 'contract_amount'),
@@ -82,10 +87,13 @@ export async function financialSummary(req, res) {
       by_municipality: Object.values(byMunicipality)
         .map((m) => ({ ...m, revised_contract_amount: round2(m.revised_contract_amount), total_disbursed: round2(m.total_disbursed) }))
         .sort((a, b) => b.revised_contract_amount - a.revised_contract_amount),
-      // Paid well ahead of the work done
+      // Paid ahead of the work done, by the flag rules (System Settings): Yellow or Red
       paid_ahead: rows
-        .map((r) => ({ id: r.id, project_code: r.project_code, name: r.name, financial: Number(r.financial_progress), physical: Number(r.overall_progress), gap: round2(Number(r.financial_progress) - Number(r.overall_progress)) }))
-        .filter((r) => r.gap > 10)
+        .map((r) => {
+          const gap = round2(Number(r.financial_progress) - Number(r.overall_progress));
+          return { id: r.id, project_code: r.project_code, name: r.name, financial: Number(r.financial_progress), physical: Number(r.overall_progress), gap, level: paidAheadLevel(gap, rules) };
+        })
+        .filter((r) => r.level)
         .sort((a, b) => b.gap - a.gap),
     },
   });

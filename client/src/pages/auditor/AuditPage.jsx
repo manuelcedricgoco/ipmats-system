@@ -18,6 +18,7 @@ import { ACTION_STATUS, AUDIT_STATUS, FLAG_META, REVIEW_STATUS, SEVERITY_META } 
 import { date, pct } from '../../lib/format.js';
 import { ViewerLink } from '../../context/ImageViewerContext.jsx';
 import { isImageFile } from '../../lib/imageViewer.js';
+import { referredToPacc } from '../../lib/pacc.js';
 
 /**
  * WEEK 3 — Auditor panel (Jonalyn Pagilagan, front-end): review the flagged projects,
@@ -114,6 +115,11 @@ function Queue({ canAudit }) {
                       <FlagBadge flag={p.current_flag} />
                       <StatusBadge status={p.status} verifiedAt={p.completion_verified_at} />
                       <Pill className={p.flag_review_status === 'pending' ? 'bg-amber-50 text-amber-800' : 'bg-slate-100 text-slate-700'}>{REVIEW_STATUS[p.flag_review_status]}</Pill>
+                      {referredToPacc(p) && (
+                        <span className="inline-flex items-center whitespace-nowrap rounded bg-violet-50 px-2 py-0.5 text-xs font-medium text-violet-800" title="Sent to the PACC inbox because the flag is Red. PACC decides what happens next; its case work is not shown here.">
+                          Referred to PACC · awaiting PACC
+                        </span>
+                      )}
                       <span className="text-xs text-slate-500">Audit: {AUDIT_STATUS[p.audit_status]}</span>
                     </div>
                     <Link to={`/app/projects/${p.id}/flags`} className="mt-2 block font-semibold text-slate-900 hover:text-brand-700 hover:underline">

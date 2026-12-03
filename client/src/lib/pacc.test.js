@@ -3,6 +3,7 @@ import {
   CASE_STATUS_META,
   PUBLIC_CASE_STATUS_LABELS,
   REFERRAL_LABELS,
+  referredToPacc,
   REPORT_CATEGORY_LABELS,
   REPORT_OUTCOME_LABELS,
   REPORT_STATUS_LABELS,
@@ -96,5 +97,18 @@ describe('checkProofFile', () => {
     expect(checkProofFile({ type: 'image/gif', size: 1 })).toBe('Use a JPEG, PNG or WebP photo.');
     expect(checkProofFile({ type: 'application/pdf', size: 1 })).toBe('Use a JPEG, PNG or WebP photo.');
     expect(checkProofFile({ type: 'image/jpeg', size: 10 * 1024 * 1024 + 1 })).toBe('Each photo must be 10 MB or smaller.');
+  });
+});
+
+describe('referredToPacc (staff flag queue pill)', () => {
+  it('is true for a system Red or an Auditor-reviewed Red', () => {
+    expect(referredToPacc({ auto_flag: 'red', current_flag: 'green', flag_review_status: 'overridden' })).toBe(true);
+    expect(referredToPacc({ auto_flag: 'yellow', current_flag: 'red', flag_review_status: 'confirmed' })).toBe(true);
+    expect(referredToPacc({ auto_flag: 'yellow', current_flag: 'red', flag_review_status: 'overridden' })).toBe(true);
+  });
+  it('is false otherwise, and never reads case data', () => {
+    expect(referredToPacc({ auto_flag: 'yellow', current_flag: 'red', flag_review_status: 'pending' })).toBe(false);
+    expect(referredToPacc({ auto_flag: 'green', current_flag: 'green', flag_review_status: 'confirmed', pacc_case_status: 'case_filed' })).toBe(false);
+    expect(referredToPacc(null)).toBe(false);
   });
 });

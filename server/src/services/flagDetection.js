@@ -30,6 +30,19 @@ export const DEFAULT_RULES = Object.freeze({
   image_date_tolerance_days: 7,
 });
 
+/**
+ * How far payments run ahead of the work: `gap` = paid % − work % (points). Red above financial_variance_red,
+ * Yellow above financial_variance_yellow, otherwise null. The same thresholds as the FINANCIAL_AHEAD_* flags below,
+ * so the "paid ahead" labels (Financial Monitoring, dashboard) always agree with the flag.
+ */
+export function paidAheadLevel(gap, rules = DEFAULT_RULES) {
+  const g = Number(gap);
+  if (!Number.isFinite(g)) return null;
+  if (g > rules.financial_variance_red) return 'red';
+  if (g > rules.financial_variance_yellow) return 'yellow';
+  return null;
+}
+
 const RANK = { info: -1, green: 0, yellow: 1, red: 2 };
 
 export function maxFlag(a, b) {
