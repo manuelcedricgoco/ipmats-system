@@ -85,7 +85,7 @@ export default function FindingModal({ open, onClose, projectId, phases = [], fi
             </Select>
           )}
         </Field>
-        <Field label="Action status">{(a) => <Select {...a} value={form.action_status} onChange={set('action_status')}>{Object.entries(ACTION_STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select>}</Field>
+        <Field label="Action status">{(a) => <Select {...a} value={form.action_status} onChange={set('action_status')}>{(finding ? Object.entries(ACTION_STATUS) : [['open', ACTION_STATUS.open]]).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select>}</Field>
         <Field label="Due date">{(a) => <Input {...a} type="date" value={form.due_date} onChange={set('due_date')} />}</Field>
         <Field label={finding?.evidence_path ? 'Replace evidence (optional)' : 'Evidence (optional)'} hint="PDF or image, up to 20 MB" className="sm:col-span-2">
           {(a) => <input {...a} type="file" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={(e) => setFile(e.target.files?.[0] || null)} className="block w-full text-sm text-slate-700 file:mr-3 file:rounded-md file:border-0 file:bg-brand-50 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-brand-800" />}
