@@ -5,6 +5,11 @@
  *   - EXIF GPS + capture time, XMP GPano projection type
  *   - distance from the registered project location
  *   - capture time: not in the future, not before the Notice to Proceed, close to the inspection date
+ *
+ * A photo taken with the system's own camera (the "Take photo" button of the 360° tab, location_method 'camera')
+ * has no EXIF: the browser sends the phone's GPS fix and the time of the shot, both read at the moment it was taken.
+ * Those count as the camera's own (no GPS_MANUAL / IMAGE_DATE_MANUAL reason), unlike a location found or typed
+ * at upload time.
  */
 import { createHash } from 'node:crypto';
 import exifr from 'exifr';
@@ -49,13 +54,15 @@ export async function readImageMetadata(buffer) {
  * @param {object} p.project               { latitude, longitude }
  * @param {number|null} p.manualLatitude    coordinates entered by the uploader
  * @param {number|null} p.manualLongitude
- * @param {'device'|'typed'|null} p.manualMethod  how they were found: the phone's location at upload time, or typed in
+ * @param {'device'|'typed'|'camera'|null} p.manualMethod  how they were found: the phone's location at upload time,
+ *                                          typed in, or read by the in-app camera when the photo was taken
+ * @param {number|null} p.locationAccuracyM the phone's GPS accuracy (in-app camera only)
  * @param {string|null} p.capturedAt
  * @param {object[]} p.existingWithHash     site_images rows that already have this hash
  * @param {string[]} p.nearDuplicateIn      ids of projects holding a near-identical photo
  * @param {object} p.rules                  flag rules (gps_tolerance_m, gps_red_m)
  */
-export async function validateImage({ buffer, project, manualLatitude, manualLongitude, manualMethod = null, capturedAt, inspectionDate, existingWithHash = [], nearDuplicateIn = [], rules }) {
+export async function validateImage({ buffer, project, manualLatitude, manualLongitude, manualMethod = null, locationAccuracyM = null, capturedAt, inspectionDate, existingWithHash = [], nearDuplicateIn = [], rules }) {
   const meta = await readImageMetadata(buffer);
   const fileHash = sha256(buffer);
   const warnings = [];
@@ -71,12 +78,15 @@ export async function validateImage({ buffer, project, manualLatitude, manualLon
       latitude = manualLatitude;
       longitude = manualLongitude;
       gpsSource = 'manual';
-      locationMethod = manualMethod === 'device' ? 'device' : 'typed';
-      warnings.push(
-        locationMethod === 'device'
-          ? "No GPS data in the image; the uploader's phone location at upload time was used."
-          : 'No GPS data in the image; coordinates entered by the uploader were used.',
-      );
+      locationMethod = ['device', 'camera'].includes(manualMethod) ? manualMethod : 'typed';
+      // the in-app camera's GPS fix was read when the photo was taken: no warning
+      if (locationMethod !== 'camera') {
+        warnings.push(
+          locationMethod === 'device'
+            ? "No GPS data in the image; the uploader's phone location at upload time was used."
+            : 'No GPS data in the image; coordinates entered by the uploader were used.',
+        );
+      }
     } else {
       latitude = null;
       longitude = null;
@@ -104,7 +114,8 @@ export async function validateImage({ buffer, project, manualLatitude, manualLon
   if (nearIn.length) warnings.push('A photo that looks almost identical already exists in another project or an earlier inspection.');
 
   const captured = meta.exifCapturedAt || capturedAt || null;
-  const timestampSource = meta.exifCapturedAt ? 'exif' : capturedAt ? 'manual' : 'none';
+  const fromCamera = locationMethod === 'camera';
+  const timestampSource = meta.exifCapturedAt ? 'exif' : capturedAt ? (fromCamera ? 'camera' : 'manual') : 'none';
   const problems = []; // reasons the upload is REFUSED
   let dateGapDays = null;
   if (!captured) {
@@ -142,6 +153,7 @@ export async function validateImage({ buffer, project, manualLatitude, manualLon
       projection_type: meta.projectionType,
       exif_gps: meta.exifLatitude != null,
       location_method: locationMethod,
+      ...(fromCamera ? { location_accuracy_m: Number.isFinite(locationAccuracyM) ? Math.round(locationAccuracyM) : null } : {}),
       warnings,
     },
   };

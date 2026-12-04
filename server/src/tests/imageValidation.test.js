@@ -61,6 +61,20 @@ describe('360° image validation', () => {
     assert.equal(exif.gpsSource, 'exif');
     assert.equal(exif.validation.location_method, null);
   });
+  it('trusts the GPS and time read by the in-app camera, without a warning', async () => {
+    const shot = await make({ latitude: null, longitude: null, capturedAt: null });
+    const v = await validateImage({ buffer: shot, project, manualLatitude: 13.4001, manualLongitude: 120.7001, manualMethod: 'camera', locationAccuracyM: 12.4, capturedAt: '2026-11-10T09:30:00+08:00', inspectionDate: '2026-11-10', rules: DEFAULT_RULES });
+    assert.deepEqual(v.problems, []);
+    assert.equal(v.validation.location_method, 'camera');
+    assert.equal(v.validation.location_accuracy_m, 12);
+    assert.equal(v.validation.timestamp_source, 'camera');
+    assert.equal(v.capturedAt, '2026-11-10T09:30:00+08:00');
+    assert.deepEqual(v.validation.warnings, []);
+    // a typed time is still 'manual'
+    const typed = await validateImage({ buffer: shot, project, manualLatitude: 13.4001, manualLongitude: 120.7001, capturedAt: '2026-11-10T09:30:00+08:00', inspectionDate: '2026-11-10', rules: DEFAULT_RULES });
+    assert.equal(typed.validation.timestamp_source, 'manual');
+    assert.equal(typed.validation.location_accuracy_m, undefined);
+  });
   it('detects an identical file uploaded before', async () => {
     const v = await validateImage({ buffer: await make(), project, inspectionDate: '2026-11-10', existingWithHash: [{ project_id: 'other' }], rules: DEFAULT_RULES });
     assert.equal(v.validation.reused_elsewhere, true);
