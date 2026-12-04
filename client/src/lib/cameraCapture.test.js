@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cameraErrorMessage, frameLayout, MAX_FRAME_WIDTH, photoFileName } from './cameraCapture.js';
+import { askLocation, cameraErrorMessage, frameLayout, gpsBlockedMessage, inAppBrowser, MAX_FRAME_WIDTH, photoFileName } from './cameraCapture.js';
 import { isPanoramaShape } from './panoramaCheck.js';
 
 describe('frameLayout', () => {
@@ -40,5 +40,38 @@ describe('cameraErrorMessage', () => {
     expect(cameraErrorMessage({ name: 'NotAllowedError' })).toMatch(/permission/);
     expect(cameraErrorMessage({ name: 'NotFoundError' })).toMatch(/No camera/);
     expect(cameraErrorMessage(null)).toMatch(/could not be opened/);
+  });
+});
+
+describe('inAppBrowser / gpsBlockedMessage', () => {
+  const messenger = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36 [FB_IAB/Orca-Android;FBAV/489.0]';
+  const facebook = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/489.0]';
+  const chrome = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36';
+  it('recognises Messenger and Facebook, not Chrome', () => {
+    expect(inAppBrowser(messenger)).toBe('Messenger');
+    expect(inAppBrowser(facebook)).toBe('Facebook');
+    expect(inAppBrowser(chrome)).toBe(null);
+  });
+  it('says to open Chrome inside Messenger, and to allow location elsewhere', () => {
+    expect(gpsBlockedMessage(messenger)).toMatch(/Open in Chrome/);
+    expect(gpsBlockedMessage(chrome)).toMatch(/You blocked the GPS/);
+  });
+});
+
+describe('askLocation', () => {
+  const geo = (err) => ({ getCurrentPosition: (ok, fail) => (err ? fail(err) : ok({ coords: {} })) });
+  it('resolves when the location is allowed, even if no fix came yet', async () => {
+    await expect(askLocation(geo(null), null)).resolves.toBeUndefined();
+    await expect(askLocation(geo({ code: 3 }), null)).resolves.toBeUndefined();
+  });
+  it('rejects with code 1 when refused, or already blocked, without asking', async () => {
+    await expect(askLocation(geo({ code: 1 }), null)).rejects.toMatchObject({ code: 1 });
+    let asked = false;
+    const never = { getCurrentPosition: () => { asked = true; } };
+    await expect(askLocation(never, { query: async () => ({ state: 'denied' }) })).rejects.toMatchObject({ code: 1 });
+    expect(asked).toBe(false);
+  });
+  it('rejects with code 0 when the browser has no location at all', async () => {
+    await expect(askLocation(null, null)).rejects.toMatchObject({ code: 0 });
   });
 });
