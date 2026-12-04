@@ -244,7 +244,8 @@ export function evaluateProject({
   if (farCount) {
     add('documentation', 'yellow', 'GPS_MISMATCH', `${photos(farCount, 'was', 'were')} taken more than ${meters(rules.gps_tolerance_m)} away from the project site.`);
   }
-  const manualGps = images.filter((img) => img.gps_source === 'manual').length;
+  // a location read by the in-app camera when the photo was taken counts as the camera's own
+  const manualGps = images.filter((img) => img.gps_source === 'manual' && img.validation?.location_method !== 'camera').length;
   if (manualGps) {
     add(
       'documentation',

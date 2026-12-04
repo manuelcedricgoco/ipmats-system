@@ -116,6 +116,7 @@ export async function uploadImage(req, res) {
     manualLatitude: body.latitude ?? null,
     manualLongitude: body.longitude ?? null,
     manualMethod: body.location_method ?? null,
+    locationAccuracyM: body.location_accuracy_m ?? null,
     capturedAt: body.captured_at ?? null,
     inspectionDate: body.inspection_date,
     existingWithHash,

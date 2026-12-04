@@ -392,6 +392,12 @@ Sidebar items appear only for the roles that can use them. "All staff" = Admin, 
     - reads the GPS location and capture time stored in the file;
     - uses coordinates or a capture time typed by the uploader only when the file has none, and records that
       they were typed (the project then gets a Yellow `GPS_MANUAL` or `IMAGE_DATE_MANUAL` reason);
+    - accepts a photo taken with **Take photo** (the in-app camera, `location_method` `camera`): the browser
+      reads the phone's GPS fix and the time at the moment of the shot, places the photo in a 2:1
+      equirectangular frame at its real angle of view (about 67°, on a blurred copy of itself) and sends the
+      GPS, its accuracy and the time with it. These count as the camera's own, so the photo raises no
+      `GPS_MANUAL` or `IMAGE_DATE_MANUAL`; the distance and date checks still apply. The shutter stays off
+      until the phone has a GPS fix;
     - measures the distance from the project site;
     - refuses a capture time in the future;
     - warns when the photo is far from the site or its date;

@@ -1,4 +1,4 @@
-import { AlertTriangle, CalendarClock, CheckCircle2, CloudOff, Columns2, Crosshair, Loader2, MapPin, Star, Trash2, Upload } from 'lucide-react';
+import { AlertTriangle, CalendarClock, Camera, CheckCircle2, CloudOff, Columns2, Crosshair, Loader2, MapPin, Star, Trash2, Upload } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { FlagBadge, Pill } from '../../../components/common/Badges.jsx';
@@ -9,6 +9,7 @@ import { Alert, EmptyState, ErrorState } from '../../../components/common/Feedba
 import { TabSkeleton } from '../../../components/common/RouteSkeleton.jsx';
 import { Checkbox, Field, Input, Select } from '../../../components/common/Form.jsx';
 import Modal from '../../../components/common/Modal.jsx';
+import CameraCapture from '../../../components/viewer360/CameraCapture.jsx';
 import PanoramaViewer from '../../../components/viewer360/PanoramaViewer.jsx';
 import { useAuth } from '../../../context/AuthContext.jsx';
 import { useToast } from '../../../context/ToastContext.jsx';
@@ -17,8 +18,18 @@ import { api } from '../../../lib/api.js';
 import { byLabel } from '../../../lib/permissions.js';
 import { date, dateTime, todayIso } from '../../../lib/format.js';
 import { isNetworkError, queueUpload } from '../../../lib/offlineUploads.js';
-import { checkPanoramaFile, shapeLabel } from '../../../lib/panoramaCheck.js';
+import { checkPanoramaFile, shapeLabel, summarizePanorama } from '../../../lib/panoramaCheck.js';
 import { VERIFIED_LOCK_MESSAGE } from '../../../lib/progress.js';
+
+/** Where a photo's location came from, in words. */
+function gpsSourceLabel(gpsSource, v = {}) {
+  if (gpsSource === 'exif') return 'from photo';
+  if (gpsSource !== 'manual') return 'none';
+  if (v.location_method === 'camera') return `in-app camera${v.location_accuracy_m != null ? `, ±${v.location_accuracy_m} m` : ''}`;
+  return v.location_method === 'device' ? 'phone location' : 'entered';
+}
+/** Where a photo's capture time came from, in words. */
+const TIME_SOURCE = { exif: 'from photo', camera: 'in-app camera', manual: 'entered' };
 
 /** What the server found when it checked the photo's GPS and timestamp. */
 function Checks({ img }) {
@@ -29,13 +40,13 @@ function Checks({ img }) {
       <p className="inline-flex items-center gap-1">
         <MapPin className="h-3 w-3 shrink-0" aria-hidden />
         {img.latitude != null ? `${Number(img.latitude).toFixed(5)}, ${Number(img.longitude).toFixed(5)}` : 'No GPS'}
-        <span className="text-slate-400">({img.gps_source === 'exif' ? 'from photo' : img.gps_source === 'manual' ? (v.location_method === 'device' ? 'phone location' : 'entered') : 'none'})</span>
+        <span className="text-slate-400">({gpsSourceLabel(img.gps_source, v)})</span>
         {v.distance_m != null && <span className={far ? 'font-semibold text-amber-700' : ''}>· {v.distance_m} m from site</span>}
       </p>
       <p className="inline-flex items-center gap-1">
         <CalendarClock className="h-3 w-3 shrink-0" aria-hidden />
         {img.captured_at ? `Taken ${dateTime(img.captured_at)}` : 'No capture time'}
-        <span className="text-slate-400">({v.timestamp_source === 'exif' ? 'from photo' : v.timestamp_source === 'manual' ? 'entered' : 'none'})</span>
+        <span className="text-slate-400">({TIME_SOURCE[v.timestamp_source] || 'none'})</span>
       </p>
       {(v.warnings || []).map((w) => (
         <p key={w} className="flex items-start gap-1 text-amber-800">
@@ -71,7 +82,7 @@ export default function ImagesTab() {
   const [selected, setSelected] = useState(null);
   const [compare, setCompare] = useState(false);
   const [compareId, setCompareId] = useState(null);
-  const [uploading, setUploading] = useState(false);
+  const [uploading, setUploading] = useState(false); // false, 'upload' or 'camera' (the form opens on the camera)
   const [deleting, setDeleting] = useState(null); // the image waiting for the delete confirmation
 
   if (images.loading && !images.data) return <TabSkeleton label="Loading 360° images…" />;
@@ -103,7 +114,8 @@ export default function ImagesTab() {
 
   const uploadModal = (
     <UploadModal
-      open={uploading}
+      open={Boolean(uploading)}
+      startWithCamera={uploading === 'camera'}
       onClose={() => setUploading(false)}
       project={project}
       phases={phases.data || NO_PHASES}
@@ -121,7 +133,14 @@ export default function ImagesTab() {
         <EmptyState
           title="No 360° images yet"
           description="Projects without panoramic site photos are flagged Yellow automatically."
-          action={canReport && <Button icon={Upload} onClick={() => setUploading(true)}>Upload a 360° image</Button>}
+          action={
+            canReport && (
+              <div className="flex flex-wrap justify-center gap-2">
+                <Button icon={Camera} onClick={() => setUploading('camera')}>Take a photo</Button>
+                <Button variant="secondary" icon={Upload} onClick={() => setUploading('upload')}>Upload a 360° image</Button>
+              </div>
+            )
+          }
         />
         {uploadModal}
       </>
@@ -142,7 +161,8 @@ export default function ImagesTab() {
                   Compare two dates
                 </Button>
               )}
-              {canReport && <Button size="sm" icon={Upload} onClick={() => setUploading(true)}>Upload 360° image</Button>}
+              {canReport && <Button size="sm" variant="secondary" icon={Camera} onClick={() => setUploading('camera')}>Take photo</Button>}
+              {canReport && <Button size="sm" icon={Upload} onClick={() => setUploading('upload')}>Upload 360° image</Button>}
             </>
           }
         />
@@ -247,7 +267,7 @@ export default function ImagesTab() {
  * Upload one 360° panorama. The server validates GPS + timestamp, stores it and re-evaluates the flag.
  * The "final as-built" mark is for DPWH Personnel only (canConfirmCompletion).
  */
-function UploadModal({ open, onClose, project, phases, canConfirmCompletion = false, onDone }) {
+function UploadModal({ open, onClose, project, phases, canConfirmCompletion = false, startWithCamera = false, onDone }) {
   const { profile } = useAuth();
   const [file, setFile] = useState(null);
   const [form, setForm] = useState({});
@@ -259,6 +279,7 @@ function UploadModal({ open, onClose, project, phases, canConfirmCompletion = fa
   const [locError, setLocError] = useState(null);
   // What the browser found in the chosen photo (lib/panoramaCheck.js): null, { checking: true } or the checklist.
   const [check, setCheck] = useState(null);
+  const [camera, setCamera] = useState(false); // the phone's camera is open (components/viewer360/CameraCapture.jsx)
   const chosen = useRef(null); // the file being checked; a slower check of an earlier file is ignored
   const preview = useMemo(() => (file ? URL.createObjectURL(file) : null), [file]);
   useEffect(() => () => preview && URL.revokeObjectURL(preview), [preview]);
@@ -271,6 +292,7 @@ function UploadModal({ open, onClose, project, phases, canConfirmCompletion = fa
     setQueued(false);
     setCheck(null);
     setLocError(null);
+    setCamera(startWithCamera);
     chosen.current = null;
     setForm({ inspection_date: todayIso(), phase_id: defaultPhaseId(phases), latitude: '', longitude: '', location_method: '', caption: '', ...(canConfirmCompletion ? { is_final: false } : {}) });
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps -- reset only when the form opens
@@ -316,6 +338,8 @@ function UploadModal({ open, onClose, project, phases, canConfirmCompletion = fa
     setFile(f);
     setErr(null);
     chosen.current = f;
+    // the GPS and time of an earlier in-app camera shot do not belong to this file
+    setForm((fm) => (fm.location_method === 'camera' ? { ...fm, latitude: '', longitude: '', location_method: '', location_accuracy_m: '', captured_at: '' } : fm));
     if (!f) return setCheck(null);
     setCheck({ checking: true });
     checkPanoramaFile(f).then((r) => {
@@ -325,9 +349,28 @@ function UploadModal({ open, onClose, project, phases, canConfirmCompletion = fa
     });
   };
 
+  /** A photo taken with the in-app camera: its GPS fix and time were read at the shot. */
+  const takePhoto = ({ file: f, width, height, latitude, longitude, accuracy, capturedAt }) => {
+    setCamera(false);
+    setFile(f);
+    setErr(null);
+    setLocError(null);
+    chosen.current = f;
+    setForm((fm) => ({
+      ...fm,
+      latitude: latitude.toFixed(6),
+      longitude: longitude.toFixed(6),
+      location_method: 'camera',
+      location_accuracy_m: String(Math.round(accuracy)),
+      captured_at: capturedAt,
+    }));
+    setCheck({ ...summarizePanorama({ width, height, latitude, longitude, capturedAt }), strippedLikely: false, camera: true, accuracy });
+  };
+  const fromCamera = form.location_method === 'camera';
+
   const submit = async (e) => {
     e.preventDefault();
-    if (!file) return setErr({ message: 'Choose a 360° photo to upload.' });
+    if (!file) return setErr({ message: 'Take a photo or choose a 360° photo to upload.' });
     setSaving(true);
     setErr(null);
     // how the location was found only matters when there is one
@@ -365,10 +408,14 @@ function UploadModal({ open, onClose, project, phases, canConfirmCompletion = fa
       open={open}
       onClose={result ? () => onDone('360° image uploaded.') : queued ? () => onDone('Photo saved on this device; it will upload when you are back online.') : onClose}
       size="lg"
-      title="Upload 360° panoramic image"
-      description="Equirectangular (2:1) JPEG, PNG or WebP, up to 30 MB. GPS and capture time are read from the photo."
+      title={camera ? 'Take a site photo' : 'Upload 360° panoramic image'}
+      description={
+        camera
+          ? 'Use this phone at the site. The GPS location and time are saved with the photo.'
+          : 'Take a photo with this phone, or upload an equirectangular (2:1) JPEG, PNG or WebP, up to 30 MB. GPS and capture time are read from the photo.'
+      }
       footer={
-        result ? (
+        camera && !result && !queued ? null : result ? (
           <Button onClick={() => onDone('360° image uploaded.')}>Done</Button>
         ) : queued ? (
           <Button onClick={() => onDone('Photo saved on this device; it will upload when you are back online.')}>OK</Button>
@@ -401,11 +448,13 @@ function UploadModal({ open, onClose, project, phases, canConfirmCompletion = fa
             <dt className="text-slate-500">Distance from site</dt>
             <dd className="font-medium">{result.validation.distance_m != null ? `${result.validation.distance_m} m` : 'No GPS'}</dd>
             <dt className="text-slate-500">Capture time source</dt>
-            <dd className="font-medium">{result.validation.timestamp_source === 'exif' ? 'From the photo' : result.validation.timestamp_source === 'manual' ? 'Entered' : 'None'}</dd>
+            <dd className="font-medium">{{ exif: 'From the photo', camera: 'In-app camera', manual: 'Entered' }[result.validation.timestamp_source] || 'None'}</dd>
             <dt className="text-slate-500">Project flag now</dt>
             <dd>{result.evaluation ? <FlagBadge flag={result.evaluation.flag} size="sm" /> : '—'}</dd>
           </dl>
         </div>
+      ) : camera ? (
+        <CameraCapture onCapture={takePhoto} onCancel={() => setCamera(false)} />
       ) : (
         <form id="upload-form" onSubmit={submit} className="space-y-4">
           {err && (
@@ -413,7 +462,11 @@ function UploadModal({ open, onClose, project, phases, canConfirmCompletion = fa
               {err.message}
             </Alert>
           )}
-          <Field label="360° photo" required>
+          <div className="flex flex-wrap items-center gap-2 rounded-md bg-brand-50 p-3 text-sm text-brand-900">
+            <Button size="sm" icon={Camera} onClick={() => setCamera(true)}>{fromCamera ? 'Take again' : 'Take a photo'}</Button>
+            <span className="min-w-0 flex-1">At the site? Take the photo here: its GPS and time are saved with it, so it is not flagged.</span>
+          </div>
+          <Field label={fromCamera ? 'Or upload a 360° photo instead' : 'Or upload a 360° photo'} required={!file}>
             {(a) => (
               <input
                 {...a}
@@ -424,7 +477,7 @@ function UploadModal({ open, onClose, project, phases, canConfirmCompletion = fa
               />
             )}
           </Field>
-          {preview && <img src={preview} alt="Selected photo preview" className="aspect-[2/1] w-full rounded-md object-cover" />}
+          {preview && <img src={preview} alt={fromCamera ? 'The photo just taken' : 'Selected photo preview'} className="aspect-[2/1] w-full rounded-md object-cover" />}
           {check && <PhotoChecklist check={check} form={form} locating={locating} locError={locError} />}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Inspection date" required>{(a) => <Input {...a} type="date" value={form.inspection_date || ''} max={todayIso()} onChange={set('inspection_date')} required />}</Field>
@@ -436,10 +489,14 @@ function UploadModal({ open, onClose, project, phases, canConfirmCompletion = fa
                 </Select>
               )}
             </Field>
-            <Field label="Latitude" hint="Only used when the photo has no GPS">{(a) => <Input {...a} type="number" step="0.000001" value={form.latitude || ''} onChange={setCoord('latitude')} placeholder={String(project.latitude)} />}</Field>
-            <Field label="Longitude">{(a) => <Input {...a} type="number" step="0.000001" value={form.longitude || ''} onChange={setCoord('longitude')} placeholder={String(project.longitude)} />}</Field>
+            {!fromCamera && (
+              <>
+                <Field label="Latitude" hint="Only used when the photo has no GPS">{(a) => <Input {...a} type="number" step="0.000001" value={form.latitude || ''} onChange={setCoord('latitude')} placeholder={String(project.latitude)} />}</Field>
+                <Field label="Longitude">{(a) => <Input {...a} type="number" step="0.000001" value={form.longitude || ''} onChange={setCoord('longitude')} placeholder={String(project.longitude)} />}</Field>
+              </>
+            )}
           </div>
-          <Button variant="ghost" size="sm" icon={Crosshair} onClick={() => locate(true)} loading={locating}>Use my current location</Button>
+          {!fromCamera && <Button variant="ghost" size="sm" icon={Crosshair} onClick={() => locate(true)} loading={locating}>Use my current location</Button>}
           <Field label="Caption">{(a) => <Input {...a} value={form.caption || ''} onChange={set('caption')} maxLength={300} placeholder="e.g. Station 0+250, facing north" />}</Field>
           {canConfirmCompletion && (
             <Checkbox
@@ -482,6 +539,23 @@ function PhotoChecklist({ check, form, locating, locError }) {
     );
   }
   const { shape, gps, date } = check;
+  if (check.camera) {
+    return (
+      <section aria-label="Photo check" className="space-y-3 rounded-md border border-slate-200 p-3 text-sm">
+        <p className="font-semibold text-slate-900">Photo check</p>
+        <ul className="space-y-2.5">
+          <CheckRow ok={shape.ok} title={`Phone photo in a 360° frame (2:1), ${shape.width} × ${shape.height}`}>
+            The 360° viewer shows it as a view straight ahead.
+          </CheckRow>
+          <CheckRow ok={gps.ok} title={`GPS of this phone when the photo was taken: ${gps.latitude.toFixed(5)}, ${gps.longitude.toFixed(5)}`}>
+            Accurate to about {Math.round(check.accuracy)} m.
+          </CheckRow>
+          <CheckRow ok={date.ok} title={`Taken ${dateTime(date.capturedAt)}`} />
+        </ul>
+        <p className="text-xs font-medium text-emerald-700">Everything the system checks is saved with this photo.</p>
+      </section>
+    );
+  }
   const coords = form.latitude && form.longitude ? `${form.latitude}, ${form.longitude}` : null;
   return (
     <section aria-label="Photo check" className="space-y-3 rounded-md border border-slate-200 p-3 text-sm">

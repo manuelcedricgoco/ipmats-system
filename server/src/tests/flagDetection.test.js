@@ -30,6 +30,13 @@ describe('evaluateProject', () => {
     assert.equal(r.flag, 'yellow');
     assert.ok(codes(r).includes('IMAGE_NEAR_DUPLICATE'));
   });
+  it('a photo from the in-app camera (its GPS and time read at the shot) stays GREEN', () => {
+    const r = run({ images: [image({ gps_source: 'manual', validation: { location_method: 'camera', timestamp_source: 'camera' } })] });
+    assert.equal(r.flag, 'green');
+    assert.ok(!codes(r).some((c) => ['GPS_MANUAL', 'IMAGE_DATE_MANUAL'].includes(c)));
+    // the phone's location found at upload time is still manual
+    assert.ok(codes(run({ images: [image({ gps_source: 'manual', validation: { location_method: 'device' } })] })).includes('GPS_MANUAL'));
+  });
   it('photos with EXIF GPS stay GREEN', () => {
     const r = run({ images: [image({ validation: { timestamp_source: 'exif' } })] });
     assert.equal(r.flag, 'green');
