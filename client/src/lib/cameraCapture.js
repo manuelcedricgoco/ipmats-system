@@ -87,6 +87,41 @@ export function cameraErrorMessage(err) {
   }
 }
 
+/**
+ * The app whose built-in browser this page is open in, or null in a real browser. Messenger's and Facebook's
+ * built-in browsers ask for the camera but refuse the GPS without asking, so the photo cannot be taken there.
+ */
+export function inAppBrowser(ua = typeof navigator === 'undefined' ? '' : navigator.userAgent || '') {
+  if (/Orca|Messenger/i.test(ua)) return 'Messenger';
+  if (/FBAN|FBAV|FB_IAB|FBIOS/.test(ua)) return 'Facebook';
+  if (/Instagram/.test(ua)) return 'Instagram';
+  return null;
+}
+
+/** Why the camera closed when the GPS was refused, and how to turn it on. */
+export function gpsBlockedMessage(ua) {
+  const app = inAppBrowser(ua);
+  if (app) return `${app}'s built-in browser does not share the GPS, so a photo cannot be taken here. Open this page in Chrome: tap ⋮ at the top right, then “Open in Chrome”.`;
+  return 'You blocked the GPS. Turn on location for this site to take a photo: tap the lock icon beside the web address, then Permissions → Location → Allow.';
+}
+
+/**
+ * Asks for the location permission before the camera, so the phone shows the location question on its own
+ * (asked together, one of the two questions can be dropped). Resolves when allowed; rejects with
+ * `{ code: 1 }` when refused or blocked. A slow or missing fix (codes 2, 3) also resolves: the permission was given.
+ */
+export async function askLocation(geo = typeof navigator === 'undefined' ? null : navigator.geolocation, permissions = typeof navigator === 'undefined' ? null : navigator.permissions) {
+  if (!geo) throw { code: 0 };
+  try {
+    if ((await permissions?.query({ name: 'geolocation' }))?.state === 'denied') throw { code: 1 };
+  } catch (e) {
+    if (e?.code === 1) throw e; // otherwise the Permissions API is missing: just ask
+  }
+  await new Promise((resolve, reject) => {
+    geo.getCurrentPosition(resolve, (e) => (e?.code === 1 ? reject(e) : resolve()), { enableHighAccuracy: false, maximumAge: 600000, timeout: 20000 });
+  });
+}
+
 /** A GPS error in words the uploader can act on. */
 export function gpsErrorMessage(err) {
   return err?.code === 1

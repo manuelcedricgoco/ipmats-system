@@ -269,6 +269,7 @@ export default function ImagesTab() {
  */
 function UploadModal({ open, onClose, project, phases, canConfirmCompletion = false, startWithCamera = false, onDone }) {
   const { profile } = useAuth();
+  const toast = useToast();
   const [file, setFile] = useState(null);
   const [form, setForm] = useState({});
   const [saving, setSaving] = useState(false);
@@ -367,6 +368,13 @@ function UploadModal({ open, onClose, project, phases, canConfirmCompletion = fa
     setCheck({ ...summarizePanorama({ width, height, latitude, longitude, capturedAt }), strippedLikely: false, camera: true, accuracy });
   };
   const fromCamera = form.location_method === 'camera';
+  /** The GPS was refused: the camera closes (and the form too when it was opened for the camera) with the reason. */
+  const locationBlocked = (message) => {
+    setCamera(false);
+    toast.error(message);
+    if (startWithCamera && !file) onClose();
+    else setErr({ message });
+  };
 
   const submit = async (e) => {
     e.preventDefault();
@@ -454,7 +462,7 @@ function UploadModal({ open, onClose, project, phases, canConfirmCompletion = fa
           </dl>
         </div>
       ) : camera ? (
-        <CameraCapture onCapture={takePhoto} onCancel={() => setCamera(false)} />
+        <CameraCapture onCapture={takePhoto} onCancel={() => setCamera(false)} onLocationBlocked={locationBlocked} />
       ) : (
         <form id="upload-form" onSubmit={submit} className="space-y-4">
           {err && (

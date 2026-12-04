@@ -1,14 +1,16 @@
 import { AlertTriangle, Camera, Loader2, MapPin, RotateCcw, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import Button from '../common/Button.jsx';
-import { captureFrame, cameraErrorMessage, gpsErrorMessage, WEAK_GPS_M } from '../../lib/cameraCapture.js';
+import { askLocation, captureFrame, cameraErrorMessage, gpsBlockedMessage, gpsErrorMessage, WEAK_GPS_M } from '../../lib/cameraCapture.js';
 
 /**
  * The phone's camera, live, with its GPS fix shown under it (lib/cameraCapture.js).
- * The shutter waits for a GPS fix: a photo without one would be flagged. On the shot, `onCapture` gets
- * `{ file, width, height, latitude, longitude, accuracy, capturedAt }`; the camera and GPS are switched off when this closes.
+ * The location permission is asked first and the camera only once it is given; the shutter then waits for a GPS
+ * fix: a photo without one would be flagged. A refused or blocked GPS calls `onLocationBlocked(message)` (the form
+ * closes the camera). On the shot, `onCapture` gets `{ file, width, height, latitude, longitude, accuracy, capturedAt }`;
+ * the camera and GPS are switched off when this closes.
  */
-export default function CameraCapture({ onCapture, onCancel }) {
+export default function CameraCapture({ onCapture, onCancel, onLocationBlocked }) {
   const video = useRef(null);
   const fixRef = useRef(null);
   const [ready, setReady] = useState(false);
@@ -17,9 +19,29 @@ export default function CameraCapture({ onCapture, onCancel }) {
   const [gpsError, setGpsError] = useState(null);
   const [shooting, setShooting] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [allowed, setAllowed] = useState(false); // the location permission was given
+  const blocked = useRef(onLocationBlocked);
+  blocked.current = onLocationBlocked;
 
-  // the camera (rear one when there is one)
+  // 1. the location permission, on its own
   useEffect(() => {
+    let off = false;
+    askLocation()
+      .then(() => !off && setAllowed(true))
+      .catch((e) => {
+        if (off) return;
+        blocked.current?.(
+          e?.code === 0 ? 'This browser cannot share its location, so a photo cannot be taken here. Upload a photo instead.' : gpsBlockedMessage(),
+        );
+      });
+    return () => {
+      off = true;
+    };
+  }, []);
+
+  // 2. the camera (rear one when there is one)
+  useEffect(() => {
+    if (!allowed) return undefined;
     let stream = null;
     let stopped = false;
     setReady(false);
@@ -44,14 +66,11 @@ export default function CameraCapture({ onCapture, onCancel }) {
       stopped = true;
       stream?.getTracks().forEach((t) => t.stop());
     };
-  }, [attempt]);
+  }, [attempt, allowed]);
 
-  // the GPS, followed for as long as the camera is open, so the fix is fresh at the shot
+  // 3. the GPS, followed for as long as the camera is open, so the fix is fresh at the shot
   useEffect(() => {
-    if (!navigator.geolocation) {
-      setGpsError('This browser cannot share its location, so the photo cannot be taken here. Upload a photo instead.');
-      return undefined;
-    }
+    if (!allowed) return undefined;
     setGpsError(null);
     const id = navigator.geolocation.watchPosition(
       (pos) => {
@@ -60,11 +79,14 @@ export default function CameraCapture({ onCapture, onCancel }) {
         setFix(next);
         setGpsError(null);
       },
-      (e) => !fixRef.current && setGpsError(gpsErrorMessage(e)),
+      (e) => {
+        if (e?.code === 1) blocked.current?.(gpsBlockedMessage()); // turned off while the camera was open
+        else if (!fixRef.current) setGpsError(gpsErrorMessage(e));
+      },
       { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 },
     );
     return () => navigator.geolocation.clearWatch(id);
-  }, [attempt]);
+  }, [attempt, allowed]);
 
   const shoot = async () => {
     const at = new Date();
@@ -102,8 +124,9 @@ export default function CameraCapture({ onCapture, onCancel }) {
               aria-label="Camera view"
             />
             {!ready && (
-              <p className="absolute inset-0 flex items-center justify-center gap-2 text-sm text-white">
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Opening the camera…
+              <p className="absolute inset-0 flex items-center justify-center gap-2 px-6 text-center text-sm text-white">
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden />
+                {allowed ? 'Opening the camera…' : 'Allow location (GPS) when the phone asks. The camera opens next.'}
               </p>
             )}
           </>
